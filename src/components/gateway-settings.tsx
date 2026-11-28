@@ -42,6 +42,7 @@ export function GatewaySettings({ userId }: { userId: string }) {
         : supabase!.rpc("ai_gateway_key_save", { p_expected_user_id: userId, p_api_key: apiKey }))
       if (result.error) throw new Error()
       setKey("")
+      setKeyError("")
       setHasKey(!remove)
       setMessage(remove ? "Gateway key removed." : "Gateway key saved securely.")
     } catch { setError(remove ? "Couldn’t remove your key. Give it another try." : "Couldn’t save your key. Give it another try.") }

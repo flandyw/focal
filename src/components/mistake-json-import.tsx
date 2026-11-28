@@ -158,9 +158,9 @@ export function MistakeJsonImportDialog({ open, attempts, initialAttemptId, onOp
             <FieldDescription>{exam ? "The chatbot logged this exam, so the mistakes are saved against it." : "Choose Uncategorised to save these mistakes without an exam."}</FieldDescription>
           </Field>
 
-          {drafts ? (
-            <Field>
-              <p role="status" className="text-sm font-medium">{drafts.length} mistake{drafts.length === 1 ? "" : "s"} ready to import</p>
+          <Field className={drafts ? undefined : "sr-only"}>
+            <p role="status" className="text-sm font-medium">{drafts ? `${drafts.length} mistake${drafts.length === 1 ? "" : "s"} ready to import` : ""}</p>
+            {drafts ? (
               <div className="grid gap-3 sm:grid-cols-2">
                 {drafts.map((draft, index) => (
                   <Card key={`${index}-${draft.question}`} size="sm">
@@ -183,8 +183,8 @@ export function MistakeJsonImportDialog({ open, attempts, initialAttemptId, onOp
                   </Card>
                 ))}
               </div>
-            </Field>
-          ) : null}
+            ) : null}
+          </Field>
           <FieldError id="mistake-import-json-error">{error}</FieldError>
           <FieldError>{saveError}</FieldError>
         </FieldGroup>

@@ -29,6 +29,7 @@ export function PracticePaperDialog({ data, studies, initialSubject, onOpenChang
   const [area, setArea] = useState("")
   const [text, setText] = useState("")
   const [error, setError] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
   const [manualPrompt, setManualPrompt] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [confirmingClose, setConfirmingClose] = useState(false)
@@ -77,12 +78,13 @@ export function PracticePaperDialog({ data, studies, initialSubject, onOpenChang
   }
   function save() {
     if (copyingRef.current) return
+    let parsed: ReturnType<typeof parseMistakeImport>
+    try { parsed = parseMistakeImport(text) } catch (failure) { return setError(failure instanceof Error ? failure.message : "Couldn’t read this JSON.") }
+    if (!parsed.exam) return setError("Include the exam object with your total mark and question results.")
     try {
-      const parsed = parseMistakeImport(text)
-      if (!parsed.exam) throw new Error("Include the exam object with your total mark and question results.")
       onSave(createMistakesFromImport(parsed.drafts, parsed.exam.id), parsed.exam)
       onOpenChange(false)
-    } catch (failure) { setError(failure instanceof Error ? failure.message : "Couldn’t save just now. Your JSON is still here, so give it another try.") }
+    } catch (failure) { setSaveError(failure instanceof Error ? failure.message : "Couldn’t save just now. Your JSON is still here, so give it another try.") }
   }
   return <>
     <Dialog open onOpenChange={(open) => { if (!open) close() }}>
@@ -99,7 +101,7 @@ export function PracticePaperDialog({ data, studies, initialSubject, onOpenChang
           <Field><FieldLabel htmlFor="practice-area">Area of study {kind === "sac" ? "(required)" : "(optional)"}</FieldLabel><Input id="practice-area" value={area} onChange={(event) => { setArea(event.target.value); invalidatePrompt() }} {...invalid("area")} /><FieldError id="practice-area-error">{problems.area}</FieldError></Field>
           </fieldset>
           <Field><FieldLabel>2. Generate, complete, then upload your paper</FieldLabel><Button variant="outline" disabled={!valid || copying} onClick={() => void copyPrompt()}>{copying ? "Copying…" : copied ? "Copied (copy again)" : "Copy prompt"}</Button><FieldDescription>Packs in official VCAA links, your open mistake topics, red/amber checklist items, and the typesetting template. Stay in the same chat when you come back for marking.</FieldDescription>{manualPrompt ? <Textarea readOnly aria-label="Prompt to copy manually" className="max-h-64 font-mono text-xs" value={manualPrompt} /> : null}</Field>
-          <Field><FieldLabel htmlFor="practice-json">3. Paste the marking JSON</FieldLabel><Textarea id="practice-json" rows={5} className="font-mono text-xs" value={text} onChange={(event) => { setText(event.target.value); setError(null) }} aria-invalid={!!error} aria-describedby={error ? "practice-json-error" : undefined} placeholder='{"exam":{...},"mistakes":[]}' /><FieldError id="practice-json-error">{error}</FieldError></Field>
+          <Field><FieldLabel htmlFor="practice-json">3. Paste the marking JSON</FieldLabel><Textarea id="practice-json" rows={5} className="font-mono text-xs" value={text} onChange={(event) => { setText(event.target.value); setError(null); setSaveError(null) }} aria-invalid={!!error} aria-describedby={error ? "practice-json-error" : undefined} placeholder='{"exam":{...},"mistakes":[]}' /><FieldError id="practice-json-error">{error}</FieldError><FieldError>{saveError}</FieldError></Field>
         </FieldGroup>
         <DialogFooter><Button variant="outline" disabled={copying} onClick={close}>Cancel</Button><Button disabled={copying || !text.trim()} onClick={save}>Save exam and mistakes</Button></DialogFooter>
       </DialogContent>

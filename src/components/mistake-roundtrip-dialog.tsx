@@ -40,9 +40,9 @@ export function MistakeRoundTripDialog({ mistakes, singleMistake = false, onExpo
   }, [result, mistakes])
   const accepted = changes.filter(({ mistake }) => !skipped.has(mistake.id))
 
-  function close() { if (text.trim()) setConfirming("close"); else onOpenChange(false) }
+  function close() { if (text.trim() || loading) setConfirming("close"); else onOpenChange(false) }
   // Bulk export replaces this dialog, so pasted JSON would be lost; single export just downloads.
-  function exportJson() { if (text.trim() && !singleMistake) setConfirming("export"); else onExport() }
+  function exportJson() { if ((text.trim() || loading) && !singleMistake) setConfirming("export"); else onExport() }
 
   function review() {
     try {
@@ -128,7 +128,7 @@ export function MistakeRoundTripDialog({ mistakes, singleMistake = false, onExpo
             : <Button type="button" disabled={loading || !text.trim()} onClick={review}>{loading ? "Loading file…" : "Review changes"}</Button>}
         </DialogFooter>
       </DialogContent>
-      <DiscardChangesDialog open={confirming !== null} onKeep={() => setConfirming(null)} onDiscard={() => { if (confirming === "export") onExport(); else onOpenChange(false) }} />
+      <DiscardChangesDialog open={confirming !== null} onKeep={() => setConfirming(null)} onDiscard={() => { reads.current++; if (confirming === "export") onExport(); else onOpenChange(false) }} />
     </Dialog>
   )
 }

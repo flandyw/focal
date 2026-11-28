@@ -26,6 +26,7 @@ export function StoplightReviseDialog({ open, subject, items, evidence, onOpenCh
 }) {
   const [text, setText] = useState("")
   const [error, setError] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const copiedTimer = useRef<number | null>(null)
   const [manualPrompt, setManualPrompt] = useState<string | null>(null)
@@ -84,10 +85,10 @@ export function StoplightReviseDialog({ open, subject, items, evidence, onOpenCh
     try { ratings = parseRatingsResponse(text, promptItems ?? selected) } catch { /* reported below */ }
     if (!ratings.size) return setError("Couldn't find any ratings. Paste the chatbot's JSON reply after telling it you're done.")
     try { onApply(ratings) } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Could not save ratings. Your reply is still here; try again.")
+      setSaveError(failure instanceof Error ? failure.message : "Could not save ratings. Your reply is still here; try again.")
       return
     }
-    setText("")
+    setText(""); setSaveError(null)
     onOpenChange(false)
   }
 
@@ -100,7 +101,7 @@ export function StoplightReviseDialog({ open, subject, items, evidence, onOpenCh
         </DialogHeader>
         <FieldGroup>
           <Tabs value={worksheet ? "worksheet" : "chat"} onValueChange={(value) => { setWorksheet(value === "worksheet"); invalidatePrompt() }}>
-            <TabsList><TabsTrigger disabled={copying} value="chat">Quiz in chat</TabsTrigger><TabsTrigger disabled={copying} value="worksheet">Worksheet</TabsTrigger></TabsList>
+            <TabsList><TabsTrigger disabled={copying || !!text.trim()} value="chat">Quiz in chat</TabsTrigger><TabsTrigger disabled={copying || !!text.trim()} value="worksheet">Worksheet</TabsTrigger></TabsList>
           </Tabs>
           <Field>
             <FieldLabel>1. Choose what to revise</FieldLabel>
@@ -130,8 +131,8 @@ export function StoplightReviseDialog({ open, subject, items, evidence, onOpenCh
           <Field data-invalid={error ? true : undefined}>
             <FieldLabel htmlFor="stoplight-revise-json">{worksheet ? "3. Upload your completed worksheet, then paste the marking reply" : `3. Say "done", then paste the chatbot's reply`}</FieldLabel>
             <Textarea id="stoplight-revise-json" rows={4} className="font-mono text-xs" placeholder='{"ratings":[{"n":1,"rating":"amber","marks":"2/3"}]}'
-              value={text} onChange={(event) => { setText(event.target.value); setError(null) }} aria-invalid={error ? true : undefined} aria-describedby={error ? "stoplight-revise-json-error" : undefined} />
-            {error ? <FieldError id="stoplight-revise-json-error">{error}</FieldError> : <FieldDescription>Only the items it rated change. Clear this reply before choosing new groups or copying another prompt.</FieldDescription>}
+              value={text} onChange={(event) => { setText(event.target.value); setError(null); setSaveError(null) }} aria-invalid={error ? true : undefined} aria-describedby={error ? "stoplight-revise-json-error" : undefined} />
+            {error ? <FieldError id="stoplight-revise-json-error">{error}</FieldError> : saveError ? <FieldError>{saveError}</FieldError> : <FieldDescription>Only the items it rated change. Clear this reply before changing the mode or groups, or copying another prompt.</FieldDescription>}
           </Field>
         </FieldGroup>
         <DialogFooter>
@@ -139,7 +140,7 @@ export function StoplightReviseDialog({ open, subject, items, evidence, onOpenCh
           <Button type="button" disabled={copying || !text.trim() || !(promptItems ?? selected).length} onClick={apply}><Check />Apply ratings</Button>
         </DialogFooter>
       </DialogContent>
-      <DiscardChangesDialog open={confirmingClose} onKeep={() => setConfirmingClose(false)} onDiscard={() => { setConfirmingClose(false); setText(""); setError(null); onOpenChange(false) }} />
+      <DiscardChangesDialog open={confirmingClose} onKeep={() => setConfirmingClose(false)} onDiscard={() => { setConfirmingClose(false); setText(""); setError(null); setSaveError(null); onOpenChange(false) }} />
     </Dialog>
   )
 }

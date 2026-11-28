@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { supabase, withSupabaseSession } from "../lib/supabase"
 import { Button } from "./ui/button"
-import { Field, FieldDescription, FieldLabel } from "./ui/field"
+import { Field, FieldDescription, FieldError, FieldLabel } from "./ui/field"
 import { Input } from "./ui/input"
 
 export function GatewaySettings({ userId }: { userId: string }) {
@@ -11,6 +11,7 @@ export function GatewaySettings({ userId }: { userId: string }) {
   const [removing, setRemoving] = useState(false)
   const [message, setMessage] = useState("")
   const [error, setError] = useState("")
+  const [keyError, setKeyError] = useState("")
 
   const load = useCallback(async () => {
     setError("")
@@ -28,7 +29,7 @@ export function GatewaySettings({ userId }: { userId: string }) {
     if (busy) return
     const apiKey = key.trim()
     if (!remove && (!apiKey || apiKey.length > 4096 || !/^[\x21-\x7e]+$/.test(apiKey))) {
-      setError("Enter a valid Vercel AI Gateway API key.")
+      setKeyError("Enter a valid Vercel AI Gateway API key.")
       return
     }
     setBusy(true)
@@ -41,6 +42,7 @@ export function GatewaySettings({ userId }: { userId: string }) {
         : supabase!.rpc("ai_gateway_key_save", { p_expected_user_id: userId, p_api_key: apiKey }))
       if (result.error) throw new Error()
       setKey("")
+      setKeyError("")
       setHasKey(!remove)
       setMessage(remove ? "Gateway key removed." : "Gateway key saved securely.")
     } catch { setError(remove ? "Couldn’t remove your key. Give it another try." : "Couldn’t save your key. Give it another try.") }
@@ -51,8 +53,9 @@ export function GatewaySettings({ userId }: { userId: string }) {
     <p role="status" className="text-sm text-muted-foreground">{hasKey === null ? error ? "Saved key status unavailable." : "Checking saved key…" : hasKey ? "A Gateway key is saved to your account." : "No Gateway key saved."}</p>
     <Field>
       <FieldLabel htmlFor="gateway-api-key">{hasKey ? "Replace Gateway API key" : "Gateway API key"}</FieldLabel>
-      <Input id="gateway-api-key" type="password" autoComplete="off" spellCheck={false} value={key} onChange={(event) => setKey(event.target.value)} maxLength={4096} disabled={busy || hasKey === null} placeholder={hasKey ? "Paste a replacement key" : "Paste your Vercel AI Gateway API key"} aria-describedby="gateway-key-help" />
+      <Input id="gateway-api-key" type="password" autoComplete="off" spellCheck={false} value={key} onChange={(event) => { setKey(event.target.value); setKeyError("") }} maxLength={4096} disabled={busy || hasKey === null} placeholder={hasKey ? "Paste a replacement key" : "Paste your Vercel AI Gateway API key"} aria-invalid={keyError ? true : undefined} aria-describedby={keyError ? "gateway-key-help gateway-key-error" : "gateway-key-help"} />
       <FieldDescription id="gateway-key-help">Stored encrypted in Supabase Vault for the chat server. Your key is never shown back in the app, and usage is billed to your Gateway account.</FieldDescription>
+      <FieldError id="gateway-key-error">{keyError}</FieldError>
     </Field>
     <div className="flex flex-wrap gap-2">
       <Button type="submit" disabled={busy || hasKey === null || !key.trim()}>{busy && !removing ? "Saving…" : hasKey ? "Replace key" : "Save key"}</Button>

@@ -11,7 +11,7 @@ import type { AppData, MistakeInsights as MistakeInsightsData } from "../lib/exa
 const MINIMIZED_KEY = "examtrack:mistake-insights-minimized"
 
 export function MistakeInsights({ data, priorityCategory, onSave }: { data: AppData; priorityCategory?: string; onSave: (insights: MistakeInsightsData) => void }) {
-  const [minimized, setMinimized] = useState(() => typeof localStorage !== "undefined" && localStorage.getItem(MINIMIZED_KEY) === "true")
+  const [minimized, setMinimized] = useState(() => { try { return localStorage.getItem(MINIMIZED_KEY) === "true" } catch { return false } })
   const [running, setRunning] = useState(false)
   const [generatingQuestions, setGeneratingQuestions] = useState(false)
   const [progress, setProgress] = useState<ChatGPTProgress | null>(null)
@@ -20,12 +20,13 @@ export function MistakeInsights({ data, priorityCategory, onSave }: { data: AppD
 
   function setExpanded(value: string[]) {
     const nextMinimized = !value.includes("insights")
-    localStorage.setItem(MINIMIZED_KEY, String(nextMinimized))
     setMinimized(nextMinimized)
+    try { localStorage.setItem(MINIMIZED_KEY, String(nextMinimized)) } catch { /* best effort */ }
   }
 
   async function runAnalysis() {
     setRunning(true)
+    setProgress(null)
     try {
       const { analyseMistakes } = await import("../lib/mistake-ai")
       onSave(await analyseMistakes(data.mistakes, data.attempts, setProgress))
@@ -34,12 +35,14 @@ export function MistakeInsights({ data, priorityCategory, onSave }: { data: AppD
       toast.error(error instanceof Error ? error.message : "Could not analyse mistakes.")
     } finally {
       setRunning(false)
+      setProgress(null)
     }
   }
 
   async function generateQuestions() {
     if (!insights) return
     setGeneratingQuestions(true)
+    setProgress(null)
     try {
       const { generateMistakePracticeQuestions } = await import("../lib/mistake-ai")
       const practiceQuestions = await generateMistakePracticeQuestions(insights, data.mistakes, data.attempts, setProgress)
@@ -49,6 +52,7 @@ export function MistakeInsights({ data, priorityCategory, onSave }: { data: AppD
       toast.error(error instanceof Error ? error.message : "Could not generate questions.")
     } finally {
       setGeneratingQuestions(false)
+      setProgress(null)
     }
   }
 

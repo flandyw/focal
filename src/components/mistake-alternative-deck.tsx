@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { ChevronLeft, ChevronRight, Shuffle, Sparkles } from "lucide-react"
 import { toast } from "sonner"
 
@@ -22,6 +22,8 @@ type MistakeAlternativeDeckProps = {
 
 export function MistakeAlternativeDeck({ mistakes, allMistakes, attempts, deck, onSave }: MistakeAlternativeDeckProps) {
   const [generating, setGenerating] = useState(false)
+  const generatingRef = useRef(false)
+  const answerId = useId()
   const [generationProgress, setGenerationProgress] = useState<ChatGPTProgress | null>(null)
   const sourceMistakeMap = useMemo(() => new Map(mistakes.map((mistake) => [mistake.id, mistake])), [mistakes])
   const cards = useMemo(() => deck?.cards.filter((card) => sourceMistakeMap.has(card.sourceMistakeId)) ?? [], [deck, sourceMistakeMap])
@@ -41,6 +43,8 @@ export function MistakeAlternativeDeck({ mistakes, allMistakes, attempts, deck, 
   const missingCount = Math.max(0, mistakes.length - cards.length)
 
   async function generateDeck() {
+    if (generatingRef.current || !mistakes.length) return
+    generatingRef.current = true
     setGenerating(true)
     setGenerationProgress(null)
     try {
@@ -60,6 +64,7 @@ export function MistakeAlternativeDeck({ mistakes, allMistakes, attempts, deck, 
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not generate the alternative deck.")
     } finally {
+      generatingRef.current = false
       setGenerating(false)
     }
   }
@@ -75,6 +80,14 @@ export function MistakeAlternativeDeck({ mistakes, allMistakes, attempts, deck, 
       ;[shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[index]]
     }
     setView({ cardIds, order: shuffled, position: 0, revealed: "" })
+  }
+
+  // Scoped to the deck so arrows still edit text, open menus and scroll the page elsewhere.
+  function navigateWithArrows(event: KeyboardEvent) {
+    if (order.length < 2 || (event.key !== "ArrowLeft" && event.key !== "ArrowRight") || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.nativeEvent.isComposing) return
+    if (event.target instanceof Element && event.target.closest("input, textarea, select, a, [role=combobox], [role=slider], [contenteditable]:not([contenteditable=false])")) return
+    event.preventDefault()
+    move(event.key === "ArrowLeft" ? -1 : 1)
   }
 
   if (!current || !source) {
@@ -95,7 +108,7 @@ export function MistakeAlternativeDeck({ mistakes, allMistakes, attempts, deck, 
   }
 
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-4" onKeyDown={navigateWithArrows}>
       <div className="grid w-full min-w-0 gap-2">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -135,20 +148,21 @@ export function MistakeAlternativeDeck({ mistakes, allMistakes, attempts, deck, 
             <p className="mb-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">Question</p>
             <MarkdownPreview unframed>{current.question}</MarkdownPreview>
           </section>
-          {revealed ? <>
-            <Separator />
-            <section className="min-w-0">
+          {revealed ? <Separator /> : null}
+          <section id={answerId} hidden={!revealed} className="min-w-0">
+            {revealed ? <>
               <p className="mb-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">Worked answer</p>
               <MarkdownPreview unframed>{current.answer}</MarkdownPreview>
-            </section>
-          </> : null}
+            </> : null}
+          </section>
         </CardContent>
         <CardFooter className="flex flex-wrap items-center justify-between gap-2">
-          <Button variant="outline" onClick={() => move(-1)} disabled={order.length < 2}><ChevronLeft />Previous</Button>
-          {!revealed ? <Button onClick={() => setView({ cardIds, order, position, revealed: shown })}>Show answer</Button> : <span className="text-sm text-muted-foreground">Answer revealed</span>}
-          <Button variant="outline" onClick={() => move(1)} disabled={order.length < 2}>Next<ChevronRight /></Button>
+          <Button variant="outline" onClick={() => move(-1)} disabled={order.length < 2} aria-keyshortcuts="ArrowLeft"><ChevronLeft />Previous</Button>
+          <Button variant={revealed ? "outline" : "default"} aria-expanded={revealed} aria-controls={answerId} onClick={() => setView({ cardIds, order, position, revealed: revealed ? "" : shown })}>{revealed ? "Hide answer" : "Show answer"}</Button>
+          <Button variant="outline" onClick={() => move(1)} disabled={order.length < 2} aria-keyshortcuts="ArrowRight">Next<ChevronRight /></Button>
         </CardFooter>
       </Card>
+      {order.length > 1 ? <p className="text-center text-xs text-muted-foreground">Use the ← and → keys to move between cards while a deck button is focused.</p> : null}
     </div>
   )
 }

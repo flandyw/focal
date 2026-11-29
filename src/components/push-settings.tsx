@@ -4,6 +4,7 @@ import { supabase } from "../lib/supabase"
 import { clearPushForOtherAccount, notificationPermission, registerPwa, requestTimerNotifications, showNotification, timerNotificationHelp } from "../lib/pwa"
 import { DESKTOP_NOTIFICATIONS_SINCE_KEY, PUSH_OWNER_KEY, loadNotificationPreferences, parseNotificationPreferences, saveNotificationPreferences, type NotificationPreferences } from "../lib/notification-preferences"
 import { Button } from "./ui/button"
+import { FieldError } from "./ui/field"
 import { Input } from "./ui/input"
 import { Label } from "./ui/label"
 import { NativeSelect, NativeSelectOption } from "./ui/native-select"
@@ -31,6 +32,11 @@ export function PushSettings({ userId }: { userId?: string }) {
   const supported = desktop || window.isSecureContext && "serviceWorker" in navigator && "PushManager" in window && typeof Notification !== "undefined"
   const dirty = JSON.stringify(preferences) !== saved
   const valid = parseNotificationPreferences(preferences) !== null
+  // The parser checks every time, even with quiet hours off, so turning them off with invalid times keeps the times on screen to fix.
+  const [keepQuietTimes, setKeepQuietTimes] = useState(false)
+  const invalidTime = (key: "daily_time" | "quiet_start" | "quiet_end") => parseNotificationPreferences({ [key]: preferences[key] }) === null
+  const timeProps = (key: "daily_time" | "quiet_start" | "quiet_end", id: string) => invalidTime(key) ? { "aria-invalid": true, "aria-describedby": `${id}-error` } : {}
+  const timeError = (key: "daily_time" | "quiet_start" | "quiet_end", id: string) => invalidTime(key) ? <FieldError id={`${id}-error`}>Enter a complete time, like 18:00.</FieldError> : null
 
   async function api(method: string, input: unknown, query = "") {
     if (!supabase || !userId) throw new Error("Sign in again to manage reminders.")
@@ -207,7 +213,7 @@ export function PushSettings({ userId }: { userId?: string }) {
           ))}
           {!userId ? <p className="pt-3 text-muted-foreground">Sign in under Account to enable study and friend reminders. Timer alerts work without an account.</p> : null}
           {!desktop && config && !config.configured ? <p className="pt-3 text-muted-foreground">Push reminders haven’t been configured on this server yet. Timer alerts are still available.</p> : null}
-          <div className="pt-3"><Button type="button" variant="outline" disabled={busy || (!enabled && (!valid || !userId || !supported || !desktop && !config?.configured))} onClick={() => void toggle()}>{enabled ? <BellOff /> : <Bell />}{busy ? "Please wait…" : enabled ? "Disable reminders" : "Enable reminders"}</Button></div>
+          <div className="pt-3"><Button type="button" variant="outline" disabled={busy || (!enabled && (!valid || !userId || !supported || !desktop && !config?.configured))} aria-describedby={!enabled && !valid ? "notification-times-invalid" : undefined} onClick={() => void toggle()}>{enabled ? <BellOff /> : <Bell />}{busy ? "Please wait…" : enabled ? "Disable reminders" : "Enable reminders"}</Button></div>
         </fieldset>
 
         <fieldset disabled={busy} className="min-w-0 space-y-4">
@@ -215,15 +221,15 @@ export function PushSettings({ userId }: { userId?: string }) {
           <div className="grid gap-5 sm:grid-cols-2">
             <div className="space-y-2"><Label htmlFor="notification-lead">Before planned study</Label><NativeSelect id="notification-lead" value={preferences.lead_minutes} disabled={!preferences.planned} onChange={(event) => update({ lead_minutes: Number(event.target.value) as NotificationPreferences["lead_minutes"] })}>{[0, 5, 10, 15, 30, 60].map((minutes) => <NativeSelectOption key={minutes} value={minutes}>{minutes ? `${minutes} minutes before` : "At the start"}</NativeSelectOption>)}</NativeSelect></div>
             <div className="space-y-2"><Label htmlFor="notification-deadline">Before a deadline</Label><NativeSelect id="notification-deadline" value={preferences.deadline_days} disabled={!preferences.deadlines} onChange={(event) => update({ deadline_days: Number(event.target.value) as NotificationPreferences["deadline_days"] })}>{[0, 1, 3, 7].map((days) => <NativeSelectOption key={days} value={days}>{days ? `${days} ${days === 1 ? "day" : "days"} before` : "On the day"}</NativeSelectOption>)}</NativeSelect></div>
-            <div className="space-y-2"><Label htmlFor="notification-daily-time">Daily and deadline reminder time</Label><Input id="notification-daily-time" type="time" required value={preferences.daily_time} onChange={(event) => update({ daily_time: event.target.value })} /></div>
+            <div className="space-y-2"><Label htmlFor="notification-daily-time">Daily and deadline reminder time</Label><Input id="notification-daily-time" type="time" required value={preferences.daily_time} {...timeProps("daily_time", "notification-daily-time")} onChange={(event) => update({ daily_time: event.target.value })} />{timeError("daily_time", "notification-daily-time")}</div>
           </div>
           <p className="text-muted-foreground">Times use {preferences.timezone}. Same-day deadlines arrive at their start if it’s earlier than this time. Delivery may vary with device settings.</p>
           {preferences.timezone !== Intl.DateTimeFormat().resolvedOptions().timeZone ? <Button type="button" variant="outline" onClick={() => update({ timezone: Intl.DateTimeFormat().resolvedOptions().timeZone })}>Use this device’s timezone</Button> : null}
-          <div className="flex min-h-11 items-center justify-between gap-6"><Label htmlFor="notification-quiet">Quiet hours</Label><Switch id="notification-quiet" checked={preferences.quiet} onCheckedChange={(checked) => update({ quiet: checked })} /></div>
-          {preferences.quiet ? (
+          <div className="flex min-h-11 items-center justify-between gap-6"><Label htmlFor="notification-quiet">Quiet hours</Label><Switch id="notification-quiet" checked={preferences.quiet} onCheckedChange={(checked) => { setKeepQuietTimes(!checked && (invalidTime("quiet_start") || invalidTime("quiet_end"))); update({ quiet: checked }) }} /></div>
+          {preferences.quiet || keepQuietTimes ? (
             <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2"><Label htmlFor="notification-quiet-start">From</Label><Input id="notification-quiet-start" type="time" required value={preferences.quiet_start} onChange={(event) => update({ quiet_start: event.target.value })} /></div>
-              <div className="space-y-2"><Label htmlFor="notification-quiet-end">Until</Label><Input id="notification-quiet-end" type="time" required value={preferences.quiet_end} onChange={(event) => update({ quiet_end: event.target.value })} /></div>
+              <div className="space-y-2"><Label htmlFor="notification-quiet-start">From</Label><Input id="notification-quiet-start" type="time" required value={preferences.quiet_start} {...timeProps("quiet_start", "notification-quiet-start")} onChange={(event) => update({ quiet_start: event.target.value })} />{timeError("quiet_start", "notification-quiet-start")}</div>
+              <div className="space-y-2"><Label htmlFor="notification-quiet-end">Until</Label><Input id="notification-quiet-end" type="time" required value={preferences.quiet_end} {...timeProps("quiet_end", "notification-quiet-end")} onChange={(event) => update({ quiet_end: event.target.value })} />{timeError("quiet_end", "notification-quiet-end")}</div>
             </div>
           ) : null}
           <p className="text-muted-foreground">Reminders and timer notifications during quiet hours are skipped. Matching start and end times mute all day. Timer sounds follow the Study timer’s Sound switch.</p>
@@ -241,7 +247,7 @@ export function PushSettings({ userId }: { userId?: string }) {
           <p className="mb-2 text-muted-foreground">{desktop ? "Keep Study timer open for focus and break alerts, and turn on Notifications under Pomodoro settings → Alerts and flow. Timed paper and SAC alerts work on any page while Focal is open." : "Enable reminders above and timers reach this device while it’s locked. Otherwise keep Focal open. Focus and break alerts also need Notifications on under Pomodoro settings → Alerts and flow."}</p>
           {([{ key: "focus", label: "Focus block complete" }, { key: "breaks", label: "Break over" }, { key: "reading", label: "Exam reading time over" }, { key: "writing", label: "Exam writing time over" }, { key: "sac", label: "SAC time over" }] as const).map(({ key, label }) => <div key={key} className="flex min-h-14 items-center justify-between gap-6 border-b py-3"><Label htmlFor={`notify-${key}`}>{label}</Label><Switch id={`notify-${key}`} checked={preferences[key]} onCheckedChange={(checked) => update({ [key]: checked })} /></div>)}
         </fieldset>
-        <div className="flex flex-wrap items-center gap-3"><Button type="submit" disabled={busy || !dirty || !valid}>Save preferences</Button>{dirty ? <span className="text-muted-foreground">Unsaved changes</span> : null}</div>
+        <div className="flex flex-wrap items-center gap-3"><Button type="submit" disabled={busy || !dirty || !valid} aria-describedby={valid ? undefined : "notification-times-invalid"}>Save preferences</Button>{!valid ? <span id="notification-times-invalid" className="text-muted-foreground">Fix the reminder times above to save or enable reminders.</span> : dirty ? <span className="text-muted-foreground">Unsaved changes</span> : null}</div>
       </form>
       {notice ? <p role="status" className="text-muted-foreground">{notice}</p> : null}
       {error ? <p role="alert" className="text-destructive">{error}</p> : null}

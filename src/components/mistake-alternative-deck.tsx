@@ -85,7 +85,7 @@ export function MistakeAlternativeDeck({ mistakes, allMistakes, attempts, deck, 
   // Scoped to the deck so arrows still edit text, open menus and scroll the page elsewhere.
   function navigateWithArrows(event: KeyboardEvent) {
     if (order.length < 2 || (event.key !== "ArrowLeft" && event.key !== "ArrowRight") || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.nativeEvent.isComposing) return
-    if (event.target instanceof Element && event.target.closest("input, textarea, select, a, [role=combobox], [role=slider], [contenteditable]:not([contenteditable=false])")) return
+    if (!(event.target instanceof Element) || !event.target.closest("button") || event.target.closest("input, textarea, select, a, [role=combobox], [role=slider], [contenteditable]:not([contenteditable=false])")) return
     event.preventDefault()
     move(event.key === "ArrowLeft" ? -1 : 1)
   }

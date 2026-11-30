@@ -1,6 +1,6 @@
 import { toast } from "sonner"
 import { downloadExamFile } from "../lib/host"
-import { useMemo } from "react"
+import { useMemo, useRef, useState } from "react"
 import { ArrowRight, CalendarDays, CheckCircle2, Download, Plus } from "lucide-react"
 import { Badge } from "./ui/badge"
 import { Button } from "./ui/button"
@@ -48,10 +48,21 @@ export function UpcomingExamsCard({
   const upcoming = useMemo(() => pickUpcoming(entries, trackedSet, now), [entries, trackedSet, now])
   const past = useMemo(() => pickPast(entries, trackedSet, now), [entries, trackedSet, now])
   const totalTracked = trackedIds.length
+  const [exporting, setExporting] = useState(false)
+  const exportingRef = useRef(false)
 
-  function downloadCalendar() {
-    const calendar = buildTimetableCalendar(entries.filter((entry) => trackedSet.has(entry.id)), sourceUrl)
-    void downloadExamFile(new Blob([calendar], { type: "text/calendar;charset=utf-8" }), "vce-exams.ics").then((saved) => { if (saved) toast.success("Calendar downloaded") })
+  // A native save or share sheet can stay open for a while; one export at a time.
+  async function downloadCalendar() {
+    if (exportingRef.current) return
+    exportingRef.current = true
+    setExporting(true)
+    try {
+      const calendar = buildTimetableCalendar(entries.filter((entry) => trackedSet.has(entry.id)), sourceUrl)
+      if (await downloadExamFile(new Blob([calendar], { type: "text/calendar;charset=utf-8" }), "vce-exams.ics")) toast.success("Calendar downloaded")
+    } finally {
+      exportingRef.current = false
+      setExporting(false)
+    }
   }
 
   return (
@@ -71,9 +82,9 @@ export function UpcomingExamsCard({
           </div>
           <div className="flex flex-wrap gap-2">
             {totalTracked > 0 ? (
-              <Button variant="outline" size="sm" onClick={downloadCalendar}>
+              <Button variant="outline" size="sm" disabled={exporting} onClick={() => void downloadCalendar()}>
                 <Download aria-hidden />
-                Add to calendar
+                {exporting ? "Exporting…" : "Add to calendar"}
               </Button>
             ) : null}
             <Button variant="outline" size="sm" onClick={onOpenPicker}>

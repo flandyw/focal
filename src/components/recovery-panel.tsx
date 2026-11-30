@@ -9,6 +9,8 @@ import { FieldError } from "./ui/field"
 import { Label } from "./ui/label"
 import { NativeSelect, NativeSelectOption } from "./ui/native-select"
 
+const created = (entry: RecoveryEntry) => new Date(entry.createdAt).toLocaleString("en-AU")
+
 export function RecoveryPanel({ owner, data, sessions, error, onBackup, onRestore }: { owner: string | null; data: AppData; sessions: CanonicalStudySession[]; error: string | null; onBackup: () => Promise<void>; onRestore: (entry: RecoveryEntry, replace: boolean) => Promise<void> }) {
   const [entries, setEntries] = useState<RecoveryEntry[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -44,14 +46,16 @@ export function RecoveryPanel({ owner, data, sessions, error, onBackup, onRestor
     <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-medium">Recovery history</h3><p className="mt-1 max-w-[65ch] text-sm text-muted-foreground">Stored on this device for this account. Keeps 14 dated backups and up to 100 deletion groups for 30 days. Export backups to keep a separate copy.</p></div><Button variant="outline" disabled={!owner || busy} onClick={() => void run(async () => { await onBackup(); toast.success("Dated backup saved") })}>Back up now</Button></div>
     <FieldError>{error ?? loadError ?? actionError}</FieldError>
     {!owner ? <p className="text-sm text-muted-foreground">Sign in to view recovery history for your account.</p> : loading ? <p role="status" className="text-sm text-muted-foreground">Loading recovery history…</p> : <>
-      {(["deleted", "backup"] as const).map((kind) => <section key={kind} className="grid gap-2" aria-label={kind === "deleted" ? "Recently deleted" : "Dated backups"}>
+      {loadError ? <Button className="w-fit" size="sm" variant="outline" onClick={() => { setLoading(true); setLoadError(null); setRevision((value) => value + 1) }}>Try again</Button> : null}
+      {/* Until a load succeeds, an empty list doesn't mean there is nothing to recover. */}
+      {loadError && !entries.length ? null : (["deleted", "backup"] as const).map((kind) => <section key={kind} className="grid gap-2" aria-label={kind === "deleted" ? "Recently deleted" : "Dated backups"}>
         <h4 className="text-sm font-medium">{kind === "deleted" ? "Recently deleted" : "Dated backups"}</h4>
         {!entries.some((entry) => entry.kind === kind) ? <p className="text-sm text-muted-foreground">{kind === "deleted" ? "Deleted records will appear here." : "Your first backup will appear here."}</p> : <ul className="divide-y">
           {entries.filter((entry) => entry.kind === kind).map((entry) => <li key={entry.id} className="flex flex-wrap items-center gap-2 py-3">
-            <div className="min-w-0 flex-1"><p className="text-sm font-medium">{entry.label}</p><p className="text-xs text-muted-foreground">{new Date(entry.createdAt).toLocaleString("en-AU")}</p>{kind === "deleted" ? <p className="mt-1 text-xs text-muted-foreground">{[entry.data.attempts[0]?.title, entry.data.mistakes[0]?.question, entry.data.sacRecords[0]?.title, entry.data.events[0]?.title, entry.data.learning.tasks[0]?.title, entry.data.learning.curriculumAreas[0]?.name, entry.data.learning.goals[0] && "Score goal", entry.sessions[0]?.title].filter(Boolean).join(" · ")}</p> : null}</div>
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => { try { setSelected(validateRecovery(entry)); setReplace(false); setActionError(null) } catch (error) { setActionError(error instanceof Error ? error.message : "Could not read this copy.") } }}>Preview restore</Button>
-            {kind === "backup" ? <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(async () => { if (await downloadRecovery(validateRecovery(entry))) toast.success("Backup exported") })}>Export</Button> : null}
-            <Button size="sm" variant="ghost" disabled={busy} aria-label={`Permanently remove ${entry.label} from ${new Date(entry.createdAt).toLocaleString("en-AU")}`} onClick={() => setForgetting(entry)}>Remove copy</Button>
+            <div className="min-w-0 flex-1"><p className="text-sm font-medium">{entry.label}</p><p className="text-xs text-muted-foreground">{created(entry)}</p>{kind === "deleted" ? <p className="mt-1 text-xs text-muted-foreground">{[entry.data.attempts[0]?.title, entry.data.mistakes[0]?.question, entry.data.sacRecords[0]?.title, entry.data.events[0]?.title, entry.data.learning.tasks[0]?.title, entry.data.learning.curriculumAreas[0]?.name, entry.data.learning.goals[0] && "Score goal", entry.sessions[0]?.title].filter(Boolean).join(" · ")}</p> : null}</div>
+            <Button size="sm" variant="outline" disabled={busy} aria-label={`Preview restore of ${entry.label} from ${created(entry)}`} onClick={() => { try { setSelected(validateRecovery(entry)); setReplace(false); setActionError(null) } catch (error) { setActionError(error instanceof Error ? error.message : "Could not read this copy.") } }}>Preview restore</Button>
+            {kind === "backup" ? <Button size="sm" variant="ghost" disabled={busy} aria-label={`Export ${entry.label} from ${created(entry)}`} onClick={() => void run(async () => { if (await downloadRecovery(validateRecovery(entry))) toast.success("Backup exported") })}>Export</Button> : null}
+            <Button size="sm" variant="ghost" disabled={busy} aria-label={`Permanently remove ${entry.label} from ${created(entry)}`} onClick={() => setForgetting(entry)}>Remove copy</Button>
           </li>)}
         </ul>}
       </section>)}

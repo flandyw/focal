@@ -44,6 +44,7 @@ export function MistakeBulkEditDialog({ mistakes, current, selected, attempts, o
   const targets = scope === "selected" ? selected : scope === "current" ? current : mistakes
   const scopeLabels: Record<Scope, string> = { selected: `Selected (${selected.length})`, current: `Current filtered view (${current.length})`, all: `Everything (${mistakes.length})` }
   const fieldList = MISTAKE_EDIT_FIELDS.filter((field) => fields.has(field))
+  const blocked = !targets.length ? "No mistakes in this scope. Choose another scope above, or change the library filters or ticked rows." : !fields.size ? "Select at least one field ChatGPT may change." : !instruction.trim() ? "Enter an instruction, or pick one of the suggestions." : null
   const changes = useMemo(() => {
     const byId = new Map(mistakes.map((mistake) => [mistake.id, mistake]))
     return (edits ?? []).flatMap((edit) => {
@@ -112,8 +113,8 @@ export function MistakeBulkEditDialog({ mistakes, current, selected, attempts, o
               <FieldDescription>Filter or tick rows in the library first to narrow this down.</FieldDescription>
             </Field>
             <Field>
-              <FieldLabel>Fields ChatGPT may change</FieldLabel>
-              <div className="flex flex-wrap gap-x-4 gap-y-2">
+              <FieldLabel id="mistake-bulk-fields">Fields ChatGPT may change</FieldLabel>
+              <div role="group" aria-labelledby="mistake-bulk-fields" className="flex flex-wrap gap-x-4 gap-y-2">
                 {MISTAKE_EDIT_FIELDS.map((field) => <Label key={field} className="flex items-center gap-2 text-sm"><Checkbox checked={fields.has(field)} onCheckedChange={() => toggleField(field)} />{FIELD_LABELS[field]}</Label>)}
               </div>
             </Field>
@@ -122,6 +123,7 @@ export function MistakeBulkEditDialog({ mistakes, current, selected, attempts, o
               <Textarea id="mistake-bulk-instruction" rows={4} value={instruction} onChange={(event) => setInstruction(event.target.value)} placeholder="e.g. Improve the formatting of every question" />
               <div className="flex flex-wrap gap-1.5">{PRESETS.map((preset) => <Button key={preset} type="button" size="xs" variant={instruction === preset ? "secondary" : "outline"} aria-pressed={instruction === preset} title={preset} onClick={() => setInstruction(preset)}>{preset.split(/[:.]/)[0]}</Button>)}</div>
             </Field>
+            {blocked ? <FieldDescription id="mistake-bulk-blocked">{blocked}</FieldDescription> : null}
           </FieldGroup>
         ) : (
           <div className="grid gap-3" aria-live="polite">
@@ -147,7 +149,7 @@ export function MistakeBulkEditDialog({ mistakes, current, selected, attempts, o
         <DialogFooter>
           <Button type="button" variant="outline" disabled={running} onClick={requestClose}>Cancel</Button>
           {edits === null ? (
-            <Button type="button" disabled={!targets.length || !fields.size || !instruction.trim()} onClick={() => void run()}><Sparkles />Preview edits for {count(targets.length, "mistake")}</Button>
+            <Button type="button" disabled={!!blocked} aria-describedby={blocked ? "mistake-bulk-blocked" : undefined} onClick={() => void run()}><Sparkles />Preview edits for {count(targets.length, "mistake")}</Button>
           ) : (
             <>
               <Button type="button" variant="outline" disabled={running} onClick={() => { setEdits(null); setFailure(null) }}>Change instruction</Button>

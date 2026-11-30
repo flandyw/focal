@@ -316,8 +316,10 @@ function icsEventDraft(properties: Map<string, IcsProperty>, subjects: ImportSub
   const duration = properties.get("DURATION")
   const minutes = end ? (end.time - start.time) / 60_000 : duration ? icsDurationMinutes(duration.value) : start.allDay ? 1440 : 60
   if (!Number.isFinite(minutes) || minutes <= 0 || (start.allDay && minutes % 1440 !== 0)) return undefined
-  const localStart = new Date(start.time)
-  const eventEnd = new Date(start.time + Math.round(minutes * 60_000))
+  const startTime = start.allDay ? start.time : Math.floor(start.time / 60_000) * 60_000
+  const durationMinutes = start.allDay ? minutes : Math.max(1, Math.round(minutes))
+  const localStart = new Date(startTime)
+  const eventEnd = new Date(startTime + durationMinutes * 60_000)
   if (!Number.isFinite(eventEnd.getTime())) return undefined
   const endDate = start.allDay ? eventEnd.toISOString().slice(0, 10) : undefined
   if (endDate && !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) return undefined
@@ -327,8 +329,8 @@ function icsEventDraft(properties: Map<string, IcsProperty>, subjects: ImportSub
     description: readText("DESCRIPTION"), location: readText("LOCATION"),
     date: start.allDay ? start.date : localDate(localStart), endDate,
     startTime: start.allDay ? "00:00" : localStart.toTimeString().slice(0, 5),
-    startTimestamp: start.allDay ? undefined : start.time, allDay: start.allDay,
-    durationMinutes: minutes,
+    startTimestamp: start.allDay ? undefined : startTime, allDay: start.allDay,
+    durationMinutes,
     subjectId, subjectIds: subjectId ? [subjectId] : [],
   }
 }

@@ -81,9 +81,7 @@ export function CalendarChatbotImportDialog({ open, subjects, onOpenChange, onIm
       const last = localDate(new Date(new Date(`${draft.endDate}T00:00:00`).getTime() - 1))
       return `${day(draft.date)}${last === draft.date ? "" : ` – ${day(last)}`} · All day`
     }
-    const minutes = Math.round(draft.durationMinutes)
-    const duration = minutes ? `${minutes}m` : "<1m"
-    return draft.endDate ? `${day(draft.date)} ${draft.startTime} – ${day(draft.endDate)} ${draft.startTime}` : `${day(draft.date)} · ${draft.startTime} · ${duration}`
+    return draft.endDate ? `${day(draft.date)} ${draft.startTime} – ${day(draft.endDate)} ${draft.startTime}` : `${day(draft.date)} · ${draft.startTime} · ${draft.durationMinutes}m`
   }
 
   function showPreview({ drafts: parsed, rejectedCount }: ReturnType<typeof parseIcsEvents>, fromFile: boolean) {

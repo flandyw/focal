@@ -62,6 +62,7 @@ export function VcaaExplorer({ references, attempts, preferredSubjects, studies 
     : latestAttempt?.subject === subject ? normaliseComparisonName(latestAttempt.paper) : ""
   const [paper, setPaper] = useState(papers.some(([key]) => key === latestPaperKey) ? latestPaperKey : (papers[0]?.[0] ?? ""))
   const selectedPaper = papers.some(([key]) => key === paper) ? paper : (papers[0]?.[0] ?? "")
+  const paperLabel = papers.find(([key]) => key === selectedPaper)?.[1]
   const initialScore = initialSelection && normaliseComparisonName(initialSelection.subject) === normaliseComparisonName(initialSubject)
     ? initialSelection.score
     : latestAttempt && latestAttempt.subject === initialSubject
@@ -98,7 +99,7 @@ export function VcaaExplorer({ references, attempts, preferredSubjects, studies 
     writingMinutes: selectedConditions?.writingMinutes,
   }
   const summary = insights.length
-    ? `${subject} ${papers.find(([key]) => key === selectedPaper)?.[1] ?? "exam"}: ${insights.length} years of official grade bands. A ${score.toFixed(1)}% score is estimated as ${latest?.grade ?? "ungraded"} and the ${latest?.percentile === null || latest?.percentile === undefined ? "unknown" : formatOrdinal(latest.percentile)} percentile in ${latest?.year}.`
+    ? `${subject} ${paperLabel ?? "exam"}: ${insights.length} years of official grade bands. A ${score.toFixed(1)}% score is estimated as ${latest?.grade ?? "ungraded"} and the ${latest?.percentile === null || latest?.percentile === undefined ? "unknown" : formatOrdinal(latest.percentile)} percentile in ${latest?.year}.`
     : `No VCAA grade distributions are available for ${subject}.`
 
   if (!references.length) {
@@ -119,21 +120,30 @@ export function VcaaExplorer({ references, attempts, preferredSubjects, studies 
       <Card>
         <CardHeader>
           <CardTitle>Distribution explorer</CardTitle>
-          <CardDescription>Official grade bands and cohort counts. Means, medians, and percentiles are estimated from the grouped bands.</CardDescription>
+          <CardDescription>Compare a score with official grade bands from past exams.</CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-4 md:grid-cols-3">
-          <div className="grid gap-2">
+        <CardContent className="grid grid-cols-2 items-start gap-4 md:grid-cols-3">
+          <div className="col-span-2 grid min-w-0 gap-2 md:col-span-1">
             <Label htmlFor="vcaa-subject">Subject</Label>
             <SubjectCombobox subjects={subjects} preferredSubjects={preferredSubjects} value={subject} onValueChange={(value) => { setSubject(value); setPaper("") }} id="vcaa-subject" className="w-full" placeholder="Search VCAA subjects" />
           </div>
-          <div className="grid gap-2">
-            <Label htmlFor="vcaa-paper">Exam</Label>
-            <Select value={selectedPaper} onValueChange={(value) => setPaper(value ?? "")} disabled={papers.length < 2}>
-              <SelectTrigger id="vcaa-paper" className="w-full"><SelectValue>{papers.find(([key]) => key === selectedPaper)?.[1] ?? "Choose an exam"}</SelectValue></SelectTrigger>
-              <SelectContent>{papers.map(([key, label]) => <SelectItem key={key} value={key}>{label}</SelectItem>)}</SelectContent>
-            </Select>
+          <div className="grid min-w-0 gap-2">
+            {papers.length > 1 ? (
+              <>
+                <Label htmlFor="vcaa-paper">Exam</Label>
+                <Select value={selectedPaper} onValueChange={(value) => setPaper(value ?? "")}>
+                  <SelectTrigger id="vcaa-paper" className="w-full"><SelectValue>{paperLabel ?? "Choose an exam"}</SelectValue></SelectTrigger>
+                  <SelectContent>{papers.map(([key, label]) => <SelectItem key={key} value={key}>{label}</SelectItem>)}</SelectContent>
+                </Select>
+              </>
+            ) : (
+              <dl className="grid gap-2">
+                <dt className="text-sm leading-none font-medium">Exam</dt>
+                <dd className="flex min-h-9 items-center rounded-sm border border-border bg-muted/40 px-2.5 max-sm:min-h-11">{paperLabel ?? "—"}</dd>
+              </dl>
+            )}
           </div>
-          <div className="grid gap-2">
+          <div className="grid min-w-0 gap-2">
             <Label htmlFor="vcaa-score">Your score (%)</Label>
             <Input id="vcaa-score" type="number" min={0} max={100} step={0.1} value={scoreText} aria-invalid={scoreInvalid || undefined} aria-describedby={scoreInvalid ? "vcaa-score-error" : undefined} onChange={(event) => {
               const next = event.currentTarget.value
@@ -153,11 +163,11 @@ export function VcaaExplorer({ references, attempts, preferredSubjects, studies 
             <CardDescription>{summary}</CardDescription>
           </CardHeader>
           <CardContent className="min-w-0">
-            <ChartContainer config={chartConfig} className="h-80 w-full min-w-0 aspect-auto" role="img" aria-label={summary}>
+            <ChartContainer config={chartConfig} className="h-64 w-full min-w-0 aspect-auto sm:h-80" role="group" aria-label="Grade boundaries chart">
               <LineChart data={insights} margin={{ left: 4, right: 12, top: 12 }} accessibilityLayer>
                 <CartesianGrid vertical={false} />
-                <XAxis dataKey="year" tickLine={false} axisLine={false} allowDecimals={false} />
-                <YAxis domain={[0, 100]} width={42} tickLine={false} axisLine={false} tickFormatter={(value) => `${value}%`} />
+                <XAxis dataKey="year" tick={{ fill: "var(--muted-foreground)" }} tickLine={false} axisLine={false} allowDecimals={false} />
+                <YAxis domain={[0, 100]} width={42} tick={{ fill: "var(--muted-foreground)" }} tickLine={false} axisLine={false} tickFormatter={(value) => `${value}%`} />
                 <ChartTooltip filterNull={false} content={<ChartTooltipContent formatter={(value, name) => <div className="flex flex-1 items-center justify-between gap-4"><span className="text-muted-foreground">{chartConfig[name as keyof typeof chartConfig]?.label}</span><span className="font-medium tabular-nums">{formatPercent(value == null ? null : Number(value))}</span></div>} />} />
                 <ChartLegend content={<ChartLegendContent />} />
                 <ReferenceLine y={score} stroke="var(--foreground)" strokeDasharray="4 4" label={{ value: `You ${score.toFixed(1)}%`, position: "insideTopRight", fontSize: 11, fill: "var(--foreground)" }} />
@@ -195,22 +205,27 @@ export function VcaaExplorer({ references, attempts, preferredSubjects, studies 
       </div>
 
       <Card className="min-w-0">
-        <CardHeader><CardTitle>Year-by-year detail</CardTitle></CardHeader>
-        <CardContent className="overflow-x-auto">
-          <Table>
-            <TableHeader><TableRow><TableHead>Year</TableHead><TableHead className="text-right">Cohort</TableHead><TableHead className="text-right">A+ cutoff</TableHead><TableHead className="text-right">Est. mean</TableHead><TableHead className="text-right">Est. median</TableHead><TableHead>Your result</TableHead><TableHead className="text-right">Source</TableHead></TableRow></TableHeader>
-            <TableBody>{insights.toReversed().map((insight) => (
-              <TableRow key={insight.year}>
-                <TableCell className="font-medium tabular-nums">{insight.year}</TableCell>
-                <TableCell className="text-right tabular-nums">{insight.cohortSize?.toLocaleString("en-AU") ?? "—"}</TableCell>
-                <TableCell className="text-right tabular-nums">{formatPercent(insight.aPlusCutoffPercentage)}</TableCell>
-                <TableCell className="text-right tabular-nums">{formatPercent(insight.meanPercentage)}</TableCell>
-                <TableCell className="text-right tabular-nums">{formatPercent(insight.medianPercentage)}</TableCell>
-                <TableCell><span className="font-medium">{insight.grade ?? "—"}</span>{insight.percentile !== null ? <span className="ml-2 text-xs text-muted-foreground tabular-nums">{formatOrdinal(insight.percentile)} percentile</span> : null}</TableCell>
-                <TableCell className="text-right"><Button nativeButton={false} variant="ghost" size="sm" render={<a href={insight.sourceUrl} target="_blank" rel="noreferrer" />}><ExternalLink />PDF<span className="sr-only"> for {insight.year}</span></Button></TableCell>
-              </TableRow>
-            ))}</TableBody>
-          </Table>
+        <CardHeader>
+          <CardTitle id="vcaa-year-detail">Year-by-year detail</CardTitle>
+          <CardDescription className="md:hidden">Scroll sideways for more statistics and the source PDF.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div role="region" aria-labelledby="vcaa-year-detail" tabIndex={0} className="overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&>div]:overflow-visible">
+            <Table>
+              <TableHeader><TableRow><TableHead className="max-md:sticky max-md:left-0 max-md:z-10 max-md:border-r max-md:bg-secondary">Year</TableHead><TableHead className="text-right">Cohort</TableHead><TableHead className="text-right">A+ cutoff</TableHead><TableHead className="text-right">Est. mean</TableHead><TableHead className="text-right">Est. median</TableHead><TableHead>Your result</TableHead><TableHead className="text-right">Source</TableHead></TableRow></TableHeader>
+              <TableBody>{insights.toReversed().map((insight) => (
+                <TableRow key={insight.year}>
+                  <th scope="row" className="px-3 py-3 text-left font-medium tabular-nums max-md:sticky max-md:left-0 max-md:z-10 max-md:border-r max-md:bg-card">{insight.year}</th>
+                  <TableCell className="text-right tabular-nums">{insight.cohortSize?.toLocaleString("en-AU") ?? "—"}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatPercent(insight.aPlusCutoffPercentage)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatPercent(insight.meanPercentage)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatPercent(insight.medianPercentage)}</TableCell>
+                  <TableCell><span className="font-medium">{insight.grade ?? "—"}</span>{insight.percentile !== null ? <span className="text-xs text-muted-foreground tabular-nums"> · {formatOrdinal(insight.percentile)} percentile</span> : null}</TableCell>
+                  <TableCell className="text-right"><Button nativeButton={false} variant="ghost" size="sm" render={<a href={insight.sourceUrl} target="_blank" rel="noreferrer" />}><ExternalLink />PDF<span className="sr-only"> for {insight.year}</span></Button></TableCell>
+                </TableRow>
+              ))}</TableBody>
+            </Table>
+          </div>
         </CardContent>
       </Card>
 

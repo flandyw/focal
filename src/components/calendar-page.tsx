@@ -225,7 +225,7 @@ export function CalendarPage({
     const now = new Date().toISOString()
     const toEvent = (draft: TextEventDraft): CalendarEvent => {
       const start = draft.startTimestamp === undefined ? new Date(`${draft.date}T${draft.startTime}:00`) : new Date(draft.startTimestamp)
-      const end = draft.endDate ? new Date(`${draft.endDate}T${draft.startTime}:00`) : new Date(start.getTime() + draft.durationMinutes * 60_000)
+      const end = draft.endDate ? new Date(`${draft.endDate}T${draft.startTime}:00`) : new Date(start.getTime() + Math.round(draft.durationMinutes * 60_000))
       const subject = draft.subjectIds[0]
       return {
         id: crypto.randomUUID(), title: draft.title, description: draft.description,

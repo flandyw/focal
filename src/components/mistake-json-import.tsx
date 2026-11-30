@@ -41,6 +41,7 @@ export function MistakeJsonImportDialog({ open, attempts, initialAttemptId, onOp
   const [exam, setExam] = useState<ExamAttempt | null>(null)
   const [attemptId, setAttemptId] = useState(initialAttemptId ?? "")
   const [error, setError] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const copiedTimer = useRef<number | null>(null)
   const [confirmingClose, setConfirmingClose] = useState(false)
@@ -50,7 +51,7 @@ export function MistakeJsonImportDialog({ open, attempts, initialAttemptId, onOp
     else onOpenChange(false)
   }
   function reset() {
-    setJsonText(""); setDrafts(null); setExam(null); setError(null); setAttemptId(initialAttemptId ?? "")
+    setJsonText(""); setDrafts(null); setExam(null); setError(null); setSaveError(null); setAttemptId(initialAttemptId ?? "")
   }
   const prompt = buildMistakeImportPrompt()
   const attemptOptions = [{ value: "", label: "Uncategorised (no exam)" }, ...attempts.toSorted((first, second) => second.completedAt.localeCompare(first.completedAt)).map((attempt) => ({
@@ -89,7 +90,7 @@ export function MistakeJsonImportDialog({ open, attempts, initialAttemptId, onOp
       reset()
       onOpenChange(false)
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Could not import. Your JSON is still here; try again.")
+      setSaveError(failure instanceof Error ? failure.message : "Could not import. Your JSON is still here; try again.")
     }
   }
 
@@ -129,6 +130,7 @@ export function MistakeJsonImportDialog({ open, attempts, initialAttemptId, onOp
                 setDrafts(null)
                 setExam(null)
                 setError(null)
+                setSaveError(null)
               }}
               placeholder='[{"question": "Section B, Question 4", ...}]'
               spellCheck={false}
@@ -150,15 +152,15 @@ export function MistakeJsonImportDialog({ open, attempts, initialAttemptId, onOp
               {!drafts ? (
                 <Button type="button" variant="secondary" disabled={!jsonText.trim()} onClick={review}>Review JSON</Button>
               ) : (
-                <Button type="button" variant="outline" onClick={() => { setDrafts(null); setExam(null); setError(null) }}>Edit JSON</Button>
+                <Button type="button" variant="outline" onClick={() => { setDrafts(null); setExam(null); setError(null); setSaveError(null) }}>Edit JSON</Button>
               )}
             </div>
             <FieldDescription>{exam ? "The chatbot logged this exam, so the mistakes are saved against it." : "Choose Uncategorised to save these mistakes without an exam."}</FieldDescription>
           </Field>
 
-          {drafts ? (
-            <Field>
-              <p className="text-sm font-medium">{drafts.length} mistake{drafts.length === 1 ? "" : "s"} ready to import</p>
+          <Field className={drafts ? undefined : "sr-only"}>
+            <p role="status" className="text-sm font-medium">{drafts ? `${drafts.length} mistake${drafts.length === 1 ? "" : "s"} ready to import` : ""}</p>
+            {drafts ? (
               <div className="grid gap-3 sm:grid-cols-2">
                 {drafts.map((draft, index) => (
                   <Card key={`${index}-${draft.question}`} size="sm">
@@ -181,9 +183,10 @@ export function MistakeJsonImportDialog({ open, attempts, initialAttemptId, onOp
                   </Card>
                 ))}
               </div>
-            </Field>
-          ) : null}
+            ) : null}
+          </Field>
           <FieldError id="mistake-import-json-error">{error}</FieldError>
+          <FieldError>{saveError}</FieldError>
         </FieldGroup>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={close}>Cancel</Button>

@@ -12,18 +12,19 @@ const paperKey = (attempt: ExamAttempt) => JSON.stringify([
 const percentage = (attempt: ExamAttempt) => attempt.rawMax > 0 ? attempt.rawScore / attempt.rawMax * 100 : null
 const signed = (value: number) => `${value > 0 ? "+" : ""}${Number(value.toFixed(1))}`
 const changeColor = (value: number) => value > 0 ? "text-success" : value < 0 ? "text-destructive" : "text-muted-foreground"
+const chronological = (a: ExamAttempt, b: ExamAttempt) => a.completedAt.localeCompare(b.completedAt) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)
 const dateLabel = (attempt: ExamAttempt) => `${attempt.completedAt} · ${attempt.rawScore}/${attempt.rawMax}`
 
 export function RetakeComparison({ attempt, attempts }: { attempt: ExamAttempt; attempts: ExamAttempt[] }) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const retakes = attempts.filter((other) => other.id !== attempt.id && paperKey(other) === paperKey(attempt))
     .toSorted((a, b) => b.completedAt.localeCompare(a.completedAt) || b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id))
-  const target = retakes.find((other) => other.id === selectedId)
-    ?? retakes.find((other) => other.completedAt < attempt.completedAt)
-    ?? retakes.at(-1)
+  // Default to the nearest earlier attempt, else the nearest later one.
+  const timeline = [...retakes, attempt].toSorted(chronological), position = timeline.indexOf(attempt)
+  const target = retakes.find((other) => other.id === selectedId) ?? timeline[position - 1] ?? timeline[position + 1]
   if (!target) return null
 
-  const [earlier, later] = [attempt, target].toSorted((a, b) => a.completedAt.localeCompare(b.completedAt) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+  const [earlier, later] = [attempt, target].toSorted(chronological)
   const earlierPercent = percentage(earlier), laterPercent = percentage(later)
   const scoreDelta = later.rawScore - earlier.rawScore
   const earlierQuestions = new Map((earlier.questionResults ?? []).map((question) => [questionKey(question.label), question]))

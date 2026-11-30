@@ -1,4 +1,4 @@
-// Pure (no React/Tauri) so desktop and web share one chatbot-import contract.
+// Pure (no React/Tauri) so desktop and web share one calendar-import contract.
 import { localDate } from "./local-date.js"
 
 type ImportEventType = "sac" | "exam" | "assignment" | "event" | "homework" | "other" | "practice-sac"
@@ -14,6 +14,8 @@ export interface TextEventDraft {
   date: string
   endDate?: string
   startTime: string
+  startTimestamp?: number
+  allDay?: boolean
   durationMinutes: number
   eventType: ImportEventType
   subjectId?: string
@@ -77,26 +79,23 @@ function compactKey(value: string): string {
   return keyText(value).replace(/\s+/g, "")
 }
 
-function resolveSubjectId(raw: string, subjects: ImportSubject[]): string | undefined {
+function resolveSubjectId(raw: string, subjects: ImportSubject[], unambiguous = false): string | undefined {
   if (!raw || raw.toLowerCase() === "none") return undefined
   const rawKey = keyText(raw)
   const rawCompact = compactKey(raw)
-  for (const subject of subjects) {
-    if (
-      subject.id === raw ||
-      keyText(subject.id) === rawKey ||
-      keyText(subject.shortCode) === rawKey ||
-      keyText(subject.name) === rawKey ||
-      compactKey(subject.shortCode) === rawCompact ||
-      compactKey(subject.name) === rawCompact
-    ) {
-      return subject.id
-    }
-  }
+  const exact = subjects.filter((subject) =>
+    subject.id === raw ||
+    keyText(subject.id) === rawKey ||
+    keyText(subject.shortCode) === rawKey ||
+    keyText(subject.name) === rawKey ||
+    compactKey(subject.shortCode) === rawCompact ||
+    compactKey(subject.name) === rawCompact,
+  )
+  if (exact.length) return !unambiguous || exact.length === 1 ? exact[0].id : undefined
   const fuzzy = subjects.filter((subject) => {
     const name = keyText(subject.name)
     const code = keyText(subject.shortCode)
-    return rawKey.length >= 4 && (name.includes(rawKey) || rawKey.includes(name) || code.includes(rawKey))
+    return rawKey.length >= 4 && (name.includes(rawKey) || (name && rawKey.includes(name)) || code.includes(rawKey))
   })
   // ponytail: one unambiguous fuzzy subject match is useful; multiple matches
   // stay unresolved so we don't attach sessions to the wrong class.
@@ -179,6 +178,18 @@ function isValidDateTime(dateValue: string, timeValue: string): boolean {
   return date.getFullYear() === y && date.getMonth() + 1 === mo && date.getDate() === d && date.getHours() === h && date.getMinutes() === mi
 }
 
+const clampDuration = (minutes: number) => Math.min(180, Math.max(15, Math.round(minutes)))
+
+function uniqueDrafts(drafts: TextEventDraft[]): TextEventDraft[] {
+  const seen = new Set<string>()
+  return drafts.filter((draft) => {
+    const key = `${draft.kind}|${keyText(draft.title)}|${draft.date}|${draft.startTime}`
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
 export function parseTextEventResponse(content: string, subjects: ImportSubject[], projects: ImportProject[]): { drafts: TextEventDraft[]; rejectedCount: number } {
   const parsed = parseJsonPayload(content)
   if ((typeof parsed !== "object" || parsed === null) && !Array.isArray(parsed)) {
@@ -229,7 +240,7 @@ export function parseTextEventResponse(content: string, subjects: ImportSubject[
       date,
       endDate: endDate && endDate !== date ? endDate : undefined,
       startTime,
-      durationMinutes: Math.min(180, Math.max(15, Math.round(durationMinutes))),
+      durationMinutes: clampDuration(durationMinutes),
       eventType,
       subjectId,
       subjectIds: resolvedSubjectIds,
@@ -240,14 +251,114 @@ export function parseTextEventResponse(content: string, subjects: ImportSubject[
     }]
   })
 
-  const seen = new Set<string>()
-  const uniqueDrafts = drafts.filter((draft) => {
-    const key = `${draft.kind}|${keyText(draft.title)}|${draft.date}|${draft.startTime}`
-    if (seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
-  return { drafts: uniqueDrafts, rejectedCount: items.length - drafts.length }
+  return { drafts: uniqueDrafts(drafts), rejectedCount: items.length - drafts.length }
+}
+
+interface IcsProperty { parameters: string; value: string }
+
+const DAY_MS = 86_400_000
+
+function icsDateTime({ parameters, value }: IcsProperty) {
+  const match = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/i.exec(value.trim())
+  if (!match) return undefined
+  const [, year, month, day, hour = "00", minute = "00", second = "00", utc] = match
+  const allDay = match[4] === undefined
+  const type = /;VALUE="?([^;"]+)/i.exec(parameters)?.[1].toUpperCase()
+  if (type && type !== (allDay ? "DATE" : "DATE-TIME")) return undefined
+  const date = `${year}-${month}-${day}`
+  const iso = `${date}T${hour}:${minute}:${second}`
+  const wall = Date.parse(`${iso}Z`)
+  if (!Number.isFinite(wall) || new Date(wall).toISOString() !== `${iso}.000Z`) return undefined
+  if (allDay || utc) return { allDay, date, time: wall }
+  const zone = /;TZID=(?:"([^"]+)"|([^;]+))/i.exec(parameters)
+  const timeZone = zone?.[1] ?? zone?.[2]
+  if (timeZone) {
+    let formatter: Intl.DateTimeFormat | undefined
+    try {
+      formatter = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" })
+    } catch {
+      // ponytail: unknown TZIDs stay local; interpreting custom VTIMEZONE definitions needs a full iCalendar library.
+    }
+    if (formatter) {
+      const zonedFormatter = formatter
+      const offsetAt = (time: number) => {
+        const parts = Object.fromEntries(zonedFormatter.formatToParts(time).map(({ type, value }) => [type, value]))
+        return Date.parse(`${parts.year.padStart(4, "0")}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}Z`) - time
+      }
+      const before = wall - offsetAt(wall - DAY_MS)
+      const after = wall - offsetAt(wall + DAY_MS)
+      // The first instant wins on an overlap; a gap uses the pre-transition offset.
+      const time = after + offsetAt(after) === wall ? Math.min(before, after) : before
+      return Number.isFinite(time) ? { allDay, date, time } : undefined
+    }
+  }
+  if (!isValidDateTime(date, `${hour}:${minute}`)) return undefined
+  return { allDay, date, time: Date.parse(iso) }
+}
+
+function icsDurationMinutes(value: string): number {
+  const match = /^\+?P(?:(\d+)W|(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?)$/i.exec(value.trim())
+  if (!match || /T$/i.test(value.trim())) return NaN
+  const [, weeks = 0, days = 0, hours = 0, minutes = 0, seconds = 0] = match
+  return Number(weeks) * 10080 + Number(days) * 1440 + Number(hours) * 60 + Number(minutes) + Number(seconds) / 60
+}
+
+function icsEventDraft(properties: Map<string, IcsProperty>, subjects: ImportSubject[]): TextEventDraft | undefined {
+  const readText = (name: string) => properties.get(name)?.value.replace(/\\([nN,;\\])/g, (_, char: string) => char.toLowerCase() === "n" ? "\n" : char).trim() || undefined
+  const title = readText("SUMMARY")
+  const startProperty = properties.get("DTSTART")
+  const start = startProperty && icsDateTime(startProperty)
+  if (!title || !start) return undefined
+  const endProperty = properties.get("DTEND")
+  const end = endProperty && icsDateTime(endProperty)
+  if (endProperty && (!end || end.allDay !== start.allDay || end.time <= start.time)) return undefined
+  const duration = properties.get("DURATION")
+  const minutes = end ? (end.time - start.time) / 60_000 : duration ? icsDurationMinutes(duration.value) : start.allDay ? 1440 : 60
+  if (!Number.isFinite(minutes) || minutes <= 0 || (start.allDay && minutes % 1440 !== 0)) return undefined
+  const localStart = new Date(start.time)
+  const allDayEnd = new Date(start.time + minutes * 60_000)
+  if (start.allDay && !Number.isFinite(allDayEnd.getTime())) return undefined
+  const endDate = start.allDay ? allDayEnd.toISOString().slice(0, 10) : undefined
+  if (endDate && !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) return undefined
+  const subjectId = resolveSubjectId(title, subjects, true)
+  return {
+    kind: "event", title, eventType: "event", approved: true,
+    description: readText("DESCRIPTION"), location: readText("LOCATION"),
+    date: start.allDay ? start.date : localDate(localStart), endDate,
+    startTime: start.allDay ? "00:00" : localStart.toTimeString().slice(0, 5),
+    startTimestamp: start.allDay ? undefined : start.time, allDay: start.allDay,
+    durationMinutes: start.allDay ? minutes : clampDuration(minutes),
+    subjectId, subjectIds: subjectId ? [subjectId] : [],
+  }
+}
+
+export function parseIcsEvents(content: string, subjects: ImportSubject[]): { drafts: TextEventDraft[]; rejectedCount: number } {
+  const drafts: TextEventDraft[] = []
+  let rejectedCount = 0
+  let properties: Map<string, IcsProperty> | undefined
+  let nested = 0
+  for (const line of content.replace(/\r\n|\r/g, "\n").replace(/\n[ \t]/g, "").split("\n")) {
+    const match = /^([\w-]+)(;(?:[^:"]|"[^"]*")*)?:(.*)$/.exec(line)
+    if (!match) continue
+    const name = match[1].toUpperCase()
+    const value = match[3]
+    if (name === "BEGIN" && value.trim().toUpperCase() === "VEVENT" && !properties) {
+      properties = new Map()
+    } else if (properties) {
+      if (name === "END" && nested === 0 && value.trim().toUpperCase() === "VEVENT") {
+        // ponytail: import only DTSTART for a recurrence; expanding RRULE/RDATE and exceptions needs a recurrence engine.
+        if (properties.get("STATUS")?.value.trim().toUpperCase() !== "CANCELLED" && !properties.has("RECURRENCE-ID")) {
+          const draft = icsEventDraft(properties, subjects)
+          if (draft) drafts.push(draft)
+          else rejectedCount++
+        }
+        properties = undefined
+      } else if (name === "BEGIN") nested++
+      else if (name === "END" && nested > 0) nested--
+      else if (!nested && !properties.has(name)) properties.set(name, { parameters: match[2] ?? "", value })
+    }
+  }
+  return { drafts: uniqueDrafts(drafts), rejectedCount: rejectedCount + Number(Boolean(properties)) }
 }
 
 /** Prompt the user pastes into any chatbot; the reply is read back by parseTextEventResponse. */

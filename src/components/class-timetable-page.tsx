@@ -217,14 +217,15 @@ export function ClassTimetablePage({ config, subjects, onChange }: {
       )}
       {importOpen ? <ImportDialog current={config ?? defaultClassTimetable()} onClose={() => setImportOpen(false)} onImport={(next) => { const previous = config; onChange(next); setSelectedDay(1); setImportOpen(false); toast("Timetable imported", previous ? { duration: 8000, action: { label: "Undo", onClick: () => onChange(previous) } } : undefined) }} /> : null}
       {settingsOpen && config ? <SettingsDialog config={config} onClose={() => setSettingsOpen(false)} onSave={(next) => { onChange(next); setSettingsOpen(false); toast("Cycle settings saved") }} /> : null}
-      {editor ? <PeriodDialog editor={editor} periods={config ? dayPeriods(config, editor.day) : []} subjects={subjects} onClose={() => setEditor(null)} onSave={(period) => {
+      {editor ? <PeriodDialog editor={editor} config={config} subjects={subjects} onClose={() => setEditor(null)} onSave={(period, additionalDays) => {
         const timetable = config ?? defaultClassTimetable()
         const current = dayPeriods(timetable, editor.day)
         if (editor.original && !current.includes(editor.original)) { toast.error("This period has changed. Reopen it to edit the latest version."); setEditor(null); return }
         const next = editor.original && period.subject === periodSubjectName(editor.original) ? { ...period, subject: editor.original.subject } : period
-        onChange(withDay(timetable, editor.day, editor.original ? current.map((item) => item === editor.original ? next : item) : [...current, next]))
+        const updated = withDay(timetable, editor.day, editor.original ? current.map((item) => item === editor.original ? next : item) : [...current, next])
+        onChange(additionalDays.reduce((result, label) => withDay(result, label, [...dayPeriods(result, label), next]), updated))
         setEditor(null)
-        toast(editor.original ? "Period updated" : "Period added")
+        toast(editor.original ? "Period updated" : additionalDays.length ? `Period added to ${additionalDays.length + 1} days` : "Period added")
       }} onDelete={editor.original && config ? () => {
         const original = editor.original!
         const previous = config
@@ -333,17 +334,23 @@ function CycleBoard({ config, cycleLength, days, selected, today, now, upcoming,
   )
 }
 
-function PeriodDialog({ editor, periods, subjects, onClose, onSave, onDelete }: {
-  editor: PeriodEditor; periods: TimetablePeriod[]; subjects: string[]; onClose: () => void; onSave: (period: TimetablePeriod) => void; onDelete?: () => void
+function PeriodDialog({ editor, config, subjects, onClose, onSave, onDelete }: {
+  editor: PeriodEditor; config: TimetableConfig | undefined; subjects: string[]; onClose: () => void; onSave: (period: TimetablePeriod, additionalDays: number[]) => void; onDelete?: () => void
 }) {
   const [draft, setDraft] = useState(editor.draft)
+  const [selectedDays, setSelectedDays] = useState<number[]>([])
   const [error, setError] = useState<string | null>(null)
   const [confirmingClose, setConfirmingClose] = useState(false)
-  const overlap = overlapLabel(draft, periods, editor.original)
+  const otherDays = editor.original ? [] : Array.from({ length: config?.cycleLength ?? 10 }, (_, i) => i + 1).filter((day) => day !== editor.day)
+  const additionalDays = otherDays.filter((day) => selectedDays.includes(day))
+  const overlaps = config ? [editor.day, ...additionalDays].flatMap((day) => {
+    const label = overlapLabel(draft, dayPeriods(config, day), editor.original)
+    return label ? [additionalDays.length ? `Day ${day}: ${label}` : label] : []
+  }) : []
   const invalidFields = error ? ({ "Add a period name.": ["period"], "Use a valid start and end time.": ["start", "end"], "End time must be after start time.": ["end"] } as Record<string, string[]>)[error] ?? [] : []
-  const describe = (field: string) => ({ "aria-invalid": invalidFields.includes(field) || undefined, "aria-describedby": [field !== "period" && overlap && "tt-overlap", invalidFields.includes(field) && "tt-error"].filter(Boolean).join(" ") || undefined })
+  const describe = (field: string) => ({ "aria-invalid": invalidFields.includes(field) || undefined, "aria-describedby": [field !== "period" && overlaps.length > 0 && "tt-overlap", invalidFields.includes(field) && "tt-error"].filter(Boolean).join(" ") || undefined })
   function update(patch: Partial<TimetablePeriod>) { setDraft({ ...draft, ...patch }); setError(null) }
-  function requestClose() { if (JSON.stringify(draft) !== JSON.stringify(editor.draft)) setConfirmingClose(true); else onClose() }
+  function requestClose() { if (additionalDays.length || JSON.stringify(draft) !== JSON.stringify(editor.draft)) setConfirmingClose(true); else onClose() }
   return (
     <Dialog open onOpenChange={(open) => { if (!open) requestClose() }}>
       <DialogContent className="sm:max-w-md">
@@ -353,7 +360,7 @@ function PeriodDialog({ editor, periods, subjects, onClose, onSave, onDelete }: 
           const next = { ...draft, period: draft.period.trim(), subject: draft.subject.trim(), location: draft.location?.trim() }
           const invalid = getTimetablePeriodError(next)
           if (invalid) { setError(invalid); return }
-          onSave(next)
+          onSave(next, additionalDays)
         }}>
           <FieldGroup>
             <Field><FieldLabel htmlFor="tt-period">Period name</FieldLabel><Input id="tt-period" {...describe("period")} required value={draft.period} onChange={(e) => update({ period: e.target.value })} placeholder="Period 1, recess, or lunch" /></Field>
@@ -364,13 +371,22 @@ function PeriodDialog({ editor, periods, subjects, onClose, onSave, onDelete }: 
                 <Field><FieldLabel htmlFor="tt-end">Ends</FieldLabel><Input {...describe("end")} id="tt-end" required type="time" value={draft.endTime} onChange={(e) => update({ endTime: e.target.value })} /></Field>
               </div>
               <div id="tt-overlap" role="status" className="text-sm text-destructive">
-                {overlap ? <p className="mt-2 flex items-start gap-1.5"><TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />{overlap}. You can still save this period.</p> : null}
+                {overlaps.length ? <p className="mt-2 flex items-start gap-1.5"><TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />{overlaps.join("; ")}. You can still save this period.</p> : null}
               </div>
             </div>
             <Field><FieldLabel htmlFor="tt-room">Room <span className="font-normal text-muted-foreground">(optional)</span></FieldLabel><Input id="tt-room" value={draft.location ?? ""} onChange={(e) => update({ location: e.target.value })} placeholder="e.g. B12" /></Field>
+            {otherDays.length ? (
+              <details className="rounded-md border p-3">
+                <summary className="cursor-pointer text-sm font-medium">Also add to other cycle days{additionalDays.length ? ` (${additionalDays.length})` : ""}</summary>
+                <fieldset className="mt-2 grid max-h-32 grid-cols-3 gap-2 overflow-y-auto p-1">
+                  <legend className="sr-only">Additional cycle days</legend>
+                  {otherDays.map((day) => <Label className="min-h-8 gap-2" key={day}><Checkbox checked={additionalDays.includes(day)} onCheckedChange={(checked) => setSelectedDays((current) => checked ? [...current, day] : current.filter((label) => label !== day))} />Day {day}</Label>)}
+                </fieldset>
+              </details>
+            ) : null}
             {error ? <FieldError id="tt-error" role="alert">{error}</FieldError> : null}
           </FieldGroup>
-          <DialogFooter>{onDelete ? <Button className="sm:mr-auto" onClick={onDelete} type="button" variant="ghost"><Trash2 />Remove</Button> : null}<Button onClick={requestClose} type="button" variant="outline">Cancel</Button><Button type="submit">{editor.original ? "Save changes" : "Add period"}</Button></DialogFooter>
+          <DialogFooter>{onDelete ? <Button className="sm:mr-auto" onClick={onDelete} type="button" variant="ghost"><Trash2 />Remove</Button> : null}<Button onClick={requestClose} type="button" variant="outline">Cancel</Button><Button type="submit">{editor.original ? "Save changes" : additionalDays.length ? `Add to ${additionalDays.length + 1} days` : "Add period"}</Button></DialogFooter>
         </form>
       </DialogContent>
       <DiscardChangesDialog open={confirmingClose} onKeep={() => setConfirmingClose(false)} onDiscard={onClose} />

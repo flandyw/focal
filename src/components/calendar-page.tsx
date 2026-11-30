@@ -224,7 +224,7 @@ export function CalendarPage({
   async function importDrafts(drafts: TextEventDraft[]) {
     const now = new Date().toISOString()
     const toEvent = (draft: TextEventDraft): CalendarEvent => {
-      const start = new Date(`${draft.date}T${draft.startTime}:00`)
+      const start = draft.startTimestamp === undefined ? new Date(`${draft.date}T${draft.startTime}:00`) : new Date(draft.startTimestamp)
       const end = draft.endDate ? new Date(`${draft.endDate}T${draft.startTime}:00`) : new Date(start.getTime() + draft.durationMinutes * 60_000)
       const subject = draft.subjectIds[0]
       return {
@@ -338,7 +338,7 @@ export function CalendarPage({
           <Button aria-pressed={arranging} onClick={() => setArranging(!arranging)} variant={arranging ? "default" : "outline"}><span>{arranging ? <><Check />Done</> : <><LayoutGrid />Arrange</>}</span></Button>
           <Button onClick={onAutoPlan} title="Schedule prep before upcoming assessments and revision for red, amber and re-check items across your study days and free periods" variant="outline"><span><CalendarPlus />Auto-plan</span></Button>
           <Button disabled={selected === localDate(now)} onClick={() => selectDay(today())} variant="outline"><span><RotateCcw />Today</span></Button>
-          <Button onClick={() => setImportOpen(true)} variant="outline"><span><ClipboardPaste />Import</span></Button>
+          <Button onClick={() => setImportOpen(true)} aria-label="Import events" title="Import from a calendar (.ics) file or chatbot reply" variant="outline"><span><ClipboardPaste /><span>Import<span className="hidden sm:inline"> events</span></span></span></Button>
           <Button onClick={exportCalendar} title="Download upcoming tasks, study, SACs, events and tracked exams as an .ics file for your phone or school calendar" variant="outline"><span><Download />Export</span></Button>
           <Button onClick={() => setEventDialog({ event: null, key: Date.now() })}><span><Plus />Add event</span></Button>
         </div>

@@ -288,7 +288,8 @@ function icsDateTime({ parameters, value }: IcsProperty) {
       const before = wall - offsetAt(wall - DAY_MS)
       const after = wall - offsetAt(wall + DAY_MS)
       // The first instant wins on an overlap; a gap uses the pre-transition offset.
-      const time = after + offsetAt(after) === wall ? Math.min(before, after) : before
+      const valid = [before, after].filter((candidate) => candidate + offsetAt(candidate) === wall)
+      const time = valid.length ? Math.min(...valid) : before
       return Number.isFinite(time) ? { allDay, date, time } : undefined
     }
   }

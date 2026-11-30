@@ -150,6 +150,8 @@ export function GoalsPage({ data, references, subjects, scopedSubject, onChange,
   const daysTo = (deadline: string) => Math.round((new Date(`${deadline}T00:00:00`).getTime() - new Date(`${localDate(now)}T00:00:00`).getTime()) / 86_400_000)
   const isReached = ({ goal, progress: item }: (typeof progress)[number]) => item.current !== null && item.current >= goal.target
   const reached = progress.filter(isReached).length
+  const measuredGoals = progress.filter(({ progress: item }) => item.current !== null)
+  const averageProgress = measuredGoals.length ? Math.round(measuredGoals.reduce((sum, { progress: item }) => sum + item.progress, 0) / measuredGoals.length) : null
   const nextDeadline = progress.filter((entry) => !isReached(entry) && daysTo(entry.goal.deadline) >= 0).map((entry) => daysTo(entry.goal.deadline)).sort((a, b) => a - b)[0]
 
   function commit(update: (current: LearningWorkspace) => LearningWorkspace) {
@@ -231,7 +233,7 @@ export function GoalsPage({ data, references, subjects, scopedSubject, onChange,
       {progress.length ? <StatGrid>
         <StatTile icon={Flag} label="Active goals" value={progress.length} hint={archivedGoals.length ? `${archivedGoals.length} archived` : undefined} />
         <StatTile icon={CircleCheck} tone="success" label="Reached" value={`${reached} / ${progress.length}`} hint={reached === progress.length ? "All targets met" : `${progress.length - reached} still open`} />
-        <StatTile icon={Gauge} label="Avg. progress" value={progress.some(({ progress: item }) => item.current !== null) ? `${Math.round(progress.reduce((sum, { progress: item }) => sum + item.progress, 0) / progress.length)}%` : "—"} hint="Across goals" />
+        <StatTile icon={Gauge} label="Avg. progress" value={averageProgress === null ? "—" : `${averageProgress}%`} hint={averageProgress === null ? "No baselines yet" : "With baselines"} />
         <StatTile icon={CalendarClock} tone={nextDeadline != null && nextDeadline <= 14 ? "warning" : "default"} label="Next deadline" value={nextDeadline == null ? "—" : nextDeadline === 0 ? "Today" : `${nextDeadline}d`} hint={nextDeadline == null ? "No open deadlines" : undefined} />
       </StatGrid> : null}
       <Panel icon={Plus} title={progress.length || archivedGoals.length ? "Set a goal" : "Set your first goal"} id="set-goal-heading">

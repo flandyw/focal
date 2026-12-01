@@ -1097,6 +1097,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
                 onOpenTracker={() => setTrackerOpen(true)}
                 onEditExam={(attempt) => openRecord("exams", attempt.id)}
                 onAddMistake={openNewMistake}
+                onReviewMissedQuestions={(attempt) => setSheet({ kind: "marking", attempt })}
                 onDeleteExam={deleteAttempt}
               />
           ) : null}

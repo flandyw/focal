@@ -71,7 +71,7 @@ import type { VcaaExplorerPreset } from "./components/vcaa-explorer"
 import type { OnboardingFinish } from "./components/onboarding-dialog"
 import { useRecovery } from "./hooks/use-recovery"
 import { deletedIds, deletedSince, recoverySessionCandidates, replacementData, restoreMissing, saveRecovery, validateRecovery, type RecoveryEntry } from "./lib/recovery"
-import { questionKey, unloggedMistakes } from "./lib/marking"
+import { unloggedMistakes } from "./lib/marking"
 import type { TaskDraft } from "./lib/learning-workspace"
 
 const RecoveryPanel = lazy(() => import("./components/recovery-panel").then((module) => ({ default: module.RecoveryPanel })))
@@ -1158,9 +1158,9 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
         const { attempts, mistakes: loggedMistakes } = latestData.current
         const attempt = attempts.find((item) => item.id === markingAttempt.id)
         if (!attempt) throw new Error("This exam is no longer available. Your notes have not been saved.")
-        const allowed = new Map(unloggedMistakes(attempt, loggedMistakes).map((result) => [questionKey(result.label), result]))
+        const allowed = new Map(unloggedMistakes(attempt, loggedMistakes).map((result) => [result.label, result]))
         const changed = mistakes.find((mistake) => {
-          const result = allowed.get(questionKey(mistake.question))
+          const result = allowed.get(mistake.question)
           return !result || result.maxMarks !== mistake.totalMarks || result.maxMarks - result.marksAwarded !== mistake.marksLost
         })
         if (changed) throw new Error(`${changed.question} was updated or already logged. Deselect it to save the other questions, or reopen this review with the latest marks.`)

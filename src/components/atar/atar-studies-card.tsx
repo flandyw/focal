@@ -79,6 +79,7 @@ function StudyRow({ item, best, options, subjects, onUpdate, onStudy, onRemove, 
   const usePrediction = row.usePrediction
   const invalidScore = item.issue === "invalid-manual"
   const name = study?.studyName ?? "subject"
+  const compactResultVisibility = item.scaledScore === null ? "@max-4xl:sr-only" : ""
   return (
     <div role="row" className={`grid grid-cols-6 items-start gap-x-2 gap-y-2 border-b py-3 last:border-b-0 @4xl:gap-x-4 ${COLUMNS}`}>
       <div role="cell" className="grid min-w-0 gap-1.5 @max-4xl:order-1 @max-4xl:col-span-5">
@@ -116,11 +117,11 @@ function StudyRow({ item, best, options, subjects, onUpdate, onStudy, onRemove, 
         ) : null}
         {invalidScore ? <p id={`score-error-${row.id}`} className="text-xs text-destructive">Enter a whole score from 20 to 50.</p> : null}
       </div>
-      <div role="cell" className={`text-sm tabular-nums @4xl:text-right @4xl:leading-9 @max-4xl:order-4 @max-4xl:col-span-2 ${item.scaledScore === null ? "@max-4xl:hidden" : ""}`}>
+      <div role="cell" className={`text-sm tabular-nums @4xl:text-right @4xl:leading-9 @max-4xl:order-4 @max-4xl:col-span-2 ${compactResultVisibility}`}>
         <span className="block text-xs text-muted-foreground @4xl:hidden">Scaled</span>
         {item.scaledScore !== null ? item.scaledScore.toFixed(1) : "—"}
       </div>
-      <div role="cell" className={`grid @4xl:gap-1.5 @4xl:pt-2 @max-4xl:order-5 @max-4xl:col-span-2 ${item.scaledScore === null ? "@max-4xl:hidden" : ""}`}>
+      <div role="cell" className={`grid @4xl:gap-1.5 @4xl:pt-2 @max-4xl:order-5 @max-4xl:col-span-2 ${compactResultVisibility}`}>
         <span className="text-xs text-muted-foreground @4xl:hidden">Contribution</span>
         <div className="text-sm tabular-nums @4xl:flex @4xl:items-baseline @4xl:justify-between @4xl:gap-2">
           <span className={item.contribution ? "font-medium" : "text-muted-foreground"}>{item.contribution ? item.contribution.toFixed(2) : "—"}</span>
@@ -129,7 +130,7 @@ function StudyRow({ item, best, options, subjects, onUpdate, onStudy, onRemove, 
         {/* 55 is about the highest scaled score VTAC publishes. */}
         {role ? <div className="h-1 overflow-hidden rounded-full bg-muted @max-4xl:hidden" aria-hidden><div className={`h-full rounded-full ${role === "Increment" ? "bg-primary/45" : "bg-primary"}`} style={{ width: `${Math.min(100, (item.contribution / 55) * 100)}%` }} /></div> : null}
       </div>
-      <div role="cell" className={`text-sm tabular-nums @4xl:text-right @4xl:leading-9 @max-4xl:order-6 @max-4xl:col-span-2 ${best ? "font-medium" : "text-muted-foreground"} ${item.scaledScore === null ? "@max-4xl:hidden" : ""}`} title={sensitivity ? `One more point in ${name}: aggregate +${sensitivity.aggregate.toFixed(2)}${sensitivity.atar !== null ? `, ATAR +${sensitivity.atar.toFixed(2)}` : ""}` : undefined}>
+      <div role="cell" className={`text-sm tabular-nums @4xl:text-right @4xl:leading-9 @max-4xl:order-6 @max-4xl:col-span-2 ${best ? "font-medium" : "text-muted-foreground"} ${compactResultVisibility}`} title={sensitivity ? `One more point in ${name}: aggregate +${sensitivity.aggregate.toFixed(2)}${sensitivity.atar !== null ? `, ATAR +${sensitivity.atar.toFixed(2)}` : ""}` : undefined}>
         <span className="block text-xs font-normal text-muted-foreground @4xl:hidden">+1 point</span>
         {sensitivity ? `+${sensitivity.aggregate.toFixed(2)}` : "—"}
       </div>

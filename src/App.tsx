@@ -140,7 +140,7 @@ const AppTour = lazy(() =>
   import("./components/app-tour").then((module) => ({ default: module.AppTour })),
 )
 const ONBOARDED_KEY = "examtrack:onboarded:v1"
-type Sheet = { kind: "exam" } | { kind: "mistake"; attemptId: string | null } | { kind: "marking"; attempt: ExamAttempt } | { kind: "sac"; record: SacRecord } | null
+type Sheet = { kind: "exam" } | { kind: "mistake"; attemptId: string | null } | { kind: "marking"; attemptId: string } | { kind: "sac"; record: SacRecord } | null
 const skillFilterSearch = (filter = "all") => filter === "all" ? "" : `?${new URLSearchParams({ filter })}`
 const SubjectOverview = lazy(() => import("./components/subject-overview").then((module) => ({ default: module.SubjectOverview })))
 const TodayPage = lazy(() => import("./components/today-page").then((module) => ({ default: module.TodayPage })))
@@ -178,7 +178,9 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
   const closeSheet = (kind: NonNullable<Sheet>["kind"]) => setSheet((current) => current?.kind === kind ? null : current)
   const editingAttempt = view === "exams" && recordId ? data.attempts.find((attempt) => attempt.id === recordId) ?? null : null
   const editingMistake = view === "mistakes" && recordId ? data.mistakes.find((mistake) => mistake.id === recordId) ?? null : null
-  const markingAttempt = view === "exams" && recordId && new URLSearchParams(routeSearch).has("marking") ? editingAttempt : sheet?.kind === "marking" ? sheet.attempt : null
+  const markingAttempt = view === "exams" && recordId && new URLSearchParams(routeSearch).has("marking")
+    ? editingAttempt
+    : sheet?.kind === "marking" ? data.attempts.find((attempt) => attempt.id === sheet.attemptId) ?? null : null
   function openRecord(next: AppView, id: string, search = "") {
     setSheet(null)
     setView(next, id, search)
@@ -410,7 +412,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
     return () => timers.forEach(window.clearTimeout)
   }, [data.activeExamTimer, data.activeSacTimer])
   useRouteUrl(embedded, view, sheet?.kind === "marking"
-    ? routePath({ view: "exams", id: sheet.attempt.id }) + "?marking=1"
+    ? routePath({ view: "exams", id: sheet.attemptId }) + "?marking=1"
     : routePath({ view, subject: chosenSubject ?? selectedSubject, id: recordId }) + routeSearch + (typeof location === "undefined" ? "" : location.hash), consumeBack)
   // Consume one-shot launch links, so a reload lands on the saved page rather than replaying the link.
   const launchAction = useRef(typeof location === "undefined" ? null : new URLSearchParams(location.search).get("action"))
@@ -479,7 +481,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
     linkInBackground({ ...data, attempts: [...data.attempts.filter((item) => item.id !== attempt.id), attempt] }, (attempt.questionResults ?? []).map((result) => result.id))
     setData((current) => ops.recordAttemptResult(current, attempt))
     if (logMistake) setSheet({ kind: "mistake", attemptId: attempt.id })
-    else if (unloggedMistakes(attempt, data.mistakes).length) setSheet({ kind: "marking", attempt })
+    else if (unloggedMistakes(attempt, data.mistakes).length) setSheet({ kind: "marking", attemptId: attempt.id })
 
     if (!isNew) {
       toast.success("Exam updated")
@@ -1097,7 +1099,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
                 onOpenTracker={() => setTrackerOpen(true)}
                 onEditExam={(attempt) => openRecord("exams", attempt.id)}
                 onAddMistake={openNewMistake}
-                onReviewMissedQuestions={(attempt) => setSheet({ kind: "marking", attempt })}
+                onReviewMissedQuestions={(attempt) => setSheet({ kind: "marking", attemptId: attempt.id })}
                 onDeleteExam={deleteAttempt}
               />
           ) : null}
@@ -1152,9 +1154,16 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
           <MistakeSheet key={editingMistake?.id ?? "new"} open initialSubject={selectedSubject === "all" ? undefined : selectedSubject} attempts={editingMistake ? data.attempts : workspace.attempts} studies={editingMistake ? resourceStudies : pageStudies} initialAttemptId={sheet?.kind === "mistake" ? sheet.attemptId : null} initialMistake={editingMistake} storageUserId={sync.user?.id} items={(editingMistake ? data : pageData).learning.curriculumAreas.filter((item) => !item.archivedAt)} onOpenChange={(open) => { if (!open) { closeSheet("mistake"); closeRecord() } }} onSave={saveMistake} />
         </Suspense>
       ) : null}
-      {markingAttempt && data.attempts.some((attempt) => attempt.id === markingAttempt.id) ? <Suspense fallback={null}><MarkingMistakesDialog key={markingAttempt.id} attempt={markingAttempt} results={unloggedMistakes(markingAttempt, data.mistakes)} onClose={() => { closeRecord(); closeSheet("marking") }} onSave={(incoming) => {
-        const allowed = new Set(unloggedMistakes(markingAttempt, latestData.current.mistakes).map((result) => questionKey(result.label)))
-        const mistakes = incoming.filter((mistake) => allowed.has(questionKey(mistake.question)))
+      {markingAttempt ? <Suspense fallback={null}><MarkingMistakesDialog key={markingAttempt.id} attempt={markingAttempt} results={unloggedMistakes(markingAttempt, data.mistakes)} onClose={() => { closeRecord(); closeSheet("marking") }} onSave={(mistakes) => {
+        const { attempts, mistakes: loggedMistakes } = latestData.current
+        const attempt = attempts.find((item) => item.id === markingAttempt.id)
+        if (!attempt) throw new Error("This exam is no longer available. Your notes have not been saved.")
+        const allowed = new Map(unloggedMistakes(attempt, loggedMistakes).map((result) => [questionKey(result.label), result]))
+        const changed = mistakes.find((mistake) => {
+          const result = allowed.get(questionKey(mistake.question))
+          return !result || result.maxMarks !== mistake.totalMarks || result.maxMarks - result.marksAwarded !== mistake.marksLost
+        })
+        if (changed) throw new Error(`${changed.question} was updated or already logged. Deselect it to save the other questions, or reopen this review with the latest marks.`)
         if (mistakes.length) {
           importMistakes(mistakes)
           const demoted = demoteGreens(data.learning, mistakes)

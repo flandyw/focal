@@ -20,6 +20,7 @@ import { buildSacSubjectStats, computeSacStats, getUpcomingSacs, isCompletedSac,
 import type { SacTimerSession } from "../lib/ongoing-timers"
 import { useTickingNow } from "../hooks/use-ticking-now"
 import { localDate } from "../lib/local-date"
+import { sameStudySubject } from "../lib/studySubjects.js"
 
 type SacPageProps = {
   openTimerRequest?: number
@@ -152,7 +153,7 @@ function SacMarkTarget({ records, pending }: { records: SacRecord[]; pending: Sa
   const options = pending.map((record) => ({ value: record.id, label: `${record.title} · ${record.subject} · ${formatDate(record.scheduledAt)}` }))
   const assessment = pending.find((record) => record.id === id)
   const year = assessment?.scheduledAt.slice(0, 4)
-  const completed = assessment ? records.filter((record) => record.subject === assessment.subject && record.scheduledAt.startsWith(`${year}-`) && isCompletedSac(record)) : []
+  const completed = assessment ? records.filter((record) => sameStudySubject(record.subject, assessment.subject) && record.scheduledAt.startsWith(`${year}-`) && isCompletedSac(record)) : []
   const validTarget = target !== "" && Number(target) >= 0 && Number(target) <= 100
   const maxMark = Number(maximum)
   const validMax = Number.isSafeInteger(maxMark) && maxMark > 0

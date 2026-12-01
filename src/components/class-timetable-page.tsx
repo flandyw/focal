@@ -25,6 +25,7 @@ import {
   periodSubjectName,
 } from "../lib/class-timetable"
 import { localDate } from "../lib/local-date"
+import { downloadExamFile } from "../lib/host"
 import { swipe } from "../lib/mobile"
 import { cn } from "../lib/utils"
 import type { SchoolHoliday, TimetableConfig, TimetablePeriod } from "../lib/types"
@@ -113,6 +114,29 @@ export function ClassTimetablePage({ config, subjects, onChange }: {
     setEditor({ day: label, original: period, draft: { ...period, subject: periodSubjectName(period) } })
   }
 
+  async function shareTimetable() {
+    if (!config || !totalPeriods) return
+    const name = "focal-timetable.json"
+    let text: string
+    try {
+      const entries = config.entries.filter((entry) => entry.periods.length).map(({ dayLabel, periods }) => ({
+        dayLabel,
+        periods: periods.map(({ period, subject, location, startTime, endTime }) => ({ period, subject, location: location ?? "", startTime, endTime })),
+      }))
+      text = JSON.stringify({ cycleLength, entries }, null, 2)
+      parseTimetableImport(text, name, config)
+    } catch {
+      toast.error("Could not share the timetable", { description: "Check the cycle settings and periods before trying again." })
+      return
+    }
+    try {
+      await navigator.clipboard.writeText(text)
+      toast.success("Timetable copied", { description: "Classmates can paste it into Class timetable → Import." })
+    } catch {
+      if (await downloadExamFile(new Blob([text], { type: "application/json" }), name)) toast.success("Timetable saved", { description: "Paste the file’s contents into Class timetable → Import." })
+    }
+  }
+
   const step = (by: number) => setSelectedDay(Math.min(cycleLength, Math.max(1, day + by)))
 
   return (
@@ -143,6 +167,7 @@ export function ClassTimetablePage({ config, subjects, onChange }: {
           <div className="grid grid-cols-2 gap-2 max-sm:[&>button]:h-auto max-sm:[&>button]:min-h-9 max-sm:[&>button]:gap-1 max-sm:[&>button]:px-1.5 max-sm:[&>button]:py-1.5 max-sm:[&>button]:whitespace-normal sm:flex sm:flex-wrap">
             {config ? <Button disabled={!today || day === today} onClick={() => today && setSelectedDay(today)} variant="outline"><RotateCcw />Today</Button> : null}
             <Button onClick={() => setImportOpen(true)} variant="outline"><ClipboardPaste />Import</Button>
+            {config ? <Button disabled={!totalPeriods} onClick={() => void shareTimetable()} variant="outline"><ClipboardCopy />Copy timetable</Button> : null}
             {config ? <Button onClick={() => setSettingsOpen(true)} variant="outline"><Settings2 />Cycle settings</Button> : null}
             <Button onClick={addPeriod}><Plus />Add period</Button>
           </div>
@@ -470,10 +495,10 @@ function ImportDialog({ current, onClose, onImport }: { current: TimetableConfig
   return (
     <Dialog open onOpenChange={(open) => { if (!open) requestClose() }}>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader><p className="focal-eyebrow text-primary">Bring your timetable along</p><DialogTitle>From screenshot to schedule.</DialogTitle><DialogDescription>Use any chatbot to turn a screenshot into timetable data. Importing replaces your current periods; your holidays stay in place.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>Import timetable</DialogTitle><DialogDescription>Paste a timetable shared by a classmate, or use a chatbot to turn a screenshot into timetable data. Importing replaces your current periods; your holidays stay in place.</DialogDescription></DialogHeader>
         <FieldGroup>
           <div className="flex items-start gap-4 border-y py-5"><span className="font-heading text-xl text-primary">01</span><div className="min-w-0 flex-1"><p className="font-medium">Share the screenshot</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">Copy our prompt and send it to a chatbot with a screenshot of your timetable.</p><Button className="mt-3" onClick={() => void copy()} size="sm" type="button" variant="outline">{copied ? <ClipboardCheck /> : <ClipboardCopy />}{copied ? "Copied" : "Copy prompt"}</Button>{showPrompt ? <Textarea readOnly aria-label="Prompt to copy manually" className="mt-3 max-h-64 overflow-y-auto font-mono text-xs" value={TIMETABLE_SCREENSHOT_PROMPT} /> : null}</div></div>
-          <Field data-invalid={error ? true : undefined}><FieldLabel htmlFor="tt-import"><span className="mr-2 font-heading text-xl text-primary">02</span>Paste the reply</FieldLabel><Textarea aria-describedby={error ? "tt-import-error" : undefined} aria-invalid={error ? true : undefined} className="font-mono text-xs" id="tt-import" placeholder="Paste the chatbot’s JSON reply here…" rows={7} value={text} onChange={(e) => { setText(e.target.value); setError(null) }} />{error ? <FieldError id="tt-import-error" role="alert">{error}</FieldError> : null}</Field>
+          <Field data-invalid={error ? true : undefined}><FieldLabel htmlFor="tt-import"><span className="mr-2 font-heading text-xl text-primary">02</span>Paste timetable data</FieldLabel><Textarea aria-describedby={error ? "tt-import-error" : undefined} aria-invalid={error ? true : undefined} className="font-mono text-xs" id="tt-import" placeholder="Paste a shared timetable or the chatbot’s reply…" rows={7} value={text} onChange={(e) => { setText(e.target.value); setError(null) }} />{error ? <FieldError id="tt-import-error" role="alert">{error}</FieldError> : null}</Field>
         </FieldGroup>
         <DialogFooter><Button onClick={requestClose} type="button" variant="outline">Cancel</Button><Button disabled={!text.trim()} onClick={() => { try { onImport(parseTimetableImport(text, "pasted.json", current)) } catch (e) { setError(e instanceof Error ? e.message : "Could not read this timetable.") } }} type="button">Import timetable<ArrowRight /></Button></DialogFooter>
       </DialogContent>

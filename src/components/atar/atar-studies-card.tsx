@@ -29,7 +29,7 @@ export function AtarStudiesCard({ model, studies, subjects, unscaledSubjects, on
     <Card className="min-w-0">
       <CardHeader>
         <CardTitle>Studies</CardTitle>
-        <CardDescription>Focal estimates come from your practice results; switch a study to Manual to enter a score yourself. +1 point is how far one more study score point moves your aggregate.</CardDescription>
+        <CardDescription>Use Focal to estimate from practice results, or Manual to enter your own study score. +1 point shows how much one extra study score point would add to your aggregate.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
         {unscaledSubjects.map((subject) => <p key={subject} className="text-xs text-destructive">{subject}: no published scaling data in any year. Choose a matching study with Add study to include it.</p>)}
@@ -80,21 +80,24 @@ function StudyRow({ item, best, options, subjects, onUpdate, onStudy, onRemove, 
   const invalidScore = item.issue === "invalid-manual"
   const name = study?.studyName ?? "subject"
   return (
-    <div role="row" className={`grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-2 border-b py-3 last:border-b-0 ${COLUMNS}`}>
-      <div role="cell" className="grid gap-1.5 @max-4xl:order-1">
-        <SubjectCombobox subjects={options} preferredSubjects={subjects} value={study?.studyName ?? ""} onValueChange={onStudy} className="w-full" />
+    <div role="row" className={`grid grid-cols-6 items-start gap-x-2 gap-y-2 border-b py-3 last:border-b-0 @4xl:gap-x-4 ${COLUMNS}`}>
+      <div role="cell" className="grid min-w-0 gap-1.5 @max-4xl:order-1 @max-4xl:col-span-5">
+        <SubjectCombobox subjects={options} preferredSubjects={subjects} value={study?.studyName ?? ""} onValueChange={onStudy} className="w-full" placeholder="Choose a study" />
         {completedYear !== undefined ? <p className="text-xs text-muted-foreground">Completed {completedYear} · {scaling ? `${scaling.year} scaling${scaling.year !== completedYear ? " (fallback)" : ""}` : "No published scaling data for this study"}</p> : null}
         {!study && row.code ? <p className="text-xs text-destructive">No published scaling data for study {row.code}; choose a matching study to include it.</p> : null}
       </div>
-      <div role="cell" className="grid gap-1.5 @max-4xl:order-3 @max-4xl:col-span-2">
-        <div className="flex items-center gap-2">
+      <div role="cell" className="grid gap-1.5 @max-4xl:order-3 @max-4xl:col-span-full">
+        <span className="text-xs text-muted-foreground @4xl:hidden">Study score</span>
+        <div className="flex flex-wrap items-center gap-2">
           <Input aria-label={`Study score for ${name}`} aria-invalid={invalidScore || undefined} aria-describedby={invalidScore ? `score-error-${row.id}` : undefined} className="w-16 tabular-nums" type="number" inputMode="numeric" min="20" max="50" step="1" value={usePrediction ? prediction?.studyScore ?? "" : row.raw} disabled={usePrediction} placeholder={usePrediction ? "—" : "20–50"} onChange={(event) => onUpdate({ raw: event.target.value })} />
           <div className="flex items-center gap-0.5 rounded-lg border p-0.5" role="group" aria-label={`Score source for ${name}`}>
             <Button size="sm" variant={usePrediction ? "secondary" : "ghost"} className={usePrediction ? "" : "text-muted-foreground"} aria-pressed={usePrediction} aria-label="Focal estimate" onClick={() => onUpdate({ usePrediction: true })}>Focal</Button>
             <Button size="sm" variant={usePrediction ? "ghost" : "secondary"} className={usePrediction ? "text-muted-foreground" : ""} aria-pressed={!usePrediction} onClick={() => onUpdate({ usePrediction: false })}>Manual</Button>
           </div>
         </div>
-        {usePrediction ? (
+        {!study ? (
+          <p className="text-xs text-muted-foreground">Choose a study to {usePrediction ? "see its Focal estimate" : "use this score"}.</p>
+        ) : usePrediction ? (
           <p className="text-xs text-muted-foreground tabular-nums">
             {prediction ? `Likely ${prediction.low}–${prediction.high} · ${prediction.confidence.toLowerCase()} confidence` : "No practice results yet"}{" · "}
             <Popover>
@@ -113,19 +116,24 @@ function StudyRow({ item, best, options, subjects, onUpdate, onStudy, onRemove, 
         ) : null}
         {invalidScore ? <p id={`score-error-${row.id}`} className="text-xs text-destructive">Enter a whole score from 20 to 50.</p> : null}
       </div>
-      <div role="cell" className="text-right text-sm leading-9 tabular-nums @max-4xl:hidden">{item.scaledScore !== null ? item.scaledScore.toFixed(1) : "—"}</div>
-      <div role="cell" className="grid gap-1.5 @4xl:pt-2 @max-4xl:order-4 @max-4xl:col-span-2">
-        <div className="flex items-baseline justify-between gap-2 text-sm tabular-nums">
+      <div role="cell" className={`text-sm tabular-nums @4xl:text-right @4xl:leading-9 @max-4xl:order-4 @max-4xl:col-span-2 ${item.scaledScore === null ? "@max-4xl:hidden" : ""}`}>
+        <span className="block text-xs text-muted-foreground @4xl:hidden">Scaled</span>
+        {item.scaledScore !== null ? item.scaledScore.toFixed(1) : "—"}
+      </div>
+      <div role="cell" className={`grid @4xl:gap-1.5 @4xl:pt-2 @max-4xl:order-5 @max-4xl:col-span-2 ${item.scaledScore === null ? "@max-4xl:hidden" : ""}`}>
+        <span className="text-xs text-muted-foreground @4xl:hidden">Contribution</span>
+        <div className="text-sm tabular-nums @4xl:flex @4xl:items-baseline @4xl:justify-between @4xl:gap-2">
           <span className={item.contribution ? "font-medium" : "text-muted-foreground"}>{item.contribution ? item.contribution.toFixed(2) : "—"}</span>
-          <span className="text-xs text-muted-foreground">{role === "Increment" ? "10% increment" : role}</span>
+          {role ? <span className="text-xs text-muted-foreground @max-4xl:block">{role === "Increment" ? "10% increment" : role}</span> : null}
         </div>
         {/* 55 is about the highest scaled score VTAC publishes. */}
-        <div className="h-1 overflow-hidden rounded-full bg-muted" aria-hidden><div className={`h-full rounded-full ${role === "Increment" ? "bg-primary/45" : "bg-primary"}`} style={{ width: `${Math.min(100, (item.contribution / 55) * 100)}%` }} /></div>
+        {role ? <div className="h-1 overflow-hidden rounded-full bg-muted @max-4xl:hidden" aria-hidden><div className={`h-full rounded-full ${role === "Increment" ? "bg-primary/45" : "bg-primary"}`} style={{ width: `${Math.min(100, (item.contribution / 55) * 100)}%` }} /></div> : null}
       </div>
-      <div role="cell" className={`text-right text-sm leading-9 tabular-nums @max-4xl:hidden ${best ? "font-medium" : "text-muted-foreground"}`} title={sensitivity ? `One more point in ${name}: aggregate +${sensitivity.aggregate.toFixed(2)}${sensitivity.atar !== null ? `, ATAR +${sensitivity.atar.toFixed(2)}` : ""}` : undefined}>
+      <div role="cell" className={`text-sm tabular-nums @4xl:text-right @4xl:leading-9 @max-4xl:order-6 @max-4xl:col-span-2 ${best ? "font-medium" : "text-muted-foreground"} ${item.scaledScore === null ? "@max-4xl:hidden" : ""}`} title={sensitivity ? `One more point in ${name}: aggregate +${sensitivity.aggregate.toFixed(2)}${sensitivity.atar !== null ? `, ATAR +${sensitivity.atar.toFixed(2)}` : ""}` : undefined}>
+        <span className="block text-xs font-normal text-muted-foreground @4xl:hidden">+1 point</span>
         {sensitivity ? `+${sensitivity.aggregate.toFixed(2)}` : "—"}
       </div>
-      <div role="cell" className="pt-1 @max-4xl:order-2">
+      <div role="cell" className="@4xl:pt-1 @max-4xl:order-2 @max-4xl:justify-self-end">
         <Button variant="ghost" size="icon-sm" aria-label={`Remove ${name}`} disabled={!onRemove} onClick={onRemove}><Trash2 /></Button>
       </div>
     </div>

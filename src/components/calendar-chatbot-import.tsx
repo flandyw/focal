@@ -22,7 +22,7 @@ export function CalendarChatbotImportDialog({ open, subjects, onOpenChange, onIm
 }) {
   const [text, setText] = useState("")
   const [drafts, setDrafts] = useState<TextEventDraft[] | null>(null)
-  const [rejectedCount, setRejectedCount] = useState(0)
+  const [counts, setCounts] = useState({ rejectedCount: 0, duplicateCount: 0, recurringCount: 0 })
   const [skipped, setSkipped] = useState<Set<number>>(new Set())
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
@@ -81,12 +81,18 @@ export function CalendarChatbotImportDialog({ open, subjects, onOpenChange, onIm
       const last = localDate(new Date(new Date(`${draft.endDate}T00:00:00`).getTime() - 1))
       return `${day(draft.date)}${last === draft.date ? "" : ` – ${day(last)}`} · All day`
     }
+    if (draft.startTimestamp !== undefined) {
+      // Same end instant the calendar saves: start + duration, shown in local time.
+      const end = new Date(draft.startTimestamp + draft.durationMinutes * 60_000)
+      const endDate = localDate(end)
+      return `${day(draft.date)} ${draft.startTime} – ${endDate === draft.date ? "" : `${day(endDate)} `}${end.toTimeString().slice(0, 5)}`
+    }
     return draft.endDate ? `${day(draft.date)} ${draft.startTime} – ${day(draft.endDate)} ${draft.startTime}` : `${day(draft.date)} · ${draft.startTime} · ${draft.durationMinutes}m`
   }
 
-  function showPreview({ drafts: parsed, rejectedCount }: ReturnType<typeof parseIcsEvents>, fromFile: boolean) {
+  function showPreview({ drafts: parsed, rejectedCount, duplicateCount, recurringCount = 0 }: ReturnType<typeof parseTextEventResponse> & { recurringCount?: number }, fromFile: boolean) {
     setDrafts(parsed)
-    setRejectedCount(rejectedCount)
+    setCounts({ rejectedCount, duplicateCount, recurringCount })
     setSkipped(new Set())
     setImported(new Set())
     setError(null)
@@ -149,7 +155,7 @@ export function CalendarChatbotImportDialog({ open, subjects, onOpenChange, onIm
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) close(); else onOpenChange(true) }}>
-      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg lg:max-w-2xl">
+      <DialogContent className="sm:max-w-lg lg:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Import events</DialogTitle>
           <DialogDescription>Choose a calendar file (.ics) or use a chatbot for a timetable or school notice. Review the events before adding them.</DialogDescription>
@@ -170,7 +176,7 @@ export function CalendarChatbotImportDialog({ open, subjects, onOpenChange, onIm
                     <Upload />{readingFile ? "Reading file…" : "Choose .ics file"}
                   </Button>
                 </div>
-                {fileError ? <FieldError id="calendar-import-file-error">{fileError}</FieldError> : <FieldDescription>For calendars exported from Compass, Google Calendar or Outlook.</FieldDescription>}
+                {fileError ? <FieldError id="calendar-import-file-error">{fileError}</FieldError> : <FieldDescription>For calendars exported from Compass, Google Calendar or Outlook. Repeating events are added once, on their first date.</FieldDescription>}
               </Field>
               <Field>
                 <div className="flex items-center justify-between gap-3">
@@ -200,7 +206,9 @@ export function CalendarChatbotImportDialog({ open, subjects, onOpenChange, onIm
             </>
           )}
           {fromFile && error ? <FieldError>{error}</FieldError> : null}
-          {drafts && rejectedCount > 0 ? <p role="status" className="text-sm text-destructive">We skipped {rejectedCount} invalid item{rejectedCount === 1 ? "" : "s"}. {fromFile ? "Check the file for missing titles, bad dates or times." : "Check the reply for missing titles, bad dates or times, or study sessions without a matching subject."}</p> : null}
+          {drafts && counts.rejectedCount > 0 ? <p role="status" className="text-sm text-destructive">We skipped {counts.rejectedCount} invalid item{counts.rejectedCount === 1 ? "" : "s"}. {fromFile ? "Check the file for missing titles, bad dates or times." : "Check the reply for missing titles, bad dates or times, or study sessions without a matching subject."}</p> : null}
+          {drafts && counts.duplicateCount > 0 ? <p role="status" className="text-sm text-muted-foreground">We skipped {counts.duplicateCount} duplicate{counts.duplicateCount === 1 ? "" : "s"} {fromFile ? "with the same event ID." : "with the same title, date and start time."}</p> : null}
+          {drafts && fromFile && counts.recurringCount > 0 ? <p role="status" className="text-sm text-muted-foreground">{counts.recurringCount} repeating event{counts.recurringCount === 1 ? "" : "s"} will be added once, on {counts.recurringCount === 1 ? "its" : "their"} first date. Later repeats aren’t imported.</p> : null}
           {drafts ? (
             <ul className="divide-y rounded-lg border" aria-label="Items to import">
               {drafts.map((draft, index) => (

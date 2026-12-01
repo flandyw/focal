@@ -190,7 +190,7 @@ function uniqueDrafts(drafts: TextEventDraft[]): TextEventDraft[] {
   })
 }
 
-export function parseTextEventResponse(content: string, subjects: ImportSubject[], projects: ImportProject[]): { drafts: TextEventDraft[]; rejectedCount: number } {
+export function parseTextEventResponse(content: string, subjects: ImportSubject[], projects: ImportProject[]): { drafts: TextEventDraft[]; rejectedCount: number; duplicateCount: number } {
   const parsed = parseJsonPayload(content)
   if ((typeof parsed !== "object" || parsed === null) && !Array.isArray(parsed)) {
     throw new Error("Invalid planner response")
@@ -251,7 +251,8 @@ export function parseTextEventResponse(content: string, subjects: ImportSubject[
     }]
   })
 
-  return { drafts: uniqueDrafts(drafts), rejectedCount: items.length - drafts.length }
+  const unique = uniqueDrafts(drafts)
+  return { drafts: unique, rejectedCount: items.length - drafts.length, duplicateCount: drafts.length - unique.length }
 }
 
 interface IcsProperty { parameters: string; value: string }
@@ -335,9 +336,12 @@ function icsEventDraft(properties: Map<string, IcsProperty>, subjects: ImportSub
   }
 }
 
-export function parseIcsEvents(content: string, subjects: ImportSubject[]): { drafts: TextEventDraft[]; rejectedCount: number } {
+export function parseIcsEvents(content: string, subjects: ImportSubject[]): { drafts: TextEventDraft[]; rejectedCount: number; duplicateCount: number; recurringCount: number } {
   const drafts: TextEventDraft[] = []
+  const uids = new Set<string>()
   let rejectedCount = 0
+  let duplicateCount = 0
+  let recurringCount = 0
   let properties: Map<string, IcsProperty> | undefined
   let nested = 0
   for (const line of content.replace(/\r\n|\r/g, "\n").replace(/\n[ \t]/g, "").split("\n")) {
@@ -350,10 +354,17 @@ export function parseIcsEvents(content: string, subjects: ImportSubject[]): { dr
     } else if (properties) {
       if (name === "END" && nested === 0 && value.trim().toUpperCase() === "VEVENT") {
         // ponytail: import only DTSTART for a recurrence; expanding RRULE/RDATE and exceptions needs a recurrence engine.
+        // UID identifies an event; independent events may share a visible title and time.
+        const uid = properties.get("UID")?.value.trim()
         if (properties.get("STATUS")?.value.trim().toUpperCase() !== "CANCELLED" && !properties.has("RECURRENCE-ID")) {
           const draft = icsEventDraft(properties, subjects)
-          if (draft) drafts.push(draft)
-          else rejectedCount++
+          if (!draft) rejectedCount++
+          else if (uid && uids.has(uid)) duplicateCount++
+          else {
+            if (uid) uids.add(uid)
+            if (properties.has("RRULE") || properties.has("RDATE")) recurringCount++
+            drafts.push(draft)
+          }
         }
         properties = undefined
       } else if (name === "BEGIN") nested++
@@ -361,7 +372,7 @@ export function parseIcsEvents(content: string, subjects: ImportSubject[]): { dr
       else if (!nested && !properties.has(name)) properties.set(name, { parameters: match[2] ?? "", value })
     }
   }
-  return { drafts: uniqueDrafts(drafts), rejectedCount: rejectedCount + Number(Boolean(properties)) }
+  return { drafts, rejectedCount: rejectedCount + Number(Boolean(properties)), duplicateCount, recurringCount }
 }
 
 /** Prompt the user pastes into any chatbot; the reply is read back by parseTextEventResponse. */

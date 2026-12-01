@@ -109,6 +109,7 @@ export function CalendarPage({
   sessions,
   onChange,
   onNavigate,
+  onOpenSac,
   onStartFocus,
   timetable,
   subjects,
@@ -128,7 +129,8 @@ export function CalendarPage({
   sessions: CanonicalStudySession[]
   onChange: (update: LearningWorkspaceUpdate) => void
   onAutoPlan: () => void
-  onNavigate: (view: "mistakes" | "sacs" | "focus") => void
+  onNavigate: (view: "mistakes") => void
+  onOpenSac: (id: string) => void
   onStartFocus: (subject: string | undefined, intent: string, sessionId?: string) => void
   timetable: Timetable | null
   subjects: string[]
@@ -287,6 +289,7 @@ export function CalendarPage({
     onEditEvent: (id: string) => setEventDialog({ event: data.events?.find((item) => item.id === id) ?? null, key: Date.now() }),
     onMove: move,
     onNavigate,
+    onOpenSac,
     onStartFocus,
     onEditSession: editSession,
     onSessionDone: setSessionDone,
@@ -698,6 +701,7 @@ function DayItemRow({
   onEditSession,
   onMove,
   onNavigate,
+  onOpenSac,
   onSessionDone,
   onStartFocus,
   onStatus,
@@ -707,7 +711,8 @@ function DayItemRow({
   onEditSession: (id: string) => void
   onEditEvent: (id: string) => void
   onMove: (id: string, date: string) => void
-  onNavigate: (view: "mistakes" | "sacs" | "focus") => void
+  onNavigate: (view: "mistakes") => void
+  onOpenSac: (id: string) => void
   onSessionDone: (id: string, completed: boolean) => void
   onStartFocus: (subject: string | undefined, intent: string, sessionId?: string) => void
   onStatus: (id: string, status: "completed" | "skipped" | "planned") => void
@@ -759,7 +764,7 @@ function DayItemRow({
           ) : item.kind === "mistakes" ? (
             <Button onClick={() => onNavigate("mistakes")} size="sm" variant="ghost">Review</Button>
           ) : item.kind === "sac" ? (
-            <Button onClick={() => onNavigate("sacs")} size="sm" variant="ghost">Open</Button>
+            <Button aria-label={`Open ${item.title}`} onClick={() => onOpenSac(item.id)} size="sm" variant="ghost">Open</Button>
           ) : item.kind === "event" ? (
             <Button onClick={() => onEditEvent(item.id)} size="sm" variant="ghost">Edit</Button>
           ) : null}

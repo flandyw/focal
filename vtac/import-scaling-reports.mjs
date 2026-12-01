@@ -23,7 +23,7 @@ const ARCHIVE_REPORTS = [
 const REPORTS = [...CURRENT_REPORTS, ...ARCHIVE_REPORTS]
 const RAW_SCORES = [20, 25, 30, 35, 40, 45, 50]
 const DEFAULT_OUT = "public/vtac-scaling-reports.json"
-const PARSER_VERSION = "vtac-scaling-pdf-v3"
+const PARSER_VERSION = "vtac-scaling-pdf-v4"
 const STANDARD_FONT_DATA_URL = `${resolve("node_modules/pdfjs-dist/standard_fonts")}${sep}`
 const NUMBER_PATTERN = "-?\\d+(?:\\.\\d+)?"
 const SCORE_COLUMNS_PATTERN = Array.from({ length: 9 }, () => `(${NUMBER_PATTERN})`).join("\\s+")
@@ -88,7 +88,7 @@ function extractPageText(items) {
     const y = item.transform[5]
     const rowY = Math.round(y / 2) * 2
     const row = positionedRows.get(rowY) ?? []
-    row.push({ x, text: item.str })
+    row.push({ x, width: item.width ?? 0, text: item.str })
     positionedRows.set(rowY, row)
 
     if (previousY !== null && Math.abs(y - previousY) > 2) flushStreamLine()
@@ -100,7 +100,12 @@ function extractPageText(items) {
 
   const positionedText = [...positionedRows.entries()]
     .sort(([first], [second]) => second - first)
-    .map(([, row]) => row.toSorted((a, b) => a.x - b.x).map((item) => item.text).join(" "))
+    .map(([, row]) => row.toSorted((a, b) => a.x - b.x).reduce((line, item, index, items) => {
+      // Some PDFs split one number into touching glyph runs ("3", "3" for 33); rejoin them.
+      const previous = items[index - 1]
+      const touching = previous && /\d$/.test(previous.text) && /^\d/.test(item.text) && item.x - (previous.x + previous.width) < 1
+      return index === 0 ? item.text : `${line}${touching ? "" : " "}${item.text}`
+    }, ""))
     .join("\n")
   const streamText = streamLines.join("\n")
 
@@ -134,10 +139,12 @@ function parseScalingReportText({ year, url, text }) {
   for (const sourceLine of text.split(/\r?\n/)) {
     const line = normaliseExtractedLine(sourceLine)
     if (!line) continue
-    const codedMatch = line.match(CODED_ROW_PATTERN)
+    // Reports before 2014 have no study codes, so "VCE VET …" or "IT Applications" would read as coded rows.
+    const codedMatch = year >= 2014 ? line.match(CODED_ROW_PATTERN) : null
     const legacyMatch = codedMatch ? null : line.match(LEGACY_ROW_PATTERN)
     const match = codedMatch ?? legacyMatch
-    if (!match) continue
+    // Score-conversion tables ("2015 VTAC Scaled Study Score 12.9 …") are not studies.
+    if (!match || (legacyMatch && /\d/.test(match[1]))) continue
 
     const code = codedMatch ? match[1] : legacyStudyCode(match[1])
     const studyName = codedMatch ? match[2] : match[1]
@@ -146,6 +153,8 @@ function parseScalingReportText({ year, url, text }) {
     if (![mean, standardDeviation, ...scaledScores].every(Number.isFinite)) continue
 
     const id = `${code}:${year}`
+    // Positioned text comes first and keeps column order; the stream fallback can scramble a row's numbers.
+    if (references.has(id)) continue
     references.set(id, {
       id,
       code,

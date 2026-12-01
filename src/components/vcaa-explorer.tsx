@@ -71,8 +71,7 @@ export function VcaaExplorer({ references, attempts, preferredSubjects, studies 
     : latestAttempt
     ? (latestAttempt.rawScore / latestAttempt.rawMax) * 100
     : 75
-  // Round once so the visible input is exactly the value that drives the estimates.
-  const [score, setScore] = useState(() => Math.round(Math.min(100, Math.max(0, initialScore || 0)) * 10) / 10)
+  const [score, setScore] = useState(() => Math.min(100, Math.max(0, initialScore || 0)))
   const [scoreText, setScoreText] = useState(() => String(score))
   const scoreInvalid = scoreText.trim() === "" || !(Number(scoreText) >= 0 && Number(scoreText) <= 100)
   const matchingReferences = useMemo(() => subjectReferences.filter(
@@ -149,7 +148,7 @@ export function VcaaExplorer({ references, attempts, preferredSubjects, studies 
           </div>
           <div className="grid min-w-0 gap-2">
             <Label htmlFor="vcaa-score">Your score (%)</Label>
-            <Input id="vcaa-score" type="number" min={0} max={100} step={0.1} value={scoreText} aria-invalid={scoreInvalid || undefined} aria-describedby={scoreInvalid ? "vcaa-score-error" : undefined} onChange={(event) => {
+            <Input id="vcaa-score" type="number" min={0} max={100} step="any" value={scoreText} aria-invalid={scoreInvalid || undefined} aria-describedby={scoreInvalid ? "vcaa-score-error" : undefined} onChange={(event) => {
               const next = event.currentTarget.value
               setScoreText(next)
               const value = Number(next)

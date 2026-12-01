@@ -42,14 +42,17 @@ export type VcaaExplorerPreset = {
 }
 
 export function VcaaExplorer({ references, attempts, preferredSubjects, studies = [], initialSelection, onOpenLibrary, onStart }: { references: AssessmentReference[]; attempts: ExamAttempt[]; preferredSubjects: string[]; studies?: VcaaStudyResources[]; initialSelection?: VcaaExplorerPreset | null; onOpenLibrary?: () => void; onStart?: (preset: ExamTimerPreset) => void }) {
-  const latestAttempt = attempts.toSorted((a, b) => b.completedAt.localeCompare(a.completedAt))[0]
+  const scoredAttempts = attempts.filter((attempt) => Number.isFinite(attempt.rawScore) && Number.isFinite(attempt.rawMax) && attempt.rawMax > 0)
+    .toSorted((a, b) => b.completedAt.localeCompare(a.completedAt))
   const subjects = useMemo(
     () => prioritiseSubjects(references.map((reference) => reference.studyName), preferredSubjects),
     [preferredSubjects, references],
   )
   const resourceSubjects = useMemo(() => new Set(getCachedVcaaExams(studies).map((exam) => normaliseComparisonName(exam.studyName))), [studies])
   const presetSubject = subjects.find((item) => normaliseComparisonName(item) === normaliseComparisonName(initialSelection?.subject ?? ""))
-  const initialSubject = presetSubject || firstPreferredSubject(subjects, preferredSubjects) || (subjects.includes(latestAttempt?.subject) ? latestAttempt.subject : "") || subjects.find((item) => resourceSubjects.has(normaliseComparisonName(item))) || (subjects[0] ?? "")
+  const attemptSubject = scoredAttempts.flatMap((attempt) => subjects.filter((item) => normaliseComparisonName(item) === normaliseComparisonName(attempt.subject)))[0]
+  const initialSubject = presetSubject || firstPreferredSubject(subjects, preferredSubjects) || attemptSubject || subjects.find((item) => resourceSubjects.has(normaliseComparisonName(item))) || (subjects[0] ?? "")
+  const latestAttempt = scoredAttempts.find((attempt) => normaliseComparisonName(attempt.subject) === normaliseComparisonName(initialSubject))
   const [subjectValue, setSubject] = useState(initialSubject)
   const subject = subjects.includes(subjectValue) ? subjectValue : initialSubject
   const subjectReferences = useMemo(() => references.filter((reference) => reference.studyName === subject), [references, subject])
@@ -59,17 +62,17 @@ export function VcaaExplorer({ references, attempts, preferredSubjects, studies 
   ])).entries()], [subjectReferences])
   const latestPaperKey = initialSelection && normaliseComparisonName(initialSelection.subject) === normaliseComparisonName(subject)
     ? normaliseComparisonName(initialSelection.paper)
-    : latestAttempt?.subject === subject ? normaliseComparisonName(latestAttempt.paper) : ""
+    : latestAttempt && subject === initialSubject ? normaliseComparisonName(latestAttempt.paper) : ""
   const [paper, setPaper] = useState(papers.some(([key]) => key === latestPaperKey) ? latestPaperKey : (papers[0]?.[0] ?? ""))
   const selectedPaper = papers.some(([key]) => key === paper) ? paper : (papers[0]?.[0] ?? "")
   const paperLabel = papers.find(([key]) => key === selectedPaper)?.[1]
   const initialScore = initialSelection && normaliseComparisonName(initialSelection.subject) === normaliseComparisonName(initialSubject)
     ? initialSelection.score
-    : latestAttempt && latestAttempt.subject === initialSubject
+    : latestAttempt
     ? (latestAttempt.rawScore / latestAttempt.rawMax) * 100
     : 75
   const [score, setScore] = useState(() => Math.min(100, Math.max(0, initialScore || 0)))
-  const [scoreText, setScoreText] = useState(() => String(Math.round(score * 10) / 10))
+  const [scoreText, setScoreText] = useState(() => String(score))
   const scoreInvalid = scoreText.trim() === "" || !(Number(scoreText) >= 0 && Number(scoreText) <= 100)
   const matchingReferences = useMemo(() => subjectReferences.filter(
     (reference) => normaliseComparisonName(reference.name) === selectedPaper,
@@ -105,7 +108,7 @@ export function VcaaExplorer({ references, attempts, preferredSubjects, studies 
   if (!references.length) {
     return (
       <div className="grid gap-5">
-        <PageHeader icon={ChartColumn} title="VCAA data" description="Official grade distributions and VTAC scaling for every VCE study." />
+        <PageHeader icon={ChartColumn} title="VCAA data" description="Official VCAA grade distributions and exam resources for every VCE study." />
         <Card><CardContent className="grid justify-items-center gap-3 py-10 text-center text-sm text-muted-foreground"><p>Couldn’t load the VCAA reference data. Check your connection and try reloading.</p><Button variant="outline" onClick={() => window.location.reload()}>Reload</Button></CardContent></Card>
       </div>
     )
@@ -113,7 +116,7 @@ export function VcaaExplorer({ references, attempts, preferredSubjects, studies 
 
   return (
     <div className="grid gap-5">
-      <PageHeader icon={ChartColumn} title="VCAA data" description="Official grade distributions and VTAC scaling for every VCE study.">
+      <PageHeader icon={ChartColumn} title="VCAA data" description="Official VCAA grade distributions and exam resources for every VCE study.">
         {onOpenLibrary ? <Button variant="outline" onClick={onOpenLibrary}>Open VCAA library</Button> : null}
       </PageHeader>
 
@@ -145,7 +148,7 @@ export function VcaaExplorer({ references, attempts, preferredSubjects, studies 
           </div>
           <div className="grid min-w-0 gap-2">
             <Label htmlFor="vcaa-score">Your score (%)</Label>
-            <Input id="vcaa-score" type="number" min={0} max={100} step={0.1} value={scoreText} aria-invalid={scoreInvalid || undefined} aria-describedby={scoreInvalid ? "vcaa-score-error" : undefined} onChange={(event) => {
+            <Input id="vcaa-score" type="number" min={0} max={100} step="any" value={scoreText} aria-invalid={scoreInvalid || undefined} aria-describedby={scoreInvalid ? "vcaa-score-error" : undefined} onChange={(event) => {
               const next = event.currentTarget.value
               setScoreText(next)
               const value = Number(next)
@@ -197,7 +200,12 @@ export function VcaaExplorer({ references, attempts, preferredSubjects, studies 
                 <p className="text-sm font-medium">Latest paper · {selectedExam.year}</p>
                 {selectedTimerPreset && onStart ? <Button onClick={() => onStart(selectedTimerPreset)}><Play />Start timed attempt</Button> : null}
                 <Button nativeButton={false} variant="outline" render={<a href={selectedExam.url} target="_blank" rel="noreferrer" />}><ExternalLink />Open exam paper</Button>
-                {selectedCompanions?.reports.map((report) => <Button nativeButton={false} key={report.url} variant="outline" render={<a href={report.url} target="_blank" rel="noreferrer" />}><FileCheck2 />{/assessment guide/i.test(report.label) ? "Assessment guide" : "Examiner report"}</Button>)}
+                {selectedCompanions?.reports.map((report, _, reports) => {
+                  const name = (label: string) => /assessment guide/i.test(label) ? "Assessment guide" : "Examiner report"
+                  // Two reports with the same short name show their official labels so each link stays distinct.
+                  const ambiguous = reports.filter(({ label }) => name(label) === name(report.label)).length > 1
+                  return <Button nativeButton={false} key={report.url} variant="outline" className={ambiguous ? "h-auto min-h-9 py-2 text-left whitespace-normal" : undefined} render={<a href={report.url} target="_blank" rel="noreferrer" />}><FileCheck2 />{ambiguous ? report.label : name(report.label)}</Button>
+                })}
               </div>
             ) : selectedStudy ? <Button nativeButton={false} variant="outline" render={<a href={selectedStudy.pageUrl} target="_blank" rel="noreferrer" />}><ExternalLink />Open official study page</Button> : null}
           </CardContent>

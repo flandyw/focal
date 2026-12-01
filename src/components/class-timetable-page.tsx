@@ -101,8 +101,9 @@ export function ClassTimetablePage({ config, subjects, onChange }: {
   ].filter(Boolean).join(" · ")
 
   function addPeriod() {
-    const last = periods.at(-1)
-    const startTime = last && minutes(last.endTime) < 1439 ? last.endTime : "09:00"
+    // Latest end, not the latest start's end: a long period can overlap a later-starting short one.
+    const lastEnd = periods.map((period) => period.endTime).filter((time) => /^([01]\d|2[0-3]):[0-5]\d$/.test(time)).toSorted().at(-1)
+    const startTime = lastEnd && minutes(lastEnd) < 1439 ? lastEnd : "09:00"
     const end = Math.min(minutes(startTime) + 50, 1439)
     setEditor({ day, draft: { period: `Period ${periods.length + 1}`, subject: "", location: "", startTime, endTime: `${String(Math.floor(end / 60)).padStart(2, "0")}:${String(end % 60).padStart(2, "0")}` } })
   }

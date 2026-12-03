@@ -477,7 +477,9 @@ function ImportDialog({ current, onClose, onImport }: { current: TimetableConfig
   const copiedTimer = useRef<number | null>(null)
   const [showPrompt, setShowPrompt] = useState(false)
   const [confirmingClose, setConfirmingClose] = useState(false)
-  const [pending, setPending] = useState<TimetableConfig | null>(null)
+  const [reviewed, setReviewed] = useState<{ current: TimetableConfig; replacement: TimetableConfig } | null>(null)
+  // Sync can change the timetable while the replacement confirmation is open.
+  const pending = reviewed?.current === current ? reviewed.replacement : null
   const periodCount = (config: TimetableConfig) => config.entries.reduce((sum, entry) => sum + entry.periods.length, 0)
   const existing = periodCount(current)
   function requestClose() { if (text.trim()) setConfirmingClose(true); else onClose() }
@@ -486,7 +488,7 @@ function ImportDialog({ current, onClose, onImport }: { current: TimetableConfig
   function review() {
     try {
       const next = parseTimetableImport(text, "pasted.json", current)
-      if (existing) setPending(next)
+      if (existing) setReviewed({ current, replacement: next })
       else onImport(next)
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not read this timetable.")
@@ -511,7 +513,7 @@ function ImportDialog({ current, onClose, onImport }: { current: TimetableConfig
       <DialogContent className="sm:max-w-lg">
         <DialogHeader><DialogTitle>Import timetable</DialogTitle><DialogDescription>Paste a timetable shared by a classmate, or use a chatbot to turn a screenshot into timetable data. Importing replaces your current periods; your holidays stay in place.</DialogDescription></DialogHeader>
         <FieldGroup>
-          <Field data-invalid={error ? true : undefined}><FieldLabel htmlFor="tt-import">Paste timetable data</FieldLabel><Textarea aria-describedby={error ? "tt-import-error" : undefined} aria-invalid={error ? true : undefined} className="font-mono text-xs" id="tt-import" placeholder="Paste a shared timetable or the chatbot’s reply…" rows={7} value={text} onChange={(e) => { setText(e.target.value); setError(null); setPending(null) }} />{error ? <FieldError id="tt-import-error" role="alert">{error}</FieldError> : null}</Field>
+          <Field data-invalid={error ? true : undefined}><FieldLabel htmlFor="tt-import">Paste timetable data</FieldLabel><Textarea aria-describedby={error ? "tt-import-error" : undefined} aria-invalid={error ? true : undefined} className="font-mono text-xs" id="tt-import" placeholder="Paste a shared timetable or the chatbot’s reply…" rows={7} value={text} onChange={(e) => { setText(e.target.value); setError(null); setReviewed(null) }} />{error ? <FieldError id="tt-import-error" role="alert">{error}</FieldError> : null}</Field>
           {pending ? <p className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive tabular-nums" role="alert">This replaces your {existing} current {existing === 1 ? "period" : "periods"} with {periodCount(pending)} imported {periodCount(pending) === 1 ? "period" : "periods"} across {pending.entries.length} {pending.entries.length === 1 ? "day" : "days"}. Your holidays stay in place.</p> : null}
           <div className="border-t pt-4"><p className="font-medium">Only have a screenshot? <span className="font-normal text-muted-foreground">(optional)</span></p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">Copy our prompt and send it to a chatbot with a screenshot of your timetable, then paste its reply above.</p><Button className="mt-3" onClick={() => void copy()} size="sm" type="button" variant="outline">{copied ? <ClipboardCheck /> : <ClipboardCopy />}{copied ? "Copied" : "Copy prompt"}</Button>{showPrompt ? <Textarea readOnly aria-label="Prompt to copy manually" className="mt-3 max-h-64 overflow-y-auto font-mono text-xs" value={TIMETABLE_SCREENSHOT_PROMPT} /> : null}</div>
         </FieldGroup>

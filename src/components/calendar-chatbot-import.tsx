@@ -45,7 +45,8 @@ export function CalendarChatbotImportDialog({ open, subjects, onOpenChange, onIm
 
   function close() {
     if (saving || readingFile) return
-    if (text.trim()) setConfirmingClose(true)
+    // An unsaved preview (including an .ics file with no typed text) is worth confirming too.
+    if (text.trim() || drafts) setConfirmingClose(true)
     else {
       setDrafts(null)
       setFromFile(false)
@@ -208,7 +209,16 @@ export function CalendarChatbotImportDialog({ open, subjects, onOpenChange, onIm
           {fromFile && error ? <FieldError>{error}</FieldError> : null}
           {drafts && counts.rejectedCount > 0 ? <p role="status" className="text-sm text-destructive">We skipped {counts.rejectedCount} invalid item{counts.rejectedCount === 1 ? "" : "s"}. {fromFile ? "Check the file for missing titles, bad dates or times." : "Check the reply for missing titles, bad dates or times, or study sessions without a matching subject."}</p> : null}
           {drafts && counts.duplicateCount > 0 ? <p role="status" className="text-sm text-muted-foreground">We skipped {counts.duplicateCount} duplicate{counts.duplicateCount === 1 ? "" : "s"} {fromFile ? "with the same event ID." : "with the same title, date and start time."}</p> : null}
-          {drafts && fromFile && counts.recurringCount > 0 ? <p role="status" className="text-sm text-muted-foreground">{counts.recurringCount} repeating event{counts.recurringCount === 1 ? "" : "s"} will be added once, on {counts.recurringCount === 1 ? "its" : "their"} first date. Later repeats aren’t imported.</p> : null}
+          {drafts && fromFile && counts.recurringCount > 0 ? <p role="status" className="text-sm text-muted-foreground">{counts.recurringCount === 1 ? "1 repeating event is" : `${counts.recurringCount} repeating events are`} only included once, on {counts.recurringCount === 1 ? "its" : "their"} first date, if selected. Later repeats aren’t imported.</p> : null}
+          {drafts ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm text-muted-foreground tabular-nums" aria-live="polite">{chosen.length} of {drafts.length - imported.size} selected</p>
+              <div className="flex gap-1">
+                <Button type="button" size="sm" variant="ghost" disabled={saving || readingFile || chosen.length === drafts.length - imported.size} onClick={() => setSkipped(new Set())}>Select all</Button>
+                <Button type="button" size="sm" variant="ghost" disabled={saving || readingFile || !chosen.length} onClick={() => setSkipped(new Set(drafts.map((_, index) => index)))}>Deselect all</Button>
+              </div>
+            </div>
+          ) : null}
           {drafts ? (
             <ul className="divide-y rounded-lg border" aria-label="Items to import">
               {drafts.map((draft, index) => (

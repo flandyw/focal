@@ -180,7 +180,7 @@ export function getGoalProgress(goal: StudyGoal, data: AppData, references: Asse
     const attempts = subject ? data.attempts.filter((attempt) => sameStudySubject(attempt.subject, subject)) : data.attempts
     current = attempts.length ? attempts.reduce((total, attempt) => total + attempt.rawScore / attempt.rawMax * 100, 0) / attempts.length : null
     label = "Average exam result"
-    evidence = current === null ? evidence : `Based on ${attempts.length} recorded paper(s).`
+    evidence = current === null ? evidence : `Based on ${attempts.length} recorded paper${attempts.length === 1 ? "" : "s"}.`
   } else if (goal.kind === "study-score" && goal.subject) {
     const prediction = predictStudyScore({ subject: goal.subject, attempts: data.attempts, references })
     current = prediction?.studyScore ?? null

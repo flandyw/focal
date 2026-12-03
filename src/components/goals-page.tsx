@@ -42,11 +42,12 @@ function baselineHint(kind: StudyGoalKind) {
 
 type GoalError = { field: "subject" | "target" | "deadline"; message: string }
 
-function validateGoal(kind: StudyGoalKind, subject: string, target: number, deadline: string): GoalError | null {
+/** `savedDeadline` lets an edit keep its existing (possibly past) deadline unchanged. */
+function validateGoal(kind: StudyGoalKind, subject: string, target: number, deadline: string, savedDeadline?: string): GoalError | null {
   const maximum = kind === "study-score" ? 50 : kind === "atar" ? 99.95 : 100
   if (kind !== "atar" && !subject.trim()) return { field: "subject", message: "Choose a subject." }
   if (!Number.isFinite(target) || target <= 0 || target > maximum) return { field: "target", message: `Target must be between 1 and ${maximum}.` }
-  if (!deadline || deadline < localDate(new Date())) return { field: "deadline", message: "Choose today or a future deadline." }
+  if (!deadline || (deadline < localDate(new Date()) && deadline !== savedDeadline)) return { field: "deadline", message: "Choose today or a future deadline." }
   return null
 }
 
@@ -74,7 +75,7 @@ function GoalEditSheet({ goal, data, subjects, scopedSubject, onClose, onSave }:
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const validationError = validateGoal(kind, subject, target, deadline)
+    const validationError = validateGoal(kind, subject, target, deadline, goal.deadline)
     if (validationError) return setError(validationError)
     onSave({
       ...goal,
@@ -106,7 +107,7 @@ function GoalEditSheet({ goal, data, subjects, scopedSubject, onClose, onSave }:
             {scopedSubject ? <Input id="edit-goal-subject" value={subject} readOnly {...errorProps(error, "subject", "edit-goal-error")} /> : <SubjectCombobox id="edit-goal-subject" subjects={subjects} preferredSubjects={data.subjects} value={subject} onValueChange={(value) => { setSubject(value); setError(null) }} allowCustom required {...errorProps(error, "subject", "edit-goal-error")} />}
           </Field> : null}
           <Field data-invalid={error?.field === "target" || undefined}><FieldLabel htmlFor="edit-goal-target">{targetLabel(kind)}</FieldLabel><Input id="edit-goal-target" type="number" min="1" max={kind === "study-score" ? 50 : kind === "atar" ? 99.95 : 100} step={kind === "atar" ? 0.05 : 1} value={Number.isFinite(target) ? target : ""} onChange={(event) => { setTarget(event.target.valueAsNumber); setError(null) }} required {...errorProps(error, "target", "edit-goal-error")} /></Field>
-          <Field data-invalid={error?.field === "deadline" || undefined}><FieldLabel htmlFor="edit-goal-deadline">Deadline</FieldLabel><Input id="edit-goal-deadline" type="date" min={localDate(now)} value={deadline} onChange={(event) => { setDeadline(event.target.value); setError(null) }} required {...errorProps(error, "deadline", "edit-goal-error")} /></Field>
+          <Field data-invalid={error?.field === "deadline" || undefined}><FieldLabel htmlFor="edit-goal-deadline">Deadline</FieldLabel><Input id="edit-goal-deadline" type="date" min={deadline === goal.deadline && goal.deadline < localDate(now) ? goal.deadline : localDate(now)} value={deadline} onChange={(event) => { setDeadline(event.target.value); setError(null) }} required {...errorProps(error, "deadline", "edit-goal-error")} /></Field>
           <FieldError id="edit-goal-error">{error?.message}</FieldError>
         </form>
         <SheetFooter><Button type="submit" form="edit-goal-form" disabled={!dirty}>Save changes</Button></SheetFooter>
@@ -132,6 +133,7 @@ export function GoalsPage({ data, references, subjects, scopedSubject, onChange,
   const [editingGoal, setEditingGoal] = useState<StudyGoal | null>(null)
   const [error, setError] = useState<GoalError | null>(null)
   const now = useTickingNow()
+  const year = now.getFullYear()
   const progress = useMemo(() => data.learning.goals.filter((goal) => !goal.archivedAt).map((goal) => {
     const progress = getGoalProgress(goal, data, references, scalingReferences)
     if (goal.kind === "atar" || progress.current === null) return { goal, progress, movement: "" }
@@ -139,13 +141,13 @@ export function GoalsPage({ data, references, subjects, scopedSubject, onChange,
     const baselineAttempts = data.attempts.filter((attempt) => new Date(attempt.createdAt || attempt.completedAt).getTime() <= createdAt.getTime())
     const baseline = getGoalProgress(goal, { ...data, attempts: baselineAttempts }, references, scalingReferences).current
     const newPapers = data.attempts.filter((attempt) => (!goal.subject || (goal.kind === "study-score" ? normaliseScalingStudyName(attempt.subject) === normaliseScalingStudyName(goal.subject) : sameStudySubject(attempt.subject, goal.subject))) && new Date(attempt.createdAt || attempt.completedAt).getTime() > createdAt.getTime()).length
-    const setOn = createdAt.toLocaleDateString("en-AU", { day: "numeric", month: "short" })
+    const setOn = createdAt.toLocaleDateString("en-AU", { day: "numeric", month: "short", year: createdAt.getFullYear() === year ? undefined : "numeric" })
     const change = baseline === null ? 0 : Number((progress.current - baseline).toFixed(1))
     const movement = !newPapers ? `No new papers since you set this on ${setOn}.`
       : baseline === null ? `No baseline when you set this on ${setOn}; now ${progress.current.toFixed(1)}.`
       : `${change === 0 ? "No change" : `${change > 0 ? "Up" : "Down"} ${Math.abs(change).toFixed(1)}`} since you set this on ${setOn}, from ${baseline.toFixed(1)} across ${newPapers} new paper${newPapers === 1 ? "" : "s"}.`
     return { goal, progress, movement }
-  }), [data, references, scalingReferences])
+  }), [data, references, scalingReferences, year])
   const archivedGoals = data.learning.goals.filter((goal) => goal.archivedAt)
   const daysTo = (deadline: string) => Math.round((new Date(`${deadline}T00:00:00`).getTime() - new Date(`${localDate(now)}T00:00:00`).getTime()) / 86_400_000)
   const isReached = ({ goal, progress: item }: (typeof progress)[number]) => item.current !== null && item.current >= goal.target
@@ -194,6 +196,8 @@ export function GoalsPage({ data, references, subjects, scopedSubject, onChange,
         const expired = !achieved && goal.deadline < localDate(now)
         const digits = goal.kind === "atar" ? 2 : 1
         const daysLeft = daysTo(goal.deadline)
+        // Never round an unreached goal up to 100%; reached goals keep their true 100%.
+        const percent = achieved ? Math.round(item.progress) : Math.min(99, Math.round(item.progress))
         const status = expired ? "Expired" : achieved ? "Reached" : item.gap === null ? "Needs baseline" : `${item.gap.toFixed(digits)} to go`
         return <Card key={goal.id} className="focal-tile gap-4 hover:border-primary/40">
           <CardHeader>
@@ -207,7 +211,7 @@ export function GoalsPage({ data, references, subjects, scopedSubject, onChange,
           </CardHeader>
           <CardContent className="grid gap-4">
             <div className="flex min-w-0 items-center gap-3">
-              {item.current !== null ? <Ring value={item.progress / 100} size={64} tone={expired ? "var(--destructive)" : achieved ? "var(--success)" : "var(--primary)"}><span role="progressbar" aria-label={`${goal.subject ? `${goal.subject} ` : ""}${kindLabel(goal.kind)} progress to ${goal.target}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(item.progress)} className="text-sm font-semibold tabular-nums">{Math.round(item.progress)}%</span></Ring> : null}
+              {item.current !== null ? <Ring value={item.progress / 100} size={64} tone={expired ? "var(--destructive)" : achieved ? "var(--success)" : "var(--primary)"}><span role="progressbar" aria-label={`${goal.subject ? `${goal.subject} ` : ""}${kindLabel(goal.kind)} progress to ${goal.target}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="text-sm font-semibold tabular-nums">{percent}%</span></Ring> : null}
               <div className="min-w-0">
                 <p className="flex flex-wrap items-baseline gap-x-1.5 tabular-nums">
                   {item.current !== null ? <span className="focal-stat-value"><span className="sr-only">Current: </span>{item.current.toFixed(digits)}</span> : null}

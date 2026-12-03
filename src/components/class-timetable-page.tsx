@@ -179,7 +179,7 @@ export function ClassTimetablePage({ config, subjects, onChange }: {
           <EmptyHeader>
             <EmptyMedia variant="icon"><CalendarClock /></EmptyMedia>
             <EmptyTitle>No timetable yet</EmptyTitle>
-            <EmptyDescription>Use Import to turn a screenshot into a timetable with a chatbot, or add periods one by one. Your classes will show up on the calendar so you can plan study around them.</EmptyDescription>
+            <EmptyDescription>Use Import to paste a timetable a classmate shared, or turn a screenshot into one with a chatbot. You can also add periods one by one. Your classes will show up on the calendar so you can plan study around them.</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
@@ -477,13 +477,29 @@ function ImportDialog({ current, onClose, onImport }: { current: TimetableConfig
   const copiedTimer = useRef<number | null>(null)
   const [showPrompt, setShowPrompt] = useState(false)
   const [confirmingClose, setConfirmingClose] = useState(false)
+  const [reviewed, setReviewed] = useState<{ current: TimetableConfig; replacement: TimetableConfig } | null>(null)
+  // Sync can change the timetable while the replacement confirmation is open.
+  const pending = reviewed?.current === current ? reviewed.replacement : null
+  const periodCount = (config: TimetableConfig) => config.entries.reduce((sum, entry) => sum + entry.periods.length, 0)
+  const existing = periodCount(current)
   function requestClose() { if (text.trim()) setConfirmingClose(true); else onClose() }
   useEffect(() => () => { if (copiedTimer.current) window.clearTimeout(copiedTimer.current) }, [])
+
+  function review() {
+    try {
+      const next = parseTimetableImport(text, "pasted.json", current)
+      if (existing) setReviewed({ current, replacement: next })
+      else onImport(next)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not read this timetable.")
+    }
+  }
 
   async function copy() {
     try {
       await navigator.clipboard.writeText(TIMETABLE_SCREENSHOT_PROMPT)
       setCopied(true)
+      setShowPrompt(false)
       if (copiedTimer.current) window.clearTimeout(copiedTimer.current)
       copiedTimer.current = window.setTimeout(() => setCopied(false), 2000)
     } catch {
@@ -497,10 +513,13 @@ function ImportDialog({ current, onClose, onImport }: { current: TimetableConfig
       <DialogContent className="sm:max-w-lg">
         <DialogHeader><DialogTitle>Import timetable</DialogTitle><DialogDescription>Paste a timetable shared by a classmate, or use a chatbot to turn a screenshot into timetable data. Importing replaces your current periods; your holidays stay in place.</DialogDescription></DialogHeader>
         <FieldGroup>
-          <div className="flex items-start gap-4 border-y py-5"><span className="font-heading text-xl text-primary">01</span><div className="min-w-0 flex-1"><p className="font-medium">Share the screenshot</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">Copy our prompt and send it to a chatbot with a screenshot of your timetable.</p><Button className="mt-3" onClick={() => void copy()} size="sm" type="button" variant="outline">{copied ? <ClipboardCheck /> : <ClipboardCopy />}{copied ? "Copied" : "Copy prompt"}</Button>{showPrompt ? <Textarea readOnly aria-label="Prompt to copy manually" className="mt-3 max-h-64 overflow-y-auto font-mono text-xs" value={TIMETABLE_SCREENSHOT_PROMPT} /> : null}</div></div>
-          <Field data-invalid={error ? true : undefined}><FieldLabel htmlFor="tt-import"><span className="mr-2 font-heading text-xl text-primary">02</span>Paste timetable data</FieldLabel><Textarea aria-describedby={error ? "tt-import-error" : undefined} aria-invalid={error ? true : undefined} className="font-mono text-xs" id="tt-import" placeholder="Paste a shared timetable or the chatbot’s reply…" rows={7} value={text} onChange={(e) => { setText(e.target.value); setError(null) }} />{error ? <FieldError id="tt-import-error" role="alert">{error}</FieldError> : null}</Field>
+          <Field data-invalid={error ? true : undefined}><FieldLabel htmlFor="tt-import">Paste timetable data</FieldLabel><Textarea aria-describedby={error ? "tt-import-error" : undefined} aria-invalid={error ? true : undefined} className="font-mono text-xs" id="tt-import" placeholder="Paste a shared timetable or the chatbot’s reply…" rows={7} value={text} onChange={(e) => { setText(e.target.value); setError(null); setReviewed(null) }} />{error ? <FieldError id="tt-import-error" role="alert">{error}</FieldError> : null}</Field>
+          {pending ? <p className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive tabular-nums" role="alert">This replaces your {existing} current {existing === 1 ? "period" : "periods"} with {periodCount(pending)} imported {periodCount(pending) === 1 ? "period" : "periods"} across {pending.entries.length} {pending.entries.length === 1 ? "day" : "days"}. Your holidays stay in place.</p> : null}
+          <div className="border-t pt-4"><p className="font-medium">Only have a screenshot? <span className="font-normal text-muted-foreground">(optional)</span></p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">Copy our prompt and send it to a chatbot with a screenshot of your timetable, then paste its reply above.</p><Button className="mt-3" onClick={() => void copy()} size="sm" type="button" variant="outline">{copied ? <ClipboardCheck /> : <ClipboardCopy />}{copied ? "Copied" : "Copy prompt"}</Button>{showPrompt ? <Textarea readOnly aria-label="Prompt to copy manually" className="mt-3 max-h-64 overflow-y-auto font-mono text-xs" value={TIMETABLE_SCREENSHOT_PROMPT} /> : null}</div>
         </FieldGroup>
-        <DialogFooter><Button onClick={requestClose} type="button" variant="outline">Cancel</Button><Button disabled={!text.trim()} onClick={() => { try { onImport(parseTimetableImport(text, "pasted.json", current)) } catch (e) { setError(e instanceof Error ? e.message : "Could not read this timetable.") } }} type="button">Import timetable<ArrowRight /></Button></DialogFooter>
+        <DialogFooter><Button onClick={requestClose} type="button" variant="outline">Cancel</Button>{pending
+          ? <Button onClick={() => onImport(pending)} type="button" variant="destructive">Replace {existing} {existing === 1 ? "period" : "periods"}</Button>
+          : <Button disabled={!text.trim()} onClick={review} type="button">Import timetable<ArrowRight /></Button>}</DialogFooter>
       </DialogContent>
       <DiscardChangesDialog open={confirmingClose} onKeep={() => setConfirmingClose(false)} onDiscard={onClose} />
     </Dialog>

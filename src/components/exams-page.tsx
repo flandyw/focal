@@ -573,6 +573,7 @@ export type ExamsPageProps = {
   onOpenTracker: () => void
   onEditExam: (attempt: ExamAttempt) => void
   onAddMistake: (attemptId: string) => void
+  onReviewMissedQuestions: (attempt: ExamAttempt) => void
   onDeleteExam: (attempt: ExamAttempt) => void
   /** Set when the page is filtered to one subject, so its empty state doesn't claim there are no exams at all. */
   scopedSubject?: string
@@ -599,6 +600,7 @@ export function ExamsPage(props: ExamsPageProps) {
     onOpenTracker,
     onEditExam,
     onAddMistake,
+    onReviewMissedQuestions,
     onDeleteExam,
     scopedSubject,
   } = props
@@ -700,7 +702,7 @@ export function ExamsPage(props: ExamsPageProps) {
                 <CoverageSummary data={data} />
                 <ExamActivityChart attempts={data.attempts} />
               </div>
-              <ExamTable attempts={data.attempts} references={references} comparisonYear={comparisonYear} onComparisonYearChange={onComparisonYearChange} onEdit={onEditExam} onAddMistake={onAddMistake} onDelete={onDeleteExam} />
+              <ExamTable attempts={data.attempts} mistakes={data.mistakes} references={references} comparisonYear={comparisonYear} onComparisonYearChange={onComparisonYearChange} onEdit={onEditExam} onAddMistake={onAddMistake} onReviewMissedQuestions={onReviewMissedQuestions} onDelete={onDeleteExam} />
             </div>
           ) : null}
         </TabsContent>

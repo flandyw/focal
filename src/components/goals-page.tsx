@@ -153,7 +153,9 @@ export function GoalsPage({ data, references, subjects, scopedSubject, onChange,
   const isReached = ({ goal, progress: item }: (typeof progress)[number]) => item.current !== null && item.current >= goal.target
   const reached = progress.filter(isReached).length
   const measuredGoals = progress.filter(({ progress: item }) => item.current !== null)
-  const averageProgress = measuredGoals.length ? Math.round(measuredGoals.reduce((sum, { progress: item }) => sum + item.progress, 0) / measuredGoals.length) : null
+  const averageRounded = measuredGoals.length ? Math.round(measuredGoals.reduce((sum, { progress: item }) => sum + item.progress, 0) / measuredGoals.length) : null
+  // Same rule as each card: never show 100% while a measured goal is short.
+  const averageProgress = averageRounded !== null && measuredGoals.some((entry) => !isReached(entry)) ? Math.min(99, averageRounded) : averageRounded
   const nextDeadline = progress.filter((entry) => !isReached(entry) && daysTo(entry.goal.deadline) >= 0).map((entry) => daysTo(entry.goal.deadline)).sort((a, b) => a - b)[0]
 
   function commit(update: (current: LearningWorkspace) => LearningWorkspace) {
@@ -198,7 +200,9 @@ export function GoalsPage({ data, references, subjects, scopedSubject, onChange,
         const daysLeft = daysTo(goal.deadline)
         // Never round an unreached goal up to 100%; reached goals keep their true 100%.
         const percent = achieved ? Math.round(item.progress) : Math.min(99, Math.round(item.progress))
-        const status = expired ? "Expired" : achieved ? "Reached" : item.gap === null ? "Needs baseline" : `${item.gap.toFixed(digits)} to go`
+        // A real gap below display precision reads "<0.1", never "0.0".
+        const gap = item.gap === null ? "" : Number(item.gap.toFixed(digits)) === 0 ? `<${(10 ** -digits).toFixed(digits)}` : item.gap.toFixed(digits)
+        const status = expired ? "Expired" : achieved ? "Reached" : item.gap === null ? "Needs baseline" : `${gap} to go`
         return <Card key={goal.id} className="focal-tile gap-4 hover:border-primary/40">
           <CardHeader>
             <div className="flex items-start justify-between gap-3">
@@ -225,7 +229,7 @@ export function GoalsPage({ data, references, subjects, scopedSubject, onChange,
               <span className={expired ? "text-destructive" : undefined}>{daysLeft < 0 ? `Ended ${-daysLeft}d ago` : daysLeft === 0 ? "Due today" : `${daysLeft} day${daysLeft === 1 ? "" : "s"} left`}</span>
               <time dateTime={goal.deadline}>{formatDeadline(goal.deadline)}</time>
             </p>
-            <p className="text-sm text-pretty">{expired ? "The deadline has passed. Edit it to keep going, or archive this goal." : item.gap === null ? goal.kind === "atar" ? item.evidence : `Log ${goal.kind === "exam-percentage" ? "an exam result" : "practice papers"} for this subject to establish a baseline.` : achieved ? "Maintain this result with spaced review and full-paper practice." : `${movement ? `${movement} ` : ""}About ${(item.gap / Math.max(1, daysLeft / 7)).toFixed(digits)} a week closes the gap by the deadline.`}</p>
+            <p className="text-sm text-pretty">{expired ? "The deadline has passed. Edit it to keep going, or archive this goal." : item.gap === null ? goal.kind === "atar" ? item.evidence : `Log ${goal.kind === "exam-percentage" ? "an exam result" : "practice papers"} for this subject to establish a baseline.` : achieved ? "Maintain this result with spaced review and full-paper practice." : `${movement ? `${movement} ` : ""}${daysLeft < 7 ? `Close the remaining ${gap} ${daysLeft === 0 ? "today" : "by the deadline"}.` : `About ${(item.gap / (daysLeft / 7)).toFixed(digits)} a week closes the gap by the deadline.`}`}</p>
             <div className="flex flex-wrap items-center gap-2 border-t pt-3">
               <Button size="sm" variant={achieved ? "outline" : "default"} aria-label={`Plan work for ${goalName(goal)}`} onClick={() => onPlanGoal(goal)}><CalendarPlus />Plan work</Button>
               <Button size="sm" variant="ghost" className="ml-auto" aria-label={`Edit ${goalName(goal)}`} onClick={() => setEditingGoal(goal)}><Pencil />Edit</Button>

@@ -95,7 +95,7 @@ export function ClassTimetablePage({ config, subjects, onChange }: {
   const finished = day === today ? classes.filter((period) => minutes(period.endTime) <= now).length : 0
   const totalPeriods = config?.entries.reduce((sum, entry) => sum + entry.periods.length, 0) ?? 0
   const dayDetails = [
-    periods.length ? day === today && classes.length ? `${finished} of ${classCount(classes.length)} done` : classCount(classes.length) : "",
+    classes.length ? day === today ? `${finished} of ${classCount(classes.length)} done` : classCount(classes.length) : "",
     breaks ? `${breaks} ${breaks === 1 ? "break" : "breaks"}` : "",
     periods.length ? `${timeLabel(periods[0].startTime)} – ${timeLabel(periods.reduce((end, period) => period.endTime > end ? period.endTime : end, periods[0].endTime))}` : "",
     day === today ? "" : upcoming.has(day) ? `next ${upcoming.get(day)}` : "not coming up",
@@ -255,6 +255,7 @@ export function ClassTimetablePage({ config, subjects, onChange }: {
       }} onDelete={editor.original && config ? () => {
         const original = editor.original!
         const previous = config
+        if (!dayPeriods(config, editor.day).includes(original)) { toast.error("This period has changed. Reopen it to remove the latest version."); setEditor(null); return }
         onChange(withDay(config, editor.day, dayPeriods(config, editor.day).filter((period) => period !== original)))
         setEditor(null)
         toast("Period removed", { duration: 8000, action: { label: "Undo", onClick: () => onChange(previous) } })

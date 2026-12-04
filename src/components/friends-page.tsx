@@ -377,6 +377,7 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
     setManualCopy(null)
     void Promise.resolve().then(() => navigator.clipboard.writeText(text)).then(() => toast.success(done), () => { setManualCopy(text); toast.error("Could not copy. Select the text below and copy it manually.") })
   }
+  const nativeShare = matchMedia("(pointer: coarse)").matches && !!navigator.share
   const exams = countdowns.filter((entry) => people.some((person) => person.user_id === entry.user_id)).slice(0, 8)
   const standing = !me || board.length < 2 ? ""
     : nextRival ? `${duration((nextRival.score - me.score) * 60_000)} behind ${personName(nextRival.person)}`
@@ -561,7 +562,12 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
             <p className="text-sm font-medium">Or share yours</p>
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" disabled={!profile} onClick={() => copy(`@${profile?.username}`, "Username copied")} aria-label={profile ? `Copy your username @${profile.username}` : "Copy username"}><Copy /><span className="max-w-40 truncate">{profile ? `@${profile.username}` : "Username"}</span></Button>
-              <Button variant="outline" disabled={!profile} onClick={() => { const url = `${INVITE_BASE}/?view=friends&add=${profile?.username}`; if (matchMedia("(pointer: coarse)").matches && navigator.share) { void navigator.share({ title: "Study with me on Focal", url }).catch(() => undefined); return } copy(url, "Invite link copied") }}><Link2 />Copy invite link</Button>
+              <Button variant="outline" disabled={!profile} onClick={() => {
+                const url = `${INVITE_BASE}/?view=friends&add=${profile?.username}`
+                // AbortError means the share sheet was dismissed; any other failure falls back to copying.
+                if (nativeShare) void navigator.share({ title: "Study with me on Focal", url }).catch((error: unknown) => { if (!(error instanceof DOMException && error.name === "AbortError")) copy(url, "Invite link copied") })
+                else copy(url, "Invite link copied")
+              }}><Link2 />{nativeShare ? "Share invite link" : "Copy invite link"}</Button>
             </div>
             {manualCopy ? <Input readOnly aria-label="Text to copy manually" value={manualCopy} onFocus={(event) => event.currentTarget.select()} /> : null}
           </div>
@@ -678,7 +684,10 @@ function FriendSheet({ person, stats, me, period, onPeriodChange, now, cheered, 
   // 12 Monday-first columns ending with this week; cells hold "days ago" (negative = later this week).
   const weekday = (now.getDay() + 6) % 7
   const weeks = Array.from({ length: 12 }, (_, week) => Array.from({ length: 7 }, (_, day) => (11 - week) * 7 + weekday - day))
-  const best = Math.max(...Array.from({ length: 84 }, (_, offset) => stats.day(offset)))
+  // Past days the grid shows: 11 full weeks plus this week up to today.
+  const shown = Array.from({ length: 78 + weekday }, (_, offset) => stats.day(offset))
+  const best = Math.max(...shown)
+  const shownTotal = shown.reduce((sum, ms) => sum + ms, 0)
   const subjects = Object.entries(person.subjects ?? {}).sort((a, b) => b[1] - a[1])
   const subjectTotal = subjects.reduce((sum, [, ms]) => sum + ms, 0) || 1
   const days = PERIOD_DAYS[period]
@@ -766,10 +775,10 @@ function FriendSheet({ person, stats, me, period, onPeriodChange, now, cheered, 
 
           <section className="grid gap-2">
             <h3 className="text-sm font-medium">Last 12 weeks</h3>
-            <div className="flex gap-[3px]" role="img" aria-label={`Study over the last 12 weeks: ${duration(stats.period.month)} in the last 30 days, best day ${duration(best)}.`}>
+            <div className="flex gap-[3px]" role="img" aria-label={`Study over the last 12 weeks: ${duration(shownTotal)} in total, best day ${duration(best)}.`}>
               {weeks.map((days, index) => (
                 <div key={index} className="flex flex-1 flex-col gap-[3px]">
-                  {days.map((offset) => offset < 0 || offset >= 84
+                  {days.map((offset) => offset < 0
                     ? <span key={offset} className="aspect-square" />
                     : <span key={offset} className="aspect-square rounded-[3px]" style={{ backgroundColor: getHeatColor(heatLevel(stats.day(offset))) }} title={`${format(subDays(now, offset), "EEE d MMM")}: ${duration(stats.day(offset))}`} />)}
                 </div>

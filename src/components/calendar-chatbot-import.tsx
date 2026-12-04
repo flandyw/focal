@@ -32,7 +32,7 @@ export function CalendarChatbotImportDialog({ open, subjects, onOpenChange, onIm
   const [manualPrompt, setManualPrompt] = useState<string | null>(null)
   const copyingRef = useRef(false)
   const [copying, setCopying] = useState(false)
-  const [confirmingClose, setConfirmingClose] = useState(false)
+  const [confirming, setConfirming] = useState<"close" | "back" | null>(null)
   const [imported, setImported] = useState<Set<number>>(new Set())
   const fileInput = useRef<HTMLInputElement>(null)
   const [fromFile, setFromFile] = useState(false)
@@ -46,7 +46,7 @@ export function CalendarChatbotImportDialog({ open, subjects, onOpenChange, onIm
   function close() {
     if (saving || readingFile) return
     // An unsaved preview (including an .ics file with no typed text) is worth confirming too.
-    if (text.trim() || drafts) setConfirmingClose(true)
+    if (text.trim() || drafts) setConfirming("close")
     else {
       setDrafts(null)
       setFromFile(false)
@@ -75,20 +75,27 @@ export function CalendarChatbotImportDialog({ open, subjects, onOpenChange, onIm
       setCopying(false)
     }
   }
-  const day = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" })
+  /** Formats both endpoints, with the year on each when either falls outside this year (e.g. a range crossing New Year). */
+  const days = (start: string, end = start) => {
+    const year = ![start, end].every((date) => date.startsWith(String(new Date().getFullYear())))
+    return [start, end].map((date) => new Date(`${date}T00:00:00`).toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short", year: year ? "numeric" : undefined }))
+  }
 
   function previewTime(draft: TextEventDraft) {
     if (draft.allDay && draft.endDate) {
       const last = localDate(new Date(new Date(`${draft.endDate}T00:00:00`).getTime() - 1))
-      return `${day(draft.date)}${last === draft.date ? "" : ` – ${day(last)}`} · All day`
+      const [from, to] = days(draft.date, last)
+      return `${from}${last === draft.date ? "" : ` – ${to}`} · All day`
     }
     if (draft.startTimestamp !== undefined) {
       // Same end instant the calendar saves: start + duration, shown in local time.
       const end = new Date(draft.startTimestamp + draft.durationMinutes * 60_000)
       const endDate = localDate(end)
-      return `${day(draft.date)} ${draft.startTime} – ${endDate === draft.date ? "" : `${day(endDate)} `}${end.toTimeString().slice(0, 5)}`
+      const [from, to] = days(draft.date, endDate)
+      return `${from} ${draft.startTime} – ${endDate === draft.date ? "" : `${to} `}${end.toTimeString().slice(0, 5)}`
     }
-    return draft.endDate ? `${day(draft.date)} ${draft.startTime} – ${day(draft.endDate)} ${draft.startTime}` : `${day(draft.date)} · ${draft.startTime} · ${draft.durationMinutes}m`
+    const [from, to] = days(draft.date, draft.endDate)
+    return draft.endDate ? `${from} ${draft.startTime} – ${to} ${draft.startTime}` : `${from} · ${draft.startTime} · ${draft.durationMinutes}m`
   }
 
   function showPreview({ drafts: parsed, rejectedCount, duplicateCount, recurringCount = 0 }: ReturnType<typeof parseTextEventResponse> & { recurringCount?: number }, fromFile: boolean) {
@@ -163,7 +170,7 @@ export function CalendarChatbotImportDialog({ open, subjects, onOpenChange, onIm
         </DialogHeader>
         <FieldGroup>
           {fromFile ? (
-            <div><Button type="button" variant="outline" disabled={saving} onClick={() => { setFromFile(false); setDrafts(null); setError(null) }}>Back to import options</Button></div>
+            <div><Button type="button" variant="outline" disabled={saving} onClick={() => setConfirming("back")}>Back to import options</Button></div>
           ) : (
             <>
               <Field>
@@ -208,7 +215,7 @@ export function CalendarChatbotImportDialog({ open, subjects, onOpenChange, onIm
           )}
           {fromFile && error ? <FieldError>{error}</FieldError> : null}
           {drafts && counts.rejectedCount > 0 ? <p role="status" className="text-sm text-destructive">We skipped {counts.rejectedCount} invalid item{counts.rejectedCount === 1 ? "" : "s"}. {fromFile ? "Check the file for missing titles, bad dates or times." : "Check the reply for missing titles, bad dates or times, or study sessions without a matching subject."}</p> : null}
-          {drafts && counts.duplicateCount > 0 ? <p role="status" className="text-sm text-muted-foreground">We skipped {counts.duplicateCount} duplicate{counts.duplicateCount === 1 ? "" : "s"} {fromFile ? "with the same event ID." : "with the same title, date and start time."}</p> : null}
+          {drafts && counts.duplicateCount > 0 ? <p role="status" className="text-sm text-muted-foreground">We skipped {counts.duplicateCount} duplicate{counts.duplicateCount === 1 ? "" : "s"} {fromFile ? "within this file (same event ID)." : "within this reply (same title, date and start time)."}</p> : null}
           {drafts && fromFile && counts.recurringCount > 0 ? <p role="status" className="text-sm text-muted-foreground">{counts.recurringCount === 1 ? "1 repeating event is" : `${counts.recurringCount} repeating events are`} only included once, on {counts.recurringCount === 1 ? "its" : "their"} first date, if selected. Later repeats aren’t imported.</p> : null}
           {drafts ? (
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -244,7 +251,11 @@ export function CalendarChatbotImportDialog({ open, subjects, onOpenChange, onIm
             : <Button type="button" disabled={readingFile || !text.trim()} onClick={review}>Review items</Button>}
         </DialogFooter>
       </DialogContent>
-      <DiscardChangesDialog open={confirmingClose} onKeep={() => setConfirmingClose(false)} onDiscard={() => { setConfirmingClose(false); setText(""); setDrafts(null); setFromFile(false); setSkipped(new Set()); setImported(new Set()); setError(null); setFileError(null); onOpenChange(false) }} />
+      <DiscardChangesDialog open={confirming !== null} onKeep={() => setConfirming(null)} onDiscard={() => {
+        // Back discards only the file preview; any pasted reply stays for the chatbot path.
+        if (confirming === "close") { setText(""); onOpenChange(false) }
+        setConfirming(null); setDrafts(null); setFromFile(false); setSkipped(new Set()); setImported(new Set()); setError(null); setFileError(null)
+      }} />
     </Dialog>
   )
 }

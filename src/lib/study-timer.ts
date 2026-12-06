@@ -50,10 +50,14 @@ export const MODE_LABEL: Record<TimerMode, string> = {
   "long-break": "Long break",
 }
 
-export interface TimerSettings {
+export type PomodoroDurations = {
   workMinutes: number
   breakMinutes: number
   longBreakMinutes: number
+}
+
+export interface TimerSettings extends PomodoroDurations {
+  customPreset?: PomodoroDurations
   longBreakEvery: number
   soundEnabled: boolean
   notificationsEnabled: boolean
@@ -184,13 +188,23 @@ function getDurationSeconds(mode: TimerMode, settings: TimerSettings) {
   return settings.breakMinutes * 60
 }
 
+function parseDurations(value: Partial<PomodoroDurations>): PomodoroDurations {
+  return {
+    workMinutes: clampMinutes(value.workMinutes, DEFAULT_SETTINGS.workMinutes),
+    breakMinutes: clampMinutes(value.breakMinutes, DEFAULT_SETTINGS.breakMinutes),
+    longBreakMinutes: clampMinutes(value.longBreakMinutes, DEFAULT_SETTINGS.longBreakMinutes),
+  }
+}
+
 function parseSettings(value: unknown): TimerSettings {
   const parsed = (typeof value === "string" ? safeParse(value) : value) as Partial<TimerSettings> | null
   if (!parsed || typeof parsed !== "object") return DEFAULT_SETTINGS
+  const preset = parsed.customPreset
   return {
-    workMinutes: clampMinutes(parsed.workMinutes, DEFAULT_SETTINGS.workMinutes),
-    breakMinutes: clampMinutes(parsed.breakMinutes, DEFAULT_SETTINGS.breakMinutes),
-    longBreakMinutes: clampMinutes(parsed.longBreakMinutes, DEFAULT_SETTINGS.longBreakMinutes),
+    ...parseDurations(parsed),
+    customPreset: preset && [preset.workMinutes, preset.breakMinutes, preset.longBreakMinutes].every(Number.isFinite)
+      ? parseDurations(preset)
+      : undefined,
     longBreakEvery: clampLongBreakInterval(parsed.longBreakEvery),
     soundEnabled: booleanOr(parsed.soundEnabled, DEFAULT_SETTINGS.soundEnabled),
     notificationsEnabled: booleanOr(parsed.notificationsEnabled, DEFAULT_SETTINGS.notificationsEnabled),

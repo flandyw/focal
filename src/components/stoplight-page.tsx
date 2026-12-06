@@ -40,7 +40,7 @@ const SEGMENT: Record<StoplightRating, string> = { red: "bg-stoplight-red", ambe
 function CountBar({ items }: { items: CurriculumArea[] }) {
   const counts = RATINGS.map(({ id }) => items.filter((item) => item.rating === id).length)
   return (
-    <div className="flex h-2 w-24 shrink-0 overflow-hidden rounded-full bg-muted" role="img" aria-label={`${counts[0]} red, ${counts[1]} amber, ${counts[2]} green of ${items.length}`}>
+    <div className="flex h-2 w-14 shrink-0 overflow-hidden rounded-full bg-muted sm:w-24" role="img" aria-label={`${counts[0]} red, ${counts[1]} amber, ${counts[2]} green of ${items.length}`}>
       {RATINGS.map(({ id }, index) => counts[index] ? <div key={id} className={SEGMENT[id]} style={{ width: `${counts[index] / items.length * 100}%` }} /> : null)}
     </div>
   )
@@ -154,9 +154,9 @@ export function StoplightPage({ data, subjects, scopedSubject, now, filterQuery,
     <WorkspacePage>
       <PageHeader icon={ListChecks} title="Skills" description="Rate how confident you feel on each topic and revisit the ones that still need work.">
         <Button variant={subject ? "secondary" : "default"} onClick={() => setAddOpen(true)}><Plus />Add skill</Button>
-        <Button variant="outline" onClick={() => setImportOpen(true)}><FileJson />Import checklist</Button>
-        {AI_ENABLED ? <Button variant="outline" disabled={!unlinked.length || linking} onClick={() => void linkMistakes()}><Sparkles />{linking ? "Linking…" : "Link mistakes"}{!linking && unlinked.length ? ` (${unlinked.length})` : ""}</Button> : null}
-        {subject ? <Button variant="outline" onClick={() => setRevising(true)}><GraduationCap />Revise with chatbot</Button> : null}
+        <Button variant="outline" onClick={() => setImportOpen(true)}><span className="inline-flex items-center gap-2"><FileJson />Import checklist</span></Button>
+        {AI_ENABLED ? <Button variant="outline" disabled={!unlinked.length || linking} onClick={() => void linkMistakes()}><span className="inline-flex items-center gap-2"><Sparkles />{linking ? "Linking…" : "Link mistakes"}{!linking && unlinked.length ? ` (${unlinked.length})` : ""}</span></Button> : null}
+        {subject ? <Button variant="outline" onClick={() => setRevising(true)}><span className="inline-flex items-center gap-2"><GraduationCap />Revise with chatbot</span></Button> : null}
         {subject ? <Button onClick={() => onPlan(subject)}><CalendarPlus />Plan this week</Button> : null}
       </PageHeader>
       {linking && progress ? <p role="status" aria-live="polite" className="text-sm text-muted-foreground tabular-nums">{formatChatGPTProgress(progress)}</p> : null}
@@ -185,9 +185,9 @@ export function StoplightPage({ data, subjects, scopedSubject, now, filterQuery,
               <p className="mt-4 max-w-prose text-xs text-muted-foreground text-pretty">Good or Easy on every linked mistake turns an item green. Hard, Again or a new mistake brings green back to amber.</p>
             </Panel>
             <StatGrid className="md:grid-cols-3">
-              <StatTile icon={CircleAlert} tone={reds ? "danger" : "default"} label="Red" value={reds} hint={reds ? "Start here" : "Nothing red right now"} onClick={reds ? () => onFilterChange("red") : undefined} />
-              <StatTile icon={RotateCcw} tone={rechecks ? "warning" : "default"} label="Re-check due" value={rechecks} hint="Green after 21 days, amber after 14" onClick={rechecks ? () => onFilterChange("recheck") : undefined} />
-              <StatTile icon={Link2Off} label="Unlinked" value={subjectUnlinked} hint="Mistakes and questions without an item" className="max-md:col-span-2" />
+              <StatTile icon={CircleAlert} tone={reds ? "danger" : "default"} label="Red" value={reds} hint={reds ? "Start here" : "Nothing red right now"} onClick={reds ? () => onFilterChange(filter === "red" ? "all" : "red") : undefined} className={cn(filter === "red" && "ring-2 ring-destructive/40")} />
+              <StatTile icon={RotateCcw} tone={rechecks ? "warning" : "default"} label="Re-check due" value={rechecks} hint="After 14–21 days" onClick={rechecks ? () => onFilterChange(filter === "recheck" ? "all" : "recheck") : undefined} className={cn(filter === "recheck" && "ring-2 ring-warning/40")} />
+              <StatTile icon={Link2Off} label="Unlinked" value={subjectUnlinked} hint="Mistakes & questions" className="max-md:col-span-2" />
             </StatGrid>
           </div>
           <div className="grid grid-cols-1 gap-3">
@@ -206,9 +206,9 @@ export function StoplightPage({ data, subjects, scopedSubject, now, filterQuery,
           </div>
           {groups.size ? [...groups].map(([group, groupItems]) => (
             <Collapsible key={group} defaultOpen className="rounded-lg border bg-card">
-              <CollapsibleTrigger className="group/trigger flex w-full items-center justify-between gap-3 px-4 py-3 text-left sm:px-5">
-                <span className="min-w-0 truncate text-sm font-semibold">{group}</span>
-                <span className="flex items-center gap-3 text-xs text-muted-foreground tabular-nums">
+              <CollapsibleTrigger className="group/trigger flex w-full items-center justify-between gap-3 rounded-lg px-4 py-3 text-left transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5">
+                <span className="min-w-0 line-clamp-2 text-sm font-semibold sm:truncate">{group}</span>
+                <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground tabular-nums sm:gap-3">
                   {groupItems.filter((item) => item.rating === "green").length}/{groupItems.length}<span className="sr-only"> green</span>
                   <CountBar items={groupItems} />
                   <ChevronDown className="size-4 transition-transform group-data-[panel-open]/trigger:rotate-180" />
@@ -226,9 +226,13 @@ export function StoplightPage({ data, subjects, scopedSubject, now, filterQuery,
                           {item.type ? <Badge variant="outline" className="capitalize">{item.type}</Badge> : null}
                           {isRecheckDue(item, now) ? <Badge variant="secondary">Re-check</Badge> : null}
                         </div>
-                        {item.rating === "red" && onRelatedMistakes ? <Button variant="link" size="xs" className="h-auto p-0" onClick={() => onRelatedMistakes(item.subject, item.id)}>See related mistakes</Button> : null}
                         {item.check ? <p className="break-words text-sm text-muted-foreground">{item.check}</p> : null}
-                        {text ? <Button variant="link" size="xs" className="h-auto p-0 text-muted-foreground" onClick={() => setViewing(item)}>{text}</Button> : null}
+                        {(item.rating === "red" && onRelatedMistakes) || text ? (
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            {item.rating === "red" && onRelatedMistakes ? <Button variant="link" size="xs" className="h-auto p-0" onClick={() => onRelatedMistakes(item.subject, item.id)}>See related mistakes</Button> : null}
+                            {text ? <Button variant="link" size="xs" className="h-auto p-0 text-muted-foreground" onClick={() => setViewing(item)}>{text}</Button> : null}
+                          </div>
+                        ) : null}
                       </div>
                       <div role="radiogroup" aria-label={`Rate ${item.name}`} className="flex gap-1 max-sm:[&>*]:flex-1" onKeyDown={(event) => {
                         const offset = ["ArrowRight", "ArrowDown"].includes(event.key) ? 1 : ["ArrowLeft", "ArrowUp"].includes(event.key) ? -1 : 0

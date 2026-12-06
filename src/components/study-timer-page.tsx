@@ -66,6 +66,7 @@ import {
   formatFocusTime,
   formatTimer,
   type FocusBlock,
+  type PomodoroDurations,
 } from "../lib/study-timer"
 import type { ExamTimerModeProps } from "./exam-timer-mode"
 import { EclairHome } from "./eclair-home"
@@ -181,6 +182,7 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
   const [sharedBusy, setSharedBusy] = useState(false)
   const [confirmingDiscard, setConfirmingDiscard] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const savePresetButton = useRef<HTMLButtonElement>(null)
   const sharedBusyRef = useRef(false)
   const [sharedFailure, setSharedFailure] = useState<{ key: string; message: string } | null>(null)
   const now = useTickingNow(sharedSession && isRunning(sharedSession) ? 1000 : 60_000)
@@ -405,7 +407,7 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
     actions.selectMode("work")
     if (plan.startNow && !state.running) actions.toggle()
   }
-  function applyPreset(preset: (typeof TIMER_PRESETS)[number]) {
+  function applyPreset(preset: PomodoroDurations) {
     updateSettings({
       workMinutes: preset.workMinutes,
       breakMinutes: preset.breakMinutes,
@@ -670,15 +672,22 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
   )
 
   function renderSettings() {
+    const { customPreset, workMinutes, breakMinutes, longBreakMinutes } = settings
+    const presets = customPreset ? [...TIMER_PRESETS, {
+      ...customPreset,
+      id: "custom",
+      label: "My preset",
+      description: `${customPreset.workMinutes} / ${customPreset.breakMinutes} / ${customPreset.longBreakMinutes}`,
+    }] : TIMER_PRESETS
     return (
         <div className="grid gap-4 p-6 max-sm:p-4">
           <div className="grid gap-2">
           <h3 className="text-sm font-medium">Presets</h3>
           <div className="grid grid-cols-2 gap-2">
-            {TIMER_PRESETS.map((preset) => {
-              const active = preset.workMinutes === settings.workMinutes &&
-                preset.breakMinutes === settings.breakMinutes &&
-                preset.longBreakMinutes === settings.longBreakMinutes
+            {presets.map((preset) => {
+              const active = preset.workMinutes === workMinutes &&
+                preset.breakMinutes === breakMinutes &&
+                preset.longBreakMinutes === longBreakMinutes
               return (
                 <Button
                   aria-pressed={active}
@@ -693,6 +702,15 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
                 </Button>
               )
             })}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button ref={savePresetButton} size="sm" variant="ghost" onClick={() => updateSettings({ customPreset: { workMinutes, breakMinutes, longBreakMinutes } })}>
+              {customPreset ? "Update My preset" : "Save as My preset"}
+            </Button>
+            {customPreset ? <Button size="sm" variant="ghost" aria-label="Remove My preset" onClick={() => {
+              savePresetButton.current?.focus()
+              updateSettings({ customPreset: undefined })
+            }}>Remove</Button> : null}
           </div>
           </div>
           <div className="grid gap-3 border-t pt-4">

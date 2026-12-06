@@ -56,8 +56,9 @@ export function PracticePaperDialog({ data, studies, initialSubject, onOpenChang
   }
   async function copyPrompt() {
     if (copyingRef.current) return
+    const attemptSubjects = new Map(data.attempts.map((attempt) => [attempt.id, attempt.subject]))
     const weakAreas = [
-      ...data.mistakes.filter((mistake) => !mistake.suspended && !getMistakeSchedule(mistake).resolved && mistake.areaOfStudy && sameStudySubject(mistake.subject ?? data.attempts.find((attempt) => attempt.id === mistake.attemptId)?.subject, subject)).map((mistake) => mistake.areaOfStudy ?? ""),
+      ...data.mistakes.filter((mistake) => !mistake.suspended && !getMistakeSchedule(mistake).resolved && mistake.areaOfStudy && sameStudySubject(mistake.subject ?? attemptSubjects.get(mistake.attemptId), subject)).map((mistake) => mistake.areaOfStudy ?? ""),
       ...data.learning.curriculumAreas.filter((item) => sameStudySubject(item.subject, subject) && !item.archivedAt && (item.rating === "red" || item.rating === "amber")).map((item) => `${item.group ? `${item.group}: ` : ""}${item.name} (${item.rating})`),
     ]
     const prompt = buildPracticePaperPrompt(subject, kind, paper, Number(minutes), weakAreas, studies, template, area)
@@ -101,7 +102,7 @@ export function PracticePaperDialog({ data, studies, initialSubject, onOpenChang
           <Field><FieldLabel htmlFor="practice-area">Area of study {kind === "sac" ? "(required)" : "(optional)"}</FieldLabel><Input id="practice-area" value={area} onChange={(event) => { setArea(event.target.value); invalidatePrompt() }} {...invalid("area")} /><FieldError id="practice-area-error">{problems.area}</FieldError></Field>
           </fieldset>
           <Field><FieldLabel>2. Generate, complete, then upload your paper</FieldLabel><Button variant="outline" disabled={!valid || copying} onClick={() => void copyPrompt()}>{copying ? "Copying…" : copied ? "Copied (copy again)" : "Copy prompt"}</Button><FieldDescription>Packs in official VCAA links, your open mistake topics, red/amber checklist items, and the typesetting template. Stay in the same chat when you come back for marking.</FieldDescription>{manualPrompt ? <Textarea readOnly aria-label="Prompt to copy manually" className="max-h-64 font-mono text-xs" value={manualPrompt} /> : null}</Field>
-          <Field><FieldLabel htmlFor="practice-json">3. Paste the marking JSON</FieldLabel><Textarea id="practice-json" rows={5} className="font-mono text-xs" value={text} onChange={(event) => { setText(event.target.value); setError(null); setSaveError(null) }} aria-invalid={!!error} aria-describedby={error ? "practice-json-error" : undefined} placeholder='{"exam":{...},"mistakes":[]}' /><FieldError id="practice-json-error">{error}</FieldError><FieldError>{saveError}</FieldError></Field>
+          <Field><FieldLabel htmlFor="practice-json">3. Paste the marking JSON</FieldLabel><Textarea id="practice-json" rows={5} className="font-mono text-xs" spellCheck={false} value={text} onChange={(event) => { setText(event.target.value); setError(null); setSaveError(null) }} aria-invalid={!!error} aria-describedby={error ? "practice-json-error" : undefined} placeholder='{"exam":{...},"mistakes":[]}' /><FieldError id="practice-json-error">{error}</FieldError><FieldError>{saveError}</FieldError></Field>
         </FieldGroup>
         <DialogFooter><Button variant="outline" disabled={copying} onClick={close}>Cancel</Button><Button disabled={copying || !text.trim()} onClick={save}>Save exam and mistakes</Button></DialogFooter>
       </DialogContent>

@@ -185,8 +185,8 @@ export function StoplightPage({ data, subjects, scopedSubject, now, filterQuery,
               <p className="mt-4 max-w-prose text-xs text-muted-foreground text-pretty">Good or Easy on every linked mistake turns an item green. Hard, Again or a new mistake brings green back to amber.</p>
             </Panel>
             <StatGrid className="md:grid-cols-3">
-              <StatTile icon={CircleAlert} tone={reds ? "danger" : "default"} label="Red" value={reds} hint={reds ? "Start here" : "Nothing red right now"} onClick={reds ? () => onFilterChange(filter === "red" ? "all" : "red") : undefined} className={cn(filter === "red" && "ring-2 ring-destructive/40")} />
-              <StatTile icon={RotateCcw} tone={rechecks ? "warning" : "default"} label="Re-check due" value={rechecks} hint="After 14–21 days" onClick={rechecks ? () => onFilterChange(filter === "recheck" ? "all" : "recheck") : undefined} className={cn(filter === "recheck" && "ring-2 ring-warning/40")} />
+              <StatTile icon={CircleAlert} tone={reds ? "danger" : "default"} label="Red" value={reds} hint={reds ? "Start here" : "Nothing red right now"} onClick={reds || filter === "red" ? () => onFilterChange(filter === "red" ? "all" : "red") : undefined} className={cn(filter === "red" && "ring-2 ring-destructive/40")} />
+              <StatTile icon={RotateCcw} tone={rechecks ? "warning" : "default"} label="Re-check due" value={rechecks} hint="After 14–21 days" onClick={rechecks || filter === "recheck" ? () => onFilterChange(filter === "recheck" ? "all" : "recheck") : undefined} className={cn(filter === "recheck" && "ring-2 ring-warning/40")} />
               <StatTile icon={Link2Off} label="Unlinked" value={subjectUnlinked} hint="Mistakes & questions" className="max-md:col-span-2" />
             </StatGrid>
           </div>

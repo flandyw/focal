@@ -9,7 +9,6 @@ import { DiscardChangesDialog } from "./discard-changes-dialog"
 import { Button } from "./ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "./ui/field"
-import { Input } from "./ui/input"
 import { Textarea } from "./ui/textarea"
 import { Checkbox } from "./ui/checkbox"
 import { Label } from "./ui/label"
@@ -27,6 +26,7 @@ export function MistakeRoundTripDialog({ mistakes, singleMistake = false, onExpo
   const [error, setError] = useState<string | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const reads = useRef(0)
+  const fileInput = useRef<HTMLInputElement>(null)
   const [loading, setLoading] = useState(false)
   const [skipped, setSkipped] = useState<Set<string>>(new Set())
   const [result, setResult] = useState<ReturnType<typeof parseMistakeRoundTrip> | null>(null)
@@ -77,9 +77,8 @@ export function MistakeRoundTripDialog({ mistakes, singleMistake = false, onExpo
           <Field data-invalid={error ? true : undefined}>
             <div className="flex items-center justify-between gap-3">
               <FieldLabel htmlFor="mistake-roundtrip-json">Edited JSON</FieldLabel>
-              <Button type="button" size="sm" variant="outline" render={<label />}>
-                <FileUp />Load file
-                <Input type="file" accept=".json,application/json,.txt" className="sr-only" onChange={(event) => {
+              <Button type="button" size="sm" variant="outline" onClick={() => fileInput.current?.click()}><FileUp />Load file</Button>
+              <input ref={fileInput} hidden type="file" accept=".json,application/json,.txt" aria-label="JSON file" onChange={(event) => {
                   const file = event.target.files?.[0]
                   if (!file) return
                   // Only the latest read or paste wins; a slow older file must not overwrite it.
@@ -89,7 +88,6 @@ export function MistakeRoundTripDialog({ mistakes, singleMistake = false, onExpo
                   void file.text().then((content) => { if (request === reads.current) { setText(content); setLoading(false) } }, () => { if (request === reads.current) { setError("Could not read that file. Try again or paste its contents."); setLoading(false) } })
                   event.target.value = ""
                 }} />
-              </Button>
             </div>
             <Textarea id="mistake-roundtrip-json" rows={6} className="font-mono text-xs" spellCheck={false} placeholder='{"mistakes":[{"id":"…","correction":"…"}]}'
               value={text} onChange={(event) => { reads.current++; setText(event.target.value); setResult(null); setError(null); setLoading(false) }} aria-invalid={error ? true : undefined} aria-describedby={error ? "mistake-roundtrip-json-error" : undefined} />
@@ -99,7 +97,7 @@ export function MistakeRoundTripDialog({ mistakes, singleMistake = false, onExpo
           {result ? (
             <div className="grid gap-3" aria-live="polite">
               <p className="text-sm text-muted-foreground tabular-nums">
-                {changes.length} of {count(result.edits.length, "record")} would change something.{result.unmatched ? ` ${result.unmatched} had no matching id and were ignored.` : ""} Untick any you want to keep as they are.
+                {changes.length ? `${changes.length} of ${count(result.edits.length, "record")} would change something.` : `No changes found in ${count(result.edits.length, "record")}.`}{result.unmatched ? ` ${result.unmatched} had no matching id and were ignored.` : ""}{changes.length ? " Untick any you want to keep as they are." : ""}
               </p>
               {changes.length ? (
                 <div className="max-h-96 overflow-y-auto rounded-lg border">

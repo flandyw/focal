@@ -723,7 +723,13 @@ export function buildLostMarksAttribution(attempts: ExamAttempt[], mistakes: Mis
   let attributedMarks = 0
   const attributedByPaper = { exam1: 0, exam2: 0, other: 0 }
   for (const [key, relatedMistakes] of mistakesByQuestion) {
-    const fallbackShare = (questionLoss.get(key) ?? 0) / relatedMistakes.length
+    let explicitMarks = 0
+    let unmarkedCount = 0
+    for (const mistake of relatedMistakes) {
+      if (mistake.marksLost == null) unmarkedCount++
+      else explicitMarks += Math.max(0, mistake.marksLost)
+    }
+    const fallbackShare = unmarkedCount ? Math.max(0, (questionLoss.get(key) ?? 0) - explicitMarks) / unmarkedCount : 0
     for (const mistake of relatedMistakes) {
       const marks = Math.max(0, mistake.marksLost ?? fallbackShare)
       if (!marks) continue

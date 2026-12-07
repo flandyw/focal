@@ -29,7 +29,11 @@ const MAX_OCCURRENCES = 52
 const toMinutes = (time: string) => { const [hours, minutes] = time.split(":").map(Number); return hours * 60 + minutes }
 const fromMinutes = (total: number) => `${String(Math.floor(total / 60) % 24).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`
 const timeInput = (iso: string) => { const date = new Date(iso); return fromMinutes(date.getHours() * 60 + date.getMinutes()) }
-const toIso = (date: string, time: string) => new Date(`${date}T${time}:00`).toISOString()
+/** "" when the wall-clock time doesn't exist that day (a daylight-saving gap), instead of a silently shifted instant. */
+const toIso = (date: string, time: string) => {
+  const instant = new Date(`${date}T${time}:00`)
+  return Number.isFinite(instant.getTime()) && localDate(instant) === date && timeInput(instant.toISOString()) === time ? instant.toISOString() : ""
+}
 
 function shiftDays(date: string, days: number) {
   const [year, month, day] = date.split("-").map(Number)
@@ -61,9 +65,11 @@ export function EventDialog({ open, event, defaultDate, subjects, classTimetable
   const [type, setType] = useState<EventType>(event?.eventType ?? "event")
   const [subject, setSubject] = useState(subjectNameFor(event?.subjectId))
   const [date, setDate] = useState(start ? localDate(start) : defaultDate)
-  const [endDate, setEndDate] = useState(start && end ? localDate(end) : "")
+  // An older event without an end time opens as one hour long, ending the next day if that's where the hour lands.
+  const legacyEnd = event && !end ? toMinutes(timeInput(event.startTime)) + 60 : 0
+  const [endDate, setEndDate] = useState(start && end ? localDate(end) : start && legacyEnd >= 1440 ? shiftDays(localDate(start), 1) : "")
   const [startTime, setStartTime] = useState(event ? timeInput(event.startTime) : "09:00")
-  const [endTime, setEndTime] = useState(event?.endTime ? timeInput(event.endTime) : event ? fromMinutes(Math.min(toMinutes(timeInput(event.startTime)) + 60, 1439)) : "10:00")
+  const [endTime, setEndTime] = useState(event?.endTime ? timeInput(event.endTime) : event ? fromMinutes(legacyEnd) : "10:00")
   const [location, setLocation] = useState(event?.location ?? "")
   const [description, setDescription] = useState(event?.description ?? "")
   const [finished, setFinished] = useState(Boolean(event?.isFinished))
@@ -130,27 +136,24 @@ export function EventDialog({ open, event, defaultDate, subjects, classTimetable
     }
     if (!event && repeat !== "none" && (!repeatUntil || repeatUntil < date)) return setError({ message: "Choose the date the repeat ends.", fields: ["repeat-until"] })
     const now = new Date().toISOString()
-    const make = (day: string, id: string, created: string): CalendarEvent => {
-      const offset = Math.round((new Date(`${finish}T00:00:00`).getTime() - new Date(`${date}T00:00:00`).getTime()) / 86_400_000)
-      return {
-        ...event,
-        id,
-        title: title.trim(),
-        description: description.trim() || undefined,
-        startTime: toIso(day, startTime),
-        endTime: toIso(offset ? shiftDays(day, offset) : day, endTime),
-        eventType: type,
-        subjectId: subject ? subjectIdFor(subject) : undefined,
-        location: location.trim() || undefined,
-        isFinished: finished,
-        finishedAt: finished ? event?.finishedAt ?? now : undefined,
-        created_at: created,
-        updated_at: now,
-      }
-    }
-    if (event) return onSave([copy ? { ...make(date, crypto.randomUUID(), now), isFinished: false, finishedAt: undefined } : make(date, event.id, event.created_at)], copy)
+    const offset = Math.round((new Date(`${finish}T00:00:00`).getTime() - new Date(`${date}T00:00:00`).getTime()) / 86_400_000)
+    const make = (day: string, id: string, created: string): CalendarEvent => ({
+      ...event,
+      id,
+      title: title.trim(),
+      description: description.trim() || undefined,
+      startTime: toIso(day, startTime),
+      endTime: toIso(offset ? shiftDays(day, offset) : day, endTime),
+      eventType: type,
+      subjectId: subject ? subjectIdFor(subject) : undefined,
+      location: location.trim() || undefined,
+      isFinished: finished,
+      finishedAt: finished ? event?.finishedAt ?? now : undefined,
+      created_at: created,
+      updated_at: now,
+    })
     const days = [date]
-    if (repeat !== "none") {
+    if (!event && repeat !== "none") {
       for (let step = 1; ; step++) {
         const next = shift(date, repeat, step)
         if (next > repeatUntil) break
@@ -160,6 +163,15 @@ export function EventDialog({ open, event, defaultDate, subjects, classTimetable
         days.push(next)
       }
     }
+    // Check every occurrence's real instants, since a daylight-saving change can skip a chosen time on any of them.
+    for (const day of days) {
+      const startAt = toIso(day, startTime)
+      const endDay = offset ? shiftDays(day, offset) : day
+      const endAt = toIso(endDay, endTime)
+      if (!startAt || !endAt) return setError({ message: `${startAt ? endTime : startTime} doesn't exist on ${startAt ? endDay : day} because of a daylight-saving change. Choose another time.`, fields: [startAt ? "end" : "start"] })
+      if (endAt <= startAt) return setError({ message: `The end time must be after the start time${days.length > 1 ? ` (on ${day})` : ""}.`, fields: ["end"] })
+    }
+    if (event) return onSave([copy ? { ...make(date, crypto.randomUUID(), now), isFinished: false, finishedAt: undefined } : make(date, event.id, event.created_at)], copy)
     onSave(days.map((day) => make(day, crypto.randomUUID(), now)), true)
   }
 

@@ -8,10 +8,11 @@ import { Input } from "./ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select"
 import { Skeleton } from "./ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table"
-import { analyseAttempt, findAttemptReferenceForYear, formatOrdinal, type AssessmentReference, type ExamAttempt } from "../lib/exam-data"
+import { analyseAttempt, findAttemptReferenceForYear, formatOrdinal, type AssessmentReference, type ExamAttempt, type Mistake } from "../lib/exam-data"
 import { compareExamRows, type ExamSortKey, type SortDirection } from "../lib/exam-sort"
 import { getExamIdFromHash, getExamTarget } from "../lib/exam-target"
 import { formatTimer } from "../lib/exam-timer"
+import { unloggedMistakes } from "../lib/marking"
 import { count } from "../lib/utils"
 import { useMinWidth } from "../hooks/use-mobile"
 import { RetakeComparison } from "./retake-comparison"
@@ -42,19 +43,23 @@ function SortableHead({ column, label, sortKey, direction, onSort }: {
 
 export function ExamTable({
   attempts,
+  mistakes,
   references,
   comparisonYear,
   onComparisonYearChange,
   onEdit,
   onAddMistake,
+  onReviewMissedQuestions,
   onDelete,
 }: {
   attempts: ExamAttempt[]
+  mistakes: Mistake[]
   references: AssessmentReference[]
   comparisonYear: number
   onComparisonYearChange: (year: number) => void
   onEdit: (attempt: ExamAttempt) => void
   onAddMistake: (attemptId: string) => void
+  onReviewMissedQuestions: (attempt: ExamAttempt) => void
   onDelete: (attempt: ExamAttempt) => void
 }) {
   const [query, setQuery] = useState("")
@@ -97,14 +102,21 @@ export function ExamTable({
       </DropdownMenuContent>
     </DropdownMenu>
   )
-  const details = (attempt: ExamAttempt) => (
-    <div className="grid gap-5">
-      <RetakeComparison key={attempt.id} attempt={attempt} attempts={attempts} />
-      {attempt.timing ? <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm"><span className="tabular-nums"><span className="text-muted-foreground">Writing</span> {formatTimer(attempt.timing.actualWritingSeconds)}</span><span className={`tabular-nums ${attempt.timing.overtimeSeconds ? "text-destructive" : ""}`}><span className="text-muted-foreground">Overtime</span> {formatTimer(attempt.timing.overtimeSeconds)}</span><span className="tabular-nums"><span className="text-muted-foreground">Paused</span> {formatTimer(attempt.timing.pausedSeconds)}</span></div> : null}
-                        {attempt.questionResults?.length ? <div className="overflow-x-auto rounded-lg border bg-card"><Table><TableHeader><TableRow><TableHead>Item</TableHead><TableHead>Topic</TableHead><TableHead>Confidence</TableHead><TableHead className="text-right">Mark</TableHead></TableRow></TableHeader><TableBody>{attempt.questionResults.map((result) => <TableRow key={result.id}><TableCell className="font-medium">{result.label}</TableCell><TableCell><div>{result.areaOfStudy || "—"}</div>{result.examinerNote ? <div className="max-w-2xl text-xs text-muted-foreground">{result.examinerNote}</div> : null}</TableCell><TableCell className="capitalize">{result.confidence || "—"}</TableCell><TableCell className="text-right tabular-nums">{result.marksAwarded}/{result.maxMarks}</TableCell></TableRow>)}</TableBody></Table></div> : null}
-                        <Suspense fallback={<Skeleton className="h-64 w-full" />}><AttemptDistributionChart attempt={attempt} references={references} comparisonYear={comparisonYear} /></Suspense>
-    </div>
-  )
+  const details = (attempt: ExamAttempt) => {
+    const missed = unloggedMistakes(attempt, mistakes).length
+    return (
+      <div className="grid gap-5">
+        <RetakeComparison key={attempt.id} attempt={attempt} attempts={attempts} />
+        {missed > 0 ? <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-muted-foreground">{count(missed, "question")} with lost marks not yet in your mistake log.</p>
+          <Button size="sm" variant="outline" onClick={() => onReviewMissedQuestions(attempt)}>Review missed questions</Button>
+        </div> : null}
+        {attempt.timing ? <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm"><span className="tabular-nums"><span className="text-muted-foreground">Writing</span> {formatTimer(attempt.timing.actualWritingSeconds)}</span><span className={`tabular-nums ${attempt.timing.overtimeSeconds ? "text-destructive" : ""}`}><span className="text-muted-foreground">Overtime</span> {formatTimer(attempt.timing.overtimeSeconds)}</span><span className="tabular-nums"><span className="text-muted-foreground">Paused</span> {formatTimer(attempt.timing.pausedSeconds)}</span></div> : null}
+        {attempt.questionResults?.length ? <div className="overflow-x-auto rounded-lg border bg-card"><Table><TableHeader><TableRow><TableHead>Item</TableHead><TableHead>Topic</TableHead><TableHead>Confidence</TableHead><TableHead className="text-right">Mark</TableHead></TableRow></TableHeader><TableBody>{attempt.questionResults.map((result) => <TableRow key={result.id}><TableCell className="font-medium">{result.label}</TableCell><TableCell><div>{result.areaOfStudy || "—"}</div>{result.examinerNote ? <div className="max-w-2xl text-xs text-muted-foreground">{result.examinerNote}</div> : null}</TableCell><TableCell className="capitalize">{result.confidence || "—"}</TableCell><TableCell className="text-right tabular-nums">{result.marksAwarded}/{result.maxMarks}</TableCell></TableRow>)}</TableBody></Table></div> : null}
+        <Suspense fallback={<Skeleton className="h-64 w-full" />}><AttemptDistributionChart attempt={attempt} references={references} comparisonYear={comparisonYear} /></Suspense>
+      </div>
+    )
+  }
   const yearSelect = (
     <Select value={String(comparisonYear)} onValueChange={(value) => onComparisonYearChange(Number(value))}>
       <SelectTrigger size="sm" className="w-auto border-0 bg-transparent px-1.5 py-0 text-xs font-medium shadow-none hover:bg-muted dark:bg-transparent dark:hover:bg-muted" aria-label="VCAA comparison year">

@@ -522,7 +522,7 @@ export function CalendarPage({
                           <span className={cn("shrink-0 text-xs tabular-nums", live ? "font-medium text-primary" : "text-muted-foreground")}>{period.startTime}–{period.endTime}</span>
                           <span className="min-w-0 flex-1 truncate font-medium">{period.subject ? periodSubjectName(period) : period.period}</span>
                           {live ? <Badge className="shrink-0 self-center" variant="outline">Now</Badge> : null}
-                          {period.location ? <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{period.location}</span> : null}
+                          {period.location ? <span className="max-w-[40%] truncate text-xs text-muted-foreground tabular-nums" title={period.location}>{period.location}</span> : null}
                         </li>
                       )
                     })}

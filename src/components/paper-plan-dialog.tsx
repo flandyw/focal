@@ -29,7 +29,8 @@ export function PaperPlanDialog({ subject, papers, plannedCount, examDate, onPla
   onPlan: (events: CalendarEvent[]) => void
   onOpenChange: (open: boolean) => void
 }) {
-  const today = localDate(new Date())
+  const [now] = useState(() => new Date())
+  const today = localDate(now)
   const [finishBy, setFinishBy] = useState(() => examDate ? addDays(examDate, -1) : addDays(today, 28))
   const [howMany, setHowMany] = useState(String(Math.min(papers.length, 5)))
   const [weekdays, setWeekdays] = useState<number[]>([6, 0])
@@ -40,13 +41,14 @@ export function PaperPlanDialog({ subject, papers, plannedCount, examDate, onPla
   const days = useMemo(() => {
     const result: string[] = []
     if (!finishBy) return result
-    for (let step = 1; step <= MAX_DAYS; step++) {
+    for (let step = 0; step <= MAX_DAYS; step++) {
       const day = addDays(today, step)
       if (day > finishBy) break
+      if (day === today && !(startTime && new Date(`${day}T${startTime}:00`) > now)) continue
       if (weekdays.includes(new Date(`${day}T12:00:00`).getDay())) result.push(day)
     }
     return result
-  }, [finishBy, today, weekdays])
+  }, [finishBy, now, startTime, today, weekdays])
 
   const plan = useMemo(() => {
     if (!validAmount || !startTime || days.length < amount) return []
@@ -58,7 +60,7 @@ export function PaperPlanDialog({ subject, papers, plannedCount, examDate, onPla
   }, [amount, days, papers, startTime, validAmount])
 
   const error = !validAmount ? `Choose between 1 and ${count(papers.length, "paper")}.`
-    : !finishBy || finishBy <= today ? "Choose a finish date after today."
+    : !finishBy || finishBy < today ? "Choose a finish date from today on."
     : !weekdays.length ? "Pick at least one day of the week."
     : !startTime ? "Choose a start time."
     : days.length < amount ? `Only ${count(days.length, "matching day")} before the finish date. Add more days or plan fewer papers.`
@@ -99,7 +101,7 @@ export function PaperPlanDialog({ subject, papers, plannedCount, examDate, onPla
             </Field>
             <Field>
               <FieldLabel htmlFor="paper-plan-finish">Finish by</FieldLabel>
-              <Input id="paper-plan-finish" type="date" min={addDays(today, 1)} value={finishBy} onChange={(event) => setFinishBy(event.target.value)} />
+              <Input id="paper-plan-finish" type="date" min={today} value={finishBy} onChange={(event) => setFinishBy(event.target.value)} />
               {examDate ? <FieldDescription>Exam on {dayLabel(examDate)}.</FieldDescription> : null}
             </Field>
           </div>

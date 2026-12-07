@@ -403,7 +403,7 @@ function expandIcsEvent(event: IcsEvent, master: TextEventDraft, subjects: Impor
   if (untilValue && !until) return undefined
   const beforeUntil = (date: string) => !until || (until.allDay
     ? date <= until.date.replaceAll("-", "")
-    : (icsDateTime({ parameters: start.parameters, value: date + time })?.time ?? Infinity) <= until.time)
+    : (icsDateTime({ parameters: start.parameters, value: date + time })?.time ?? -Infinity) <= until.time)
   const ruleDates = rule ? rruleDates(rule, startDate, compactDate(Date.parse(`${to}T00:00:00Z`) + DAY_MS), beforeUntil) : [startDate]
   if (!ruleDates) return undefined
   const starts = [

@@ -722,7 +722,7 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
             {ticks.map((minute) => {
               const at = (minute - from) / span * 100
               // An hour label under the "now" pill or the drag readout would only be overprinted.
-              const covered = (bubble ? [bubble.at] : isToday && now >= from && now <= to ? [now] : []).some((mark) => Math.abs(mark - minute) / span * width < (bubble ? 70 : 40))
+              const covered = (bubble ? [bubble.at] : isToday && now >= from && now <= to ? [now] : []).some((mark) => Math.abs(mark - minute) / span * width < (bubble ? 70 : 58))
               if (covered) return null
               return <span className={cn("absolute top-1.5", at < 3 ? "pl-1.5" : at > 97 ? "-translate-x-full pr-1.5" : "-translate-x-1/2")} key={minute} style={{ left: `${at}%` }}>{clock(minute)}</span>
             })}

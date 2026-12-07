@@ -30,7 +30,7 @@ export function PaperPlanDialog({ subject, papers, plannedCount, examDate, onPla
   onOpenChange: (open: boolean) => void
 }) {
   const today = localDate(new Date())
-  const [finishBy, setFinishBy] = useState(() => examDate && examDate > addDays(today, 1) ? addDays(examDate, -1) : addDays(today, 28))
+  const [finishBy, setFinishBy] = useState(() => examDate ? addDays(examDate, -1) : addDays(today, 28))
   const [howMany, setHowMany] = useState(String(Math.min(papers.length, 5)))
   const [weekdays, setWeekdays] = useState<number[]>([6, 0])
   const [startTime, setStartTime] = useState("09:00")

@@ -139,17 +139,13 @@ export function targetExamMarks(subject: string, references: AssessmentReference
         (distributionYear == null || item.year === distributionYear) &&
         (paper === null ? /exam/i.test(item.name) : paperNumber(item.name) === paper))
       .toSorted((first, second) => second.year - first.year)[0]
-    if (!reference || reference.maxScore <= 0) return []
-    let lowerPercentage = 0
-    for (const band of reference.gradeBands.toSorted((first, second) => (first.minScore ?? 0) - (second.minScore ?? 0))) {
-      const percentage = band.percentage ?? 0
-      if (percentage > 0 && percentile >= lowerPercentage && percentile <= lowerPercentage + percentage &&
-        band.minScore !== null && band.maxScore !== null) {
-        const score = band.minScore + (percentile - lowerPercentage) / percentage * (band.maxScore - band.minScore)
-        if (analyseScore(score, reference).percentile === null) return []
+    if (!reference || !Number.isFinite(reference.maxScore) || reference.maxScore <= 0) return []
+    // ponytail: scan O(maxScore) whole marks; precompute the score-to-percentile lookup if large scales make this slow.
+    for (let score = 0; score <= reference.maxScore; score++) {
+      const achieved = analyseScore(score, reference).percentile
+      if (achieved !== null && achieved >= percentile) {
         return [{ reference, percentage: score / reference.maxScore * 100 }]
       }
-      lowerPercentage += percentage
     }
     return []
   })

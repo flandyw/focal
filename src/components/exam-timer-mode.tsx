@@ -129,11 +129,20 @@ function Stat({ label, value, tone }: { label: string; value: string; tone?: "wa
 export function ExamTimerMode({ progression, onProgressionChange, attempts, references, studies, preferredSubjects, initialExam, activeSession, saveStatus, syncAction, onLeave, onSessionChange, onSave }: ExamTimerModeProps) {
   const session = activeSession ?? null
   const now = useTickingNow(session && session.pausedAt === undefined ? 1000 : 30_000)
-  const [subject, setSubject] = useState(initialExam?.subject ?? firstPreferredSubject(references.map((item) => item.studyName), preferredSubjects))
+  const defaultSubject = initialExam?.subject ?? firstPreferredSubject(references.map((item) => item.studyName), preferredSubjects)
+  const [subject, setSubject] = useState(defaultSubject)
   const [provider, setProvider] = useState(initialExam?.provider ?? "VCAA")
   const [examYear, setExamYear] = useState(initialExam?.examYear ?? now.getFullYear())
   const [paper, setPaper] = useState(initialExam?.paper ?? "")
-  const initialConditions = getKnownExamConditions(initialExam?.subject ?? "", initialExam?.paper ?? "")
+  const subjects = useMemo(() => prioritiseSubjects(references.map((item) => item.studyName), preferredSubjects), [preferredSubjects, references])
+  const paperOptions = useMemo(
+    () => [...new Set(references
+      .filter((item) => item.studyName.toLowerCase() === subject.trim().toLowerCase())
+      .map((item) => formatReferenceName(item.name)))].toSorted(),
+    [references, subject],
+  )
+  const showPaper = isTwoPaperMathematics(subject) || paperOptions.length === 0 || paperOptions.some((option) => /\b(?:exam|paper)\s*[12]\b/i.test(option))
+  const initialConditions = getKnownExamConditions(defaultSubject, showPaper ? (initialExam?.paper ?? "") : "")
   const [readingMinutes, setReadingMinutes] = useState(initialExam?.readingMinutes ?? initialConditions?.readingMinutes ?? 15)
   const [writingMinutes, setWritingMinutes] = useState(initialExam?.writingMinutes ?? initialConditions?.writingMinutes ?? 120)
   const [marks, setMarks] = useState(initialExam?.marks ?? initialConditions?.marks ?? 100)
@@ -147,7 +156,9 @@ export function ExamTimerMode({ progression, onProgressionChange, attempts, refe
   const [completedAt, setCompletedAt] = useState(today)
   const [markingError, setMarkingError] = useState<string | null>(null)
   const [questionResults, setQuestionResults] = useState<QuestionResult[]>([])
-  const lastAutofilledKey = useRef<string | null>(null)
+  const lastAutofilledKey = useRef<string | null>(
+    initialExam ? `${defaultSubject.trim().toLowerCase()}\u0000${(showPaper ? initialExam.paper : "").trim().toLowerCase()}` : null,
+  )
   const history = useMemo(() => loadAppData(), [])
   const suggestions = useMemo(
     () => buildExamSuggestions(attempts, references, preferredSubjects, 4, studies),
@@ -164,26 +175,19 @@ export function ExamTimerMode({ progression, onProgressionChange, attempts, refe
   const paperUrl = study?.resources.find((resource) => resource.kind === "exam" && resource.year === year && (!session?.paper || resource.label.toLowerCase().includes(session.paper.toLowerCase()) || session.paper.toLowerCase().includes(resource.label.toLowerCase())))?.url
 
   useEffect(() => {
-    if (session || !paper.trim()) return
-    const conditions = getKnownExamConditions(subject, paper)
+    if (session) return
+    const effectivePaper = showPaper ? paper : ""
+    if (showPaper && !effectivePaper.trim()) return
+    const conditions = getKnownExamConditions(subject, effectivePaper)
     if (!conditions) return
-    const key = `${subject.trim().toLowerCase()}\u0000${paper.trim().toLowerCase()}`
+    const key = `${subject.trim().toLowerCase()}\u0000${effectivePaper.trim().toLowerCase()}`
     if (lastAutofilledKey.current === key) return
     lastAutofilledKey.current = key
     setReadingMinutes(conditions.readingMinutes)
     setWritingMinutes(conditions.writingMinutes)
     setMarks(conditions.marks)
     setRawMax(conditions.marks)
-  }, [paper, session, subject])
-
-  const subjects = useMemo(() => prioritiseSubjects(references.map((item) => item.studyName), preferredSubjects), [preferredSubjects, references])
-  const paperOptions = useMemo(
-    () => [...new Set(references
-      .filter((item) => item.studyName.toLowerCase() === subject.trim().toLowerCase())
-      .map((item) => formatReferenceName(item.name)))].toSorted(),
-    [references, subject],
-  )
-  const showPaper = isTwoPaperMathematics(subject) || paperOptions.length === 0 || paperOptions.some((option) => /\b(?:exam|paper)\s*[12]\b/i.test(option))
+  }, [paper, session, showPaper, subject])
   const clock = session ? getExamClock(session, now.getTime()) : null
   const paused = session?.pausedAt !== undefined
   const tabReadout = !clock ? "" : paused ? "Paused" : clock.phase === "overtime" ? `+${formatTimer(clock.overtimeSeconds)}` : formatTimer(clock.remainingSeconds)

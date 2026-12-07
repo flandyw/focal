@@ -35,12 +35,23 @@ function ExamSheetBack() {
   return <DialogPrimitive.Close ref={close} hidden aria-hidden tabIndex={-1} />
 }
 
+function subjectPaperOptions(subjectName: string, references: AssessmentReference[]) {
+  return [...new Set(references
+    .filter((item) => item.studyName.toLowerCase() === subjectName.trim().toLowerCase())
+    .map((item) => formatReferenceName(item.name)))].toSorted()
+}
+
+function shouldShowPaper(subjectName: string, options: string[]) {
+  return isTwoPaperMathematics(subjectName) || options.length === 0 || options.some((option) => /\b(?:exam|paper)\s*[12]\b/i.test(option))
+}
+
 export function ExamSheet({ attempts, references, preferredSubjects, comparisonYear, initialAttempt, onOpenChange, onSave }: ExamEntryProps) {
   const subjects = useMemo(
     () => prioritiseSubjects([...preferredSubjects, ...references.map((item) => item.studyName)], preferredSubjects),
     [references, preferredSubjects],
   )
   const defaultSubject = firstPreferredSubject(subjects, preferredSubjects)
+  const defaultRawMax = getKnownExamMarks(defaultSubject, "") ?? 100
   const [subject, setSubject] = useState(initialAttempt?.subject ?? defaultSubject)
   const [provider, setProvider] = useState(initialAttempt?.provider ?? "VCAA")
   const [examYear, setExamYear] = useState(() => initialAttempt?.examYear ?? new Date().getFullYear())
@@ -49,7 +60,7 @@ export function ExamSheet({ attempts, references, preferredSubjects, comparisonY
   const [completedAt, setCompletedAt] = useState(initialAttempt?.completedAt ?? today)
   // Blank, not 0: a stray save must not log a real-looking 0%.
   const [rawScore, setRawScore] = useState(initialAttempt?.rawScore ?? Number.NaN)
-  const [rawMax, setRawMax] = useState(initialAttempt?.rawMax ?? 100)
+  const [rawMax, setRawMax] = useState(initialAttempt?.rawMax ?? defaultRawMax)
   const [comment, setComment] = useState(initialAttempt?.comment ?? "")
   const [performanceContext, setPerformanceContext] = useState<PerformanceContext>(initialAttempt?.performanceContext ?? {})
   const [questionResults, setQuestionResults] = useState<QuestionResult[]>(initialAttempt?.questionResults ?? [])
@@ -71,15 +82,18 @@ export function ExamSheet({ attempts, references, preferredSubjects, comparisonY
     }
     onOpenChange(next)
   }
-  const paperOptions = useMemo(
-    () => [...new Set(references
-      .filter((item) => item.studyName.toLowerCase() === subject.trim().toLowerCase())
-      .map((item) => formatReferenceName(item.name)))].toSorted(),
-    [references, subject],
-  )
-  const showPaper = isTwoPaperMathematics(subject) || paperOptions.length === 0 || paperOptions.some((option) => /\b(?:exam|paper)\s*[12]\b/i.test(option))
-  const reference = findAttemptReferenceForYear({ subject, paper }, references, comparisonYear)
+  const paperOptions = useMemo(() => subjectPaperOptions(subject, references), [references, subject])
+  const showPaper = shouldShowPaper(subject, paperOptions)
+  const effectivePaper = showPaper ? paper : (initialAttempt?.subject === subject ? initialAttempt.paper : "Exam")
+  const reference = findAttemptReferenceForYear({ subject, paper: effectivePaper }, references, comparisonYear)
   const scaled = reference && rawMax > 0 && Number.isFinite(rawScore) ? analyseAttempt({ rawScore, rawMax }, reference) : null
+  function changeSubject(next: string) {
+    setSubject(next)
+    setError(null)
+    const nextShowPaper = shouldShowPaper(next, subjectPaperOptions(next, references))
+    const marks = getKnownExamMarks(next, nextShowPaper ? paper : "")
+    if (marks) setRawMax(marks)
+  }
   function changePaper(next: string) {
     setPaper(next)
     const marks = getKnownExamMarks(subject, next)
@@ -93,7 +107,7 @@ export function ExamSheet({ attempts, references, preferredSubjects, comparisonY
     setPaper("")
     setCompletedAt(localDate(new Date()))
     setRawScore(Number.NaN)
-    setRawMax(100)
+    setRawMax(defaultRawMax)
     setComment("")
     setPerformanceContext({})
     setQuestionResults([])
@@ -168,7 +182,7 @@ export function ExamSheet({ attempts, references, preferredSubjects, comparisonY
             <div className="grid gap-5 sm:grid-cols-2">
               <Field>
                 <FieldLabel htmlFor="subject">Subject</FieldLabel>
-                <SubjectCombobox subjects={subjects} preferredSubjects={preferredSubjects} value={subject} onValueChange={(value) => { setSubject(value); setError(null) }} id="subject" allowCustom required placeholder="Search or enter a subject" />
+                <SubjectCombobox subjects={subjects} preferredSubjects={preferredSubjects} value={subject} onValueChange={changeSubject} id="subject" allowCustom required placeholder="Search or enter a subject" />
               </Field>
               {showPaper && <Field>
                 <FieldLabel htmlFor="paper">Paper</FieldLabel>

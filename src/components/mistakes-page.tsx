@@ -3,7 +3,7 @@ import { count } from "../lib/utils"
 import { sameStudySubject } from "../lib/studySubjects"
 import { isTwoPaperMathematics } from "../lib/study-score"
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { ArrowRight, BookOpenCheck, CalendarClock, ChevronDown, Layers, ShieldCheck, Tags, FileDown, FileJson, FileUp, Merge, MoreHorizontal, NotebookPen, Pencil, Play, Plus, Search, Shuffle, SkipForward, SlidersHorizontal, Sparkles, X } from "lucide-react"
+import { ArrowRight, BookOpenCheck, CalendarClock, ChevronDown, Layers, ShieldCheck, Tags, FileDown, FileJson, FileUp, Merge, MoreHorizontal, NotebookPen, Pencil, Play, Plus, RotateCcw, Search, Shuffle, SkipForward, SlidersHorizontal, Sparkles, X } from "lucide-react"
 import { toast } from "sonner"
 
 import { useMinWidth } from "../hooks/use-mobile"
@@ -185,7 +185,7 @@ function StudyQueue({ initialCards, allMistakes, preferences, mistakes, conditio
   const now = useMemo(() => new Date(nowMs), [nowMs])
   const settings = normalizeMistakeReviewPreferences(preferences)
   const progress = useMemo(() => getPracticeProgress(allMistakes, now), [allMistakes, now])
-  const [session, setSession] = useState<{ ids: string[]; ratings: ReviewRating[]; weekly: boolean; week: string; size: number; initialXP: number } | null>(() => initialCards?.length ? { ids: initialCards.map((mistake) => mistake.id), ratings: [], weekly: false, week: progress.week, size: initialCards.length, initialXP: progress.xp } : null)
+  const [session, setSession] = useState<{ ids: string[]; ratings: { id: string; rating: ReviewRating }[]; weekly: boolean; week: string; size: number; initialXP: number } | null>(() => initialCards?.length ? { ids: initialCards.map((mistake) => mistake.id), ratings: [], weekly: false, week: progress.week, size: initialCards.length, initialXP: progress.xp } : null)
   const [feedback, setFeedback] = useState("")
   const [celebration, setCelebration] = useState(0)
   const [scope, setScope] = useState<"due" | "all">("due")
@@ -199,6 +199,7 @@ function StudyQueue({ initialCards, allMistakes, preferences, mistakes, conditio
   const current = remaining.length ? mistakeMap.get(remaining[0]) : undefined
   const completed = session?.ratings.length ?? 0
   const nextDue = active[0] && getMistakeSchedule(active[0]).dueAt
+  const missed = session && !current ? [...new Set(session.ratings.filter((value) => value.rating === "again").map((value) => value.id))].flatMap((id) => { const mistake = mistakeMap.get(id); return mistake && !mistake.suspended ? [mistake] : [] }) : []
 
   function clearUndo() {
     if (lastRating.current) toast.dismiss(lastRating.current.toastId)
@@ -245,7 +246,7 @@ function StudyQueue({ initialCards, allMistakes, preferences, mistakes, conditio
     setFeedback(practiceFeedback(current, rating, context))
     if (settings.practiceSound) playPracticeSound()
     if (remaining.length === 1 || isRematch(current) && ["good", "easy"].includes(rating)) setCelebration((value) => value + 1)
-    setSession((previous) => previous && ({ ...previous, ids: previous.ids.filter((id) => id !== current.id), ratings: [...previous.ratings, rating] }))
+    setSession((previous) => previous && ({ ...previous, ids: previous.ids.filter((id) => id !== current.id), ratings: [...previous.ratings, { id: current.id, rating }] }))
   }
   function shuffle() {
     const ids = [...remaining]
@@ -261,12 +262,12 @@ function StudyQueue({ initialCards, allMistakes, preferences, mistakes, conditio
     <section className="grid gap-5 rounded-xl border bg-card p-6 sm:p-8">
       <div className="grid gap-2"><BookOpenCheck className="size-7 text-primary" /><h2 className="text-2xl font-semibold">{session ? "Session complete" : "Make the next attempt count"}</h2><p className="text-muted-foreground">{session ? `${completed} ${completed === 1 ? "mistake" : "mistakes"} reviewed · +${Math.max(0, progress.xp - session.initialXP)} XP` : "Recall your approach, compare it with the correction, then rate your recall."}</p></div>
       {feedback && <p role="status" className="text-sm text-success">{feedback}</p>}
-      {session && <dl className="grid grid-cols-4 gap-3 border-y py-4">{RATING_OPTIONS.map(({ rating, label }) => <div key={rating}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 text-xl font-semibold">{session.ratings.filter((value) => value === rating).length}</dd></div>)}</dl>}
+      {session && <dl className="grid grid-cols-4 gap-3 border-y py-4">{RATING_OPTIONS.map(({ rating, label }) => <div key={rating}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 text-xl font-semibold">{session.ratings.filter((value) => value.rating === rating).length}</dd></div>)}</dl>}
       <div className="flex flex-wrap items-end gap-3 border-y py-4" role="group" aria-label="Review conditions">
         <div className="grid gap-2"><span id="review-cards-label" className="text-sm font-medium">Cards</span><div role="group" aria-labelledby="review-cards-label" className="flex gap-1">{([["due", REVIEW_FILTER_LABELS.due, due.length], ["all", REVIEW_FILTER_LABELS.all, active.length]] as const).map(([value, label, count]) => <Button key={value} variant={scope === value ? "secondary" : "outline"} aria-pressed={scope === value} onClick={() => setScope(value)}>{label} <span className="tabular-nums opacity-70">{count}</span></Button>)}</div></div>
         {conditions}
       </div>
-      <div className="flex flex-wrap gap-2"><Button onClick={() => start()} disabled={!queue.length}><Play />{queue.length ? `Start ${count(queue.length, "card")}` : scope === "due" ? "Nothing due" : "No cards"}</Button>{queue.length > settings.practiceTarget! && <Button variant="outline" onClick={() => start(queue.slice(0, settings.practiceTarget))}>Start {settings.practiceTarget} {settings.practiceTarget === 1 ? "card" : "cards"}</Button>}{!session && queue.length > 1 && <Button variant="outline" onClick={() => start(queue.slice(0, 1))}>Just one</Button>}<Button variant="ghost" onClick={onBrowse}>{session ? "Finish" : "Library"}</Button></div>
+      <div className="flex flex-wrap gap-2">{missed.length > 0 && <Button onClick={() => start(missed)}><RotateCcw />Retry {count(missed.length, "missed card")}</Button>}<Button variant={missed.length ? "outline" : "default"} onClick={() => start()} disabled={!queue.length}><Play />{queue.length ? `Start ${count(queue.length, "card")}` : scope === "due" ? "Nothing due" : "No cards"}</Button>{queue.length > settings.practiceTarget! && <Button variant="outline" onClick={() => start(queue.slice(0, settings.practiceTarget))}>Start {settings.practiceTarget} {settings.practiceTarget === 1 ? "card" : "cards"}</Button>}{!session && queue.length > 1 && <Button variant="outline" onClick={() => start(queue.slice(0, 1))}>Just one</Button>}<Button variant="ghost" onClick={onBrowse}>{session ? "Finish" : "Library"}</Button></div>
       {!session && <p className="text-xs text-muted-foreground">{queue.length ? scope === "all" ? `${queue.length} active ${queue.length === 1 ? "card" : "cards"}, earliest due first. Reviewing early reschedules a card.` : `${queue.length} due. Choose one round at a time.` : nextDue ? `Next card in ${formatReviewInterval(nextDue, now)}. Missions are available for early practice.` : mistakes.length ? "No cards match these conditions." : "Add a mistake to start practising."}</p>}
     </section>
     <MistakePracticeHub key={preferences?.updatedAt ?? "default"} progress={progress} allMistakes={allMistakes} mistakes={mistakes} preferences={preferences} now={now} onSave={onSavePreferences} onStart={start} />

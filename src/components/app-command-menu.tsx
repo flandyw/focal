@@ -5,12 +5,26 @@ import { History, Plus, Search, Settings2, Timer, X, type LucideIcon } from "luc
 import type { AppView } from "../lib/app-view"
 import { useBackClose } from "../lib/mobile"
 import { ALL_NAVIGATION } from "../lib/navigation"
+import { SETTINGS_SECTIONS } from "../lib/settings-sections"
 import { Command, CommandEmpty, CommandGroup, CommandItem, CommandList } from "./ui/command"
 import { Button } from "./ui/button"
 import { Label } from "./ui/label"
 
 const itemClass = "h-8 rounded-xs px-3 py-0 text-[13px] text-popover-foreground outline-none data-selected:bg-sidebar-accent data-selected:text-sidebar-accent-foreground"
 const headingClass = "focal-eyebrow flex h-6 items-center px-3 text-muted-foreground"
+
+function SettingsResults({ onSelect, mobile = false }: { onSelect: (id: string) => void; mobile?: boolean }) {
+  return (
+    <CommandGroup heading={<div className={mobile ? mobileHeadingClass : headingClass}>Settings sections</div>} className="p-0">
+      {SETTINGS_SECTIONS.map(({ id, label, icon: Icon, keywords }) => (
+        <CommandItem key={id} value={`settings ${label}`} keywords={[...keywords]} onSelect={() => onSelect(id)} className={mobile ? mobileItemClass : itemClass}>
+          {mobile && <Icon className="size-5! text-muted-foreground" strokeWidth={1.5} aria-hidden />}
+          {label}
+        </CommandItem>
+      ))}
+    </CommandGroup>
+  )
+}
 
 export function AppCommandMenu({
   open,
@@ -23,7 +37,7 @@ export function AppCommandMenu({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  onViewChange: (view: AppView) => void
+  onViewChange: (view: AppView, id?: string) => void
   onLogExam: () => void
   onLogMistake: () => void
   onLogPastStudy: () => void
@@ -88,7 +102,7 @@ export function AppCommandMenu({
           className="fixed z-50 rounded-sm border border-sidebar-border bg-popover p-1.5 shadow-lg"
         >
           <CommandList className="overflow-y-auto overscroll-contain outline-none" style={{ maxHeight: `min(24rem, 60dvh, ${Math.max(44, window.innerHeight - rect.bottom - 24)}px)` }}>
-            <CommandEmpty className="px-3 py-3 text-[13px] text-muted-foreground">Nothing matched. Try a page name or “log”.</CommandEmpty>
+            <CommandEmpty className="px-3 py-3 text-[13px] text-muted-foreground">Nothing matched. Try “theme” or “log”.</CommandEmpty>
             <CommandGroup heading={<div className={headingClass}>Quick actions</div>} className="p-0">
               <CommandItem value="log practice exam add result" onSelect={() => run(onLogExam)} className={itemClass}>
                 Log practice exam
@@ -110,6 +124,7 @@ export function AppCommandMenu({
                 </CommandItem>
               ))}
             </CommandGroup>
+            {query.trim() && <SettingsResults onSelect={(id) => run(() => onViewChange("settings", id))} />}
           </CommandList>
         </div>
       )}
@@ -140,7 +155,7 @@ export function MobileSearch({
   open: boolean
   onOpenChange: (open: boolean) => void
   icons: Partial<Record<AppView, LucideIcon>>
-  onViewChange: (view: AppView) => void
+  onViewChange: (view: AppView, id?: string) => void
   onLogExam: () => void
   onLogMistake: () => void
   onLogPastStudy: () => void
@@ -197,7 +212,7 @@ export function MobileSearch({
               <DialogPrimitive.Close render={<Button variant="ghost" className="h-11 px-2 text-[15px] text-primary" />}>Cancel</DialogPrimitive.Close>
             </div>
             <CommandList className="max-h-none flex-1 overscroll-contain px-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
-              <CommandEmpty className="px-6 py-12 text-center text-[15px] wrap-anywhere text-muted-foreground">Nothing matched “{query}”.<br />Try a page name or “log”.</CommandEmpty>
+              <CommandEmpty className="px-6 py-12 text-center text-[15px] wrap-anywhere text-muted-foreground">Nothing matched “{query}”.<br />Try “theme” or “log”.</CommandEmpty>
               <CommandGroup heading={<div className={mobileHeadingClass}>Quick actions</div>} className="p-0">
                 {actions.map(({ label, value, keywords, Icon, action }) => (
                   <CommandItem key={label} value={value} keywords={keywords} onSelect={() => run(action)} className={mobileItemClass}>
@@ -220,6 +235,7 @@ export function MobileSearch({
                   )
                 })}
               </CommandGroup>
+              {query.trim() && <SettingsResults mobile onSelect={(id) => run(() => onViewChange("settings", id))} />}
             </CommandList>
           </Command>
         </DialogPrimitive.Popup>

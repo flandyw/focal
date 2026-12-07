@@ -127,7 +127,7 @@ export function StudyScorePredictor({
   const requiredExam = prediction && !targetInvalid
     ? requiredExamPercentile(target, parsedSac, prediction.examWeightPercent) : null
   const targetMarks = requiredExam && !requiredExam.outOfReach && !requiredExam.alreadySecured
-    ? targetExamMarks(subject, references, requiredExam.percentile) : []
+    ? targetExamMarks(subject, references, requiredExam.percentile, selectedDistributionYear) : []
   function setTarget(value: string) {
     setSavedTarget({ subject, value })
     try { localStorage.setItem(`focal:study-score-target:${subject}`, value) } catch { /* Inputs still work for this session. */ }
@@ -457,6 +457,12 @@ export function StudyScorePredictor({
                                   <p className="text-xs text-muted-foreground">Mark needed, based on this paper</p>
                                 </div>
                               ))}
+                              {targetMarks.length < (isTwoPaperMathematics(subject) ? 2 : 1) ? (
+                                <p className="col-span-full text-xs text-muted-foreground">
+                                  {targetMarks.length ? "Could not estimate a mark for the other paper" : "Could not estimate a mark"}
+                                  {selectedDistributionYear === null ? " from the available grade distributions." : ` from the ${selectedDistributionYear} grade distributions.`}
+                                </p>
+                              ) : null}
                             </div>
                           )}
                         <p className="text-xs text-muted-foreground">

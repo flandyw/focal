@@ -14,7 +14,6 @@ const SINGLE_EXAM_SUBJECTS = new Set([
   "psychology",
   "foundation mathematics",
   "english",
-  "english eal",
   "english as an additional language",
   "english as an additional language eal",
   "english language",
@@ -47,7 +46,6 @@ export function getKnownExamConditions(subject: string, paper: string): KnownExa
   if (SINGLE_EXAM_SUBJECTS.has(normalisedSubject) && isPaperlessSingleExam(paper)) {
     if (normalisedSubject === "foundation mathematics") return { readingMinutes: 15, writingMinutes: 120, marks: 80 }
     if (normalisedSubject === "english" ||
-      normalisedSubject === "english eal" ||
       normalisedSubject === "english as an additional language" ||
       normalisedSubject === "english as an additional language eal") {
       return { readingMinutes: 15, writingMinutes: 180, marks: 60 }

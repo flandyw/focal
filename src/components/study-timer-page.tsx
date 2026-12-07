@@ -272,10 +272,11 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
   const remainingSeconds = planSeconds - state.overtimeSeconds
   const pastPlan = countdown && remainingSeconds < 0
   const progress = countdown ? Math.min(100, state.overtimeSeconds / planSeconds * 100) : sharedSession ? 0 : local.progress
+  const isFreeStudy = state.mode === "free"
+  const freeStudyHasTime = isFreeStudy && state.overtimeSeconds > 0
+  const finishEarly = canFinishWork(state)
   // Blocks only reach the record when they finish, so a reset throws this time away.
-  const unsavedTime = !sharedSession && (local.state.mode === "free" || local.state.studyOvertime
-    ? local.state.overtimeSeconds >= 60
-    : canFinishWork(local.state))
+  const unsavedTime = !sharedSession && (isFreeStudy ? freeStudyHasTime : state.studyOvertime ? state.overtimeSeconds >= 60 : finishEarly)
   const sessionBusy = sharedBusy || local.sessionBusy || (!!sharedSession && !onControlSession)
   const actions = sharedSession ? {
     ...local,
@@ -299,10 +300,8 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
   }, [sharedSession, countdown, state.running, remainingSeconds, planSeconds, settings.soundEnabled, settings.notificationsEnabled])
 
   const requestReset = () => { if (sharedSession || unsavedTime) setConfirmingDiscard(true); else actions.reset() }
-  const isFreeStudy = state.mode === "free"
-  const finishEarly = canFinishWork(state)
   const finishLabel = isFreeStudy ? "Finish" : finishEarly ? "Finish early" : undefined
-  const canFinish = !sessionBusy && (finishEarly || (isFreeStudy && (!!sharedSession || state.overtimeSeconds > 0)))
+  const canFinish = !sessionBusy && (finishEarly || (isFreeStudy && (!!sharedSession || freeStudyHasTime)))
   const displayMode = countdown ? (pastPlan ? "Overtime" : "Planned session") : isFreeStudy ? "Free study" : state.studyOvertime ? "Overtime" : MODE_LABEL[state.mode]
   const [notificationBlockedMode, setNotificationBlockedMode] = useState<string | null>(null)
   const [permission, setNotificationPermission] = useState<string>("default")

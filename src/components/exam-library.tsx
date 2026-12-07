@@ -224,8 +224,12 @@ export function ExamLibrary({
     // ponytail: papers without known conditions assume 15 minutes' reading and 2 hours' writing, the common VCE format.
     return { url: exam.url, year: exam.year ?? 0, label: `${paper}${getVcaaExamProvider(exam) === "VCAA NHT" ? " (NHT)" : ""}`, minutes: conditions ? conditions.readingMinutes + conditions.writingMinutes : 135 }
   })
-  const focusExamDate = examTimetable?.exams.filter((entry) => entry.component === "written" && sameStudySubject(entry.subject, focusSubject) && isUpcoming(entry))
+  // Timetable rows split some library studies across subject and paper (History · Ancient History, Algorithmics · HESS, Music · … written examination).
+  const comparable = (name: string) => normaliseComparisonName(name).replace(/ exam$/, "")
+  const focusExamDate = examTimetable?.exams.filter((entry) => entry.component === "written" && isUpcoming(entry) && (sameStudySubject(entry.subject, focusSubject)
+    || (!!entry.paper && [entry.paper, `${entry.subject} ${entry.paper}`].some((name) => comparable(name) === comparable(focusSubject)))))
     .toSorted((first, second) => getExamStart(first).getTime() - getExamStart(second).getTime())[0]?.date
+  const planButton = plannablePapers.length ? <Button size="sm" variant="outline" onClick={() => setPlanning(true)}><CalendarPlus />Plan papers</Button> : null
   const latestSpecification = focusStudy?.resources.filter((resource) => resource.kind === "specification")
     .toSorted((first, second) => (second.year ?? 0) - (first.year ?? 0))[0]
   const samples = focusStudy?.resources.filter((resource) => resource.kind === "sample")
@@ -274,11 +278,11 @@ export function ExamLibrary({
                   <div className="mt-3 flex flex-wrap gap-2">
                     <Button size="sm" onClick={() => onStart(nextPreset)}><Play />Start timed</Button>
                     <Button nativeButton={false} size="sm" variant="outline" render={<a href={nextExam.url} target="_blank" rel="noreferrer" />}><ExternalLink />Open paper</Button>
-                    {plannablePapers.length ? <Button size="sm" variant="outline" onClick={() => setPlanning(true)}><CalendarPlus />Plan papers</Button> : null}
+                    {planButton}
                   </div>
                 </div>
               ) : (
-                <div className="rounded-lg border bg-card p-4"><p className="font-medium">Recent official set complete</p><p className="mt-1 text-sm text-muted-foreground">Use the archive below for more papers, or revisit examiner reports and logged comparisons.</p></div>
+                <div className="rounded-lg border bg-card p-4"><p className="font-medium">Recent official set complete</p><p className="mt-1 text-sm text-muted-foreground">Use the archive below for more papers, or revisit examiner reports and logged comparisons.</p>{planButton ? <div className="mt-3">{planButton}</div> : null}</div>
               )}
             </div>
             <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2 [&_a]:h-auto [&_a]:min-h-8 [&_a]:py-1.5 [&_a]:text-left [&_a]:whitespace-normal">

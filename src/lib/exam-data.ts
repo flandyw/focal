@@ -673,7 +673,7 @@ export function validateMistakeMarks(totalMarks: number, marksLost: number): str
   return marksLost > totalMarks ? "Marks lost cannot exceed total marks." : null
 }
 
-export const questionKey = (label: string) => label.normalize("NFKC").toLowerCase().replace(/\bquestion(?=\s*\d)/g, "q").replace(/[^\p{L}\p{N}]/gu, "")
+export const questionKey = (label: string) => label.normalize("NFKC").toLowerCase().replace(/\bquestion(?=\s*\d)/g, "q").replace(/[^\p{L}\p{N}]/gu, "").replace(/^q(?=\d)/, "")
 
 export function validateQuestionResults(results: QuestionResult[]): string | null {
   const keys = new Set<string>()

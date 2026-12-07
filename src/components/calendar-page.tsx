@@ -58,7 +58,8 @@ function formatDayTitle(date: string) {
   tomorrow.setDate(tomorrow.getDate() + 1)
   const yesterday = new Date()
   yesterday.setDate(yesterday.getDate() - 1)
-  const label = parsed.toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long" })
+  const year = parsed.getFullYear() === new Date().getFullYear() ? undefined : "numeric"
+  const label = parsed.toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long", year })
   if (date === todayValue) return `Today · ${label}`
   if (date === localDate(tomorrow)) return `Tomorrow · ${label}`
   if (date === localDate(yesterday)) return `Yesterday · ${label}`
@@ -233,7 +234,8 @@ export function CalendarPage({
     return {
       minutes: visibleDays.reduce((total, day) => total + day.minutes, 0),
       studyDays: visibleDays.filter((day) => day.minutes > 0).length,
-      assessments: visibleDays.flatMap((day) => day.items).filter((item) => item.kind === "sac" || item.kind === "exam").length,
+      // A multi-day exam is listed on every day it spans; count it once.
+      assessments: new Set(visibleDays.flatMap((day) => day.items).filter((item) => item.kind === "sac" || item.kind === "exam").map(itemKey)).size,
     }
   }, [days, selectedWeek])
 
@@ -396,7 +398,7 @@ export function CalendarPage({
             </ToggleGroup>
           </div>
           <p className="mt-2 text-sm text-muted-foreground tabular-nums">
-            {summary.minutes ? `${formatMinutes(summary.minutes)} of study across ${summary.studyDays} day${summary.studyDays === 1 ? "" : "s"}` : `No study planned this ${period}`}
+            {summary.minutes ? `${formatMinutes(summary.minutes)} of study logged or planned across ${summary.studyDays} day${summary.studyDays === 1 ? "" : "s"}` : `No study in this ${period}`}
             {summary.assessments ? ` · ${summary.assessments} assessment${summary.assessments === 1 ? "" : "s"}` : ""}
           </p>
         </div>
@@ -643,20 +645,24 @@ const DayCell = memo(function DayCell({ day, active, weekend, inPeriod, lanes, b
   const lines = open.filter((item) => !barred.has(itemKey(item)))
   const visible = lines.slice(0, Math.max(1, CELL_LINES - lanes))
   const overflow = lines.length - visible.length
+  const assessments = day.items.filter((item) => item.kind === "exam" || item.kind === "sac").map((item) => `${KIND_LABEL[item.kind]}: ${item.title}`)
+  // Crossing into another month or week remounts the grid and drops focus, so a focused cell hands it on.
+  const choose = (date: string, focused: boolean) => {
+    onSelect(date)
+    if (focused) requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-calendar-date="${date}"]`)?.focus())
+  }
   return (
     <Button
       variant="ghost"
       aria-current={day.isToday ? "date" : undefined}
-      aria-label={[formatDayTitle(day.date), `${open.length} open`, done ? `${done} done` : "", day.minutes ? `${formatMinutes(day.minutes)} of study` : ""].filter(Boolean).join(", ")}
+      aria-label={[formatDayTitle(day.date), ...assessments, `${open.length} open`, done ? `${done} done` : "", day.minutes ? `${formatMinutes(day.minutes)} of study` : ""].filter(Boolean).join(", ")}
       aria-pressed={active}
       data-calendar-date={day.date}
       onKeyDown={(event) => {
         const offset = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key]
         if (!offset) return
         event.preventDefault()
-        const next = shiftDay(day.date, offset)
-        onSelect(next)
-        requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-calendar-date="${next}"]`)?.focus())
+        choose(shiftDay(day.date, offset), true)
       }}
       className={cn(
         "relative h-auto min-h-18 min-w-0 flex-col items-stretch justify-start gap-1 rounded-none border-0 border-l border-border p-1 text-left font-normal whitespace-normal transition-[background-color,box-shadow] duration-300 ease-[var(--ease-spring)] first:border-l-0 hover:bg-accent/50 focus-visible:z-10 focus-visible:ring-inset @xl:min-h-24",
@@ -664,7 +670,7 @@ const DayCell = memo(function DayCell({ day, active, weekend, inPeriod, lanes, b
         !inPeriod && "bg-muted/50 text-muted-foreground",
         active && "z-10 bg-primary/[0.06] ring-2 ring-primary ring-inset hover:bg-primary/[0.09]",
       )}
-      onClick={() => onSelect(day.date)}
+      onClick={(event) => choose(day.date, document.activeElement === event.currentTarget)}
     >
       <span className="flex shrink-0 items-center justify-between gap-1 pl-0.5">
         <span className={cn(

@@ -501,7 +501,7 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
             <div className="grid gap-3">
               {cheersError ? <div role="alert" className="grid justify-items-start gap-2 text-sm"><p>Cheers are unavailable.</p><Button variant="outline" size="sm" onClick={() => void loadCheers()}>Retry</Button></div>
                 : !cheersLoaded ? <Skeleton className="h-10 motion-reduce:animate-none" />
-                : receivedCheers.length ? receivedCheers.map((cheer) => <div key={cheer.sender_id} className="flex min-w-0 items-center gap-3 text-sm">
+                : receivedCheers.length ? receivedCheers.map((cheer) => <div key={`${cheer.sender_id}-${cheer.created_at}`} className="flex min-w-0 items-center gap-3 text-sm">
                   <div className="min-w-0 flex-1"><p><span className="font-medium break-words">{cheer.sender_name}</span> cheered you on{cheer.message ? <>: “{cheer.message}”</> : null}</p><time className="text-xs text-muted-foreground" dateTime={cheer.created_at} title={format(new Date(cheer.created_at), "d MMM yyyy, h:mmaaa")}>{formatDistanceToNow(new Date(cheer.created_at), { addSuffix: true })}</time></div>
                   <Button variant="outline" size="sm" disabled={cheerOff || cheered(cheer.sender_id)} onClick={() => { const friend = friends.find((person) => person.user_id === cheer.sender_id); if (friend) void cheerFriend(friend) }}>{cheered(cheer.sender_id) ? "Cheered" : "Cheer back"}</Button>
                 </div>) : <p className="text-sm text-muted-foreground">No cheers this week. Send one from the list, once per friend a day.</p>}
@@ -622,7 +622,7 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
           <DialogHeader><DialogTitle>{editing?.id ? "Edit group" : "New group"}</DialogTitle><DialogDescription>Pick friends and, optionally, a weekly goal for the whole group.</DialogDescription></DialogHeader>
           {editing ? <form id="group-form" onSubmit={(event) => { event.preventDefault(); void saveGroup() }}><fieldset disabled={!!pending} className="grid min-w-0 gap-3">
             <Label className="grid gap-2 text-sm font-medium">Name<Input value={editing.name} maxLength={40} onChange={(event) => setEditing({ ...editing, name: event.target.value })} placeholder="e.g. Methods squad" /></Label>
-            <Label className="grid gap-2 text-sm font-medium">Weekly goal in hours (optional)<Input type="number" min={0} max={168} step={0.5} value={editing.hours} onChange={(event) => setEditing({ ...editing, hours: event.target.value })} placeholder="e.g. 20" /></Label>
+            <Label className="grid gap-2 text-sm font-medium">Weekly goal in hours (optional)<Input type="number" min={0} max={168} step="any" value={editing.hours} onChange={(event) => setEditing({ ...editing, hours: event.target.value })} placeholder="e.g. 20" /></Label>
             <fieldset className="grid max-h-48 gap-2 overflow-y-auto">
               <legend className="mb-1 text-sm font-medium">Friends</legend>
               {friends.map((person) => <Label key={person.user_id} className="flex items-center gap-2 text-sm">

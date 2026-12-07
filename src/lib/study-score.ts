@@ -131,11 +131,12 @@ export function requiredExamPercentile(target: number, sacPercentile: number | n
   return { percentile, outOfReach: percentile > 99.9, alreadySecured: percentile < 0.1 }
 }
 
-export function targetExamMarks(subject: string, references: AssessmentReference[], percentile: number) {
+export function targetExamMarks(subject: string, references: AssessmentReference[], percentile: number, distributionYear?: number | null) {
   const papers = isTwoPaperMathematics(subject) ? [1, 2] : [null]
   return papers.flatMap((paper) => {
     const reference = references
       .filter((item) => sameStudy(item.studyName, subject) &&
+        (distributionYear == null || item.year === distributionYear) &&
         (paper === null ? /exam/i.test(item.name) : paperNumber(item.name) === paper))
       .toSorted((first, second) => second.year - first.year)[0]
     if (!reference || reference.maxScore <= 0) return []

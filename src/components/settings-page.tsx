@@ -2,8 +2,9 @@ import "./settings-page.css"
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { useTheme } from "next-themes"
 import { toast } from "sonner"
-import { ArrowDown, ArrowUp, Bell, BookOpen, ChevronLeft, ChevronRight, Cloud, Compass, Database, Download, Eye, EyeOff, LogOut, type LucideIcon, Plus, RefreshCw, RotateCcw, SlidersHorizontal, Smartphone, Sparkles, Sun, Trash2, Upload, UserRound, X } from "lucide-react"
+import { ArrowDown, ArrowUp, Bell, ChevronLeft, ChevronRight, Cloud, Compass, Download, Eye, EyeOff, LogOut, Plus, RefreshCw, RotateCcw, SlidersHorizontal, Trash2, Upload, X } from "lucide-react"
 import { sameStudySubject } from "../lib/studySubjects"
+import { SETTINGS_SECTIONS, type SettingsSectionId } from "../lib/settings-sections"
 import { validCompletionYear } from "@/lib/subject-completion"
 import { createChatGPTProvider, useChatGPT, type ChatGPTModel } from "../lib/chatgpt-client"
 import { AI_ENABLED } from "../lib/host"
@@ -24,15 +25,13 @@ import { SubjectCombobox } from "./subject-combobox"
 import { Badge } from "./ui/badge"
 import { Button } from "./ui/button"
 import { Checkbox } from "./ui/checkbox"
-import { Field, FieldDescription, FieldLabel } from "./ui/field"
+import { Field, FieldDescription, FieldError, FieldLabel } from "./ui/field"
 import { Input } from "./ui/input"
 import { Label } from "./ui/label"
 import { Progress } from "./ui/progress"
 import { Switch } from "./ui/switch"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select"
 import { VortexAngularSpinLoader } from "./ui/vortex-angular-spin-loader"
-
-type SectionId = "account" | "subjects" | "difficulty" | "notifications" | "appearance" | "ai" | "app" | "updates" | "data"
 
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const satisfies readonly ReasoningEffort[]
 const EFFORT_LABELS: Record<(typeof EFFORTS)[number], string> = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max" }
@@ -41,7 +40,7 @@ const STRENGTHS = { light: ["Light", 1], balanced: ["Balanced", 1.5], strong: ["
 export function SettingsPage({ sync, subjects, selectedSubjects, completedSubjects, subjectCompletionYears, onSubjectCompletion, onCompleteYear, providers, examDifficulty, onSubjectsChange, onExamDifficultyChange, onExport, onImport, onReplayOnboarding, onStartTour, section, onSection, recovery }: {
   recovery: ReactNode
   section: string | null
-  onSection: (id: SectionId | null) => void
+  onSection: (id: SettingsSectionId | null) => void
   sync: ReturnType<typeof useSupabaseSync>
   subjects: string[]
   selectedSubjects: string[]
@@ -70,23 +69,23 @@ export function SettingsPage({ sync, subjects, selectedSubjects, completedSubjec
     : sync.status === "sign-in-required" ? "Sign in again" : sync.status === "reconnecting" || sync.status === "restoring" ? "Reconnecting"
     : sync.status === "pending" ? sync.pendingCount ? `${sync.pendingCount} queued` : "Sync pending" : "Sync failed"
 
-  const sections: { id: SectionId; group: string; label: string; icon: LucideIcon; summary: string }[] = [
-    { id: "account", group: "You", label: "Account", icon: UserRound, summary: !sync.configured ? "Saved on this device" : signedIn ? syncLabel : "Not signed in" },
-    { id: "notifications", group: "You", label: "Notifications", icon: Bell, summary: "Reminders and timer alerts" },
-    { id: "subjects", group: "Study", label: "Subjects", icon: BookOpen, summary: current.length ? `${current.length} current · ${current[0]} first` : "None added" },
-    { id: "difficulty", group: "Study", label: "Difficulty calibration", icon: SlidersHorizontal, summary: difficulty.enabled ? `${STRENGTHS[difficulty.strength][0]} · ${difficulty.providerOrder.length} providers` : "Off" },
-    { id: "appearance", group: "App", label: "Appearance", icon: Sun, summary: theme === "dark" ? "Dark" : theme === "light" ? "Light" : "Follows system" },
-    { id: "ai", group: "App", label: "AI", icon: Sparkles, summary: AI_ENABLED && chatgpt.isAuthenticated ? "ChatGPT connected" : "Study chat and overviews" },
-    ...(!import.meta.env.VITE_DESKTOP ? [{ id: "app" as const, group: "App", label: "Phone app", icon: Smartphone, summary: "Add Focal to your Home Screen" }] : []),
-    ...(AI_ENABLED ? [{ id: "updates" as const, group: "App", label: "Updates", icon: Download, summary: update.status === "available" || update.status === "ready" ? `Version ${update.version} available` : `Version ${import.meta.env.VITE_APP_VERSION}` }] : []),
-    { id: "data", group: "Data", label: "Backup and recovery", icon: Database, summary: "Export, import, restore" },
-  ]
-  const active: SectionId = sync.passwordRecovery ? "account" : sections.find((item) => item.id === open)?.id ?? (sync.configured && !signedIn ? "account" : "subjects")
+  const summaries: Record<SettingsSectionId, string> = {
+    account: !sync.configured ? "Saved on this device" : signedIn ? syncLabel : "Not signed in",
+    notifications: "Reminders and timer alerts",
+    subjects: current.length ? `${current.length} current · ${current[0]} first` : completedSubjects.length ? `${completedSubjects.length} archived` : "None added",
+    difficulty: difficulty.enabled ? `${STRENGTHS[difficulty.strength][0]} · ${difficulty.providerOrder.length} providers` : "Off",
+    appearance: theme === "dark" ? "Dark" : theme === "light" ? "Light" : "Follows system",
+    ai: AI_ENABLED && chatgpt.isAuthenticated ? "ChatGPT connected" : "Study chat and overviews",
+    app: "Add Focal to your Home Screen",
+    updates: update.status === "available" || update.status === "ready" ? `Version ${update.version} available` : `Version ${import.meta.env.VITE_APP_VERSION}`,
+    data: "Export, import, restore",
+  }
+  const active: SettingsSectionId = sync.passwordRecovery ? "account" : SETTINGS_SECTIONS.find((item) => item.id === open)?.id ?? (sync.configured && !signedIn ? "account" : "subjects")
   const showDetail = Boolean(open || sync.passwordRecovery)
-  const activeSection = sections.find((item) => item.id === active)!
+  const activeSection = SETTINGS_SECTIONS.find((item) => item.id === active)!
 
   // Phones swap the list and the detail in place: open a section at its top, and return focus to its row on the way back.
-  function openSection(id: SectionId | null) {
+  function openSection(id: SettingsSectionId | null) {
     onSection(id)
     if (!matchMedia("(max-width: 767px)").matches) return
     if (id) (import.meta.env.VITE_DESKTOP ? document.getElementById("main-content") : window)?.scrollTo({ top: 0 })
@@ -98,17 +97,17 @@ export function SettingsPage({ sync, subjects, selectedSubjects, completedSubjec
       <PageHeader icon={SlidersHorizontal} title="Settings" description="Look and feel, subjects, sync, and backups for this device." />
       <div className="grid gap-8 md:grid-cols-[17rem_minmax(0,1fr)] md:items-start lg:grid-cols-[19rem_minmax(0,1fr)] lg:gap-12">
         <nav aria-label="Settings sections" className={`grid gap-6 md:sticky md:top-4 ${showDetail ? "max-md:hidden" : ""}`}>
-          {[...new Set(sections.map((item) => item.group))].map((group) => (
+          {[...new Set(SETTINGS_SECTIONS.map((item) => item.group))].map((group) => (
             <div key={group} className="grid gap-1.5">
               <h2 className="px-1 text-xs font-medium text-muted-foreground">{group}</h2>
               <ul className="divide-y overflow-hidden rounded-lg border bg-card">
-                {sections.filter((item) => item.group === group).map(({ id, label, icon: Icon, summary }) => (
+                {SETTINGS_SECTIONS.filter((item) => item.group === group).map(({ id, label, icon: Icon }) => (
                   <li key={id}>
                     <button type="button" aria-current={active === id && showDetail ? "page" : undefined} id={`settings-nav-${id}`} onClick={() => openSection(id)} className={`flex w-full items-center gap-3 px-3 py-2.5 text-left outline-none transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none ${active === id ? "md:bg-primary/10" : ""}`}>
                       <span className={`grid size-8 shrink-0 place-items-center rounded-md ${active === id ? "md:bg-primary md:text-primary-foreground" : ""} bg-muted text-foreground`}><Icon className="size-4" aria-hidden /></span>
                       <span className="min-w-0 flex-1">
                         <span className={`block truncate text-sm font-medium ${active === id ? "md:text-primary" : ""}`}>{label}</span>
-                        <span className="block truncate text-xs text-muted-foreground">{summary}</span>
+                        <span className="block truncate text-xs text-muted-foreground">{summaries[id]}</span>
                       </span>
                       <ChevronRight className="size-4 shrink-0 text-muted-foreground md:hidden" aria-hidden />
                     </button>
@@ -305,53 +304,79 @@ function SubjectsSection({ subjects, selectedSubjects, completedSubjects, subjec
   current: string[]
 }) {
   const [custom, setCustom] = useState("")
+  const [customError, setCustomError] = useState("")
   const [year, setYear] = useState(() => new Date().getFullYear())
   const [finishing, setFinishing] = useState<string[]>([])
   const years = [...new Set(completedSubjects.map((subject) => subjectCompletionYears[subject]))].sort((a, b) => b - a)
+  const selectedForArchive = current.filter((subject) => finishing.includes(subject))
+  const archiveCount = selectedForArchive.length
+  const allSelected = current.length === archiveCount
 
-  function add(subject: string) {
-    if (selectedSubjects.some((name) => sameStudySubject(name, subject))) { toast(`${subject} is already in your subjects`); return }
-    onSubjectsChange([...selectedSubjects, subject])
-  }
   // Move within the visible list; archived subjects keep their place in the stored order.
   const move = (index: number, direction: number) => onSubjectsChange(swap(selectedSubjects, selectedSubjects.indexOf(current[index]), selectedSubjects.indexOf(current[index + direction])))
+  const vceChoices = subjects.filter((subject) => !selectedSubjects.some((name) => sameStudySubject(name, subject)))
 
   return (
     <Panel description="Your subjects in priority order. The first is the default across Focal. Archive a subject when you finish it to keep its records and ATAR context.">
       <Group title="Current subjects">
         {current.length ? current.map((subject, index) => (
-          <div key={subject} className="flex items-center gap-2 py-1.5 pr-2 pl-4">
+          <div key={subject} className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1 py-1.5 pr-2 pl-4 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
             <span className="w-5 text-sm tabular-nums text-muted-foreground">{index + 1}</span>
-            <span className="min-w-0 flex-1 truncate text-sm font-medium" title={subject}>{subject}</span>
-            {index === 0 ? <Badge variant="secondary">Default</Badge> : null}
-            <Button variant="ghost" size="icon-sm" aria-label={`Move ${subject} up`} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp /></Button>
-            <Button variant="ghost" size="icon-sm" aria-label={`Move ${subject} down`} disabled={index === current.length - 1} onClick={() => move(index, 1)}><ArrowDown /></Button>
-            <Button variant="ghost" size="sm" onClick={() => onSubjectCompletion(subject, new Date().getFullYear())}>Archive</Button>
-            <Button variant="ghost" size="icon-sm" aria-label={`Remove ${subject}`} onClick={() => { const previous = selectedSubjects; onSubjectsChange(previous.filter((item) => !sameStudySubject(item, subject))); toast(`${subject} removed`, { duration: 8000, action: { label: "Undo", onClick: () => onSubjectsChange(previous) } }) }}><X /></Button>
+            <span className="wrap-anywhere text-sm font-medium">{subject}{index === 0 ? <> <Badge variant="secondary">Default</Badge></> : null}</span>
+            <div className="col-start-2 flex flex-wrap items-center gap-1 sm:col-start-3">
+              <Button variant="ghost" size="icon-sm" aria-label={`Move ${subject} up`} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp /></Button>
+              <Button variant="ghost" size="icon-sm" aria-label={`Move ${subject} down`} disabled={index === current.length - 1} onClick={() => move(index, 1)}><ArrowDown /></Button>
+              <Button variant="ghost" size="sm" aria-label={`Archive ${subject}`} onClick={() => {
+                setFinishing((items) => items.filter((item) => item !== subject))
+                onSubjectCompletion(subject, new Date().getFullYear())
+              }}>Archive</Button>
+              <Button variant="ghost" size="icon-sm" aria-label={`Remove ${subject}`} onClick={() => {
+                setFinishing((items) => items.filter((item) => item !== subject))
+                const previous = selectedSubjects
+                onSubjectsChange(previous.filter((item) => !sameStudySubject(item, subject)))
+                toast(`${subject} removed`, { duration: 8000, action: { label: "Undo", onClick: () => onSubjectsChange(previous) } })
+              }}><X /></Button>
+            </div>
           </div>
-        )) : <p className="px-4 py-3 text-sm text-muted-foreground">No subjects yet. Add them below in priority order.</p>}
-        <div className="grid gap-2 p-3 sm:grid-cols-2">
-          <SubjectCombobox subjects={subjects.filter((subject) => !selectedSubjects.some((name) => sameStudySubject(name, subject)))} preferredSubjects={[]} value="" onValueChange={(subject) => { if (subject) add(subject) }} className="w-full" placeholder="Search VCE subjects" />
-          <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); const next = custom.trim(); if (!next) return; add(next); setCustom("") }}>
-            <Input autoComplete="off" value={custom} onChange={(event) => setCustom(event.target.value)} placeholder="Custom subject" aria-label="Custom subject name" />
-            <Button type="submit" variant="outline" disabled={!custom.trim()}><Plus />Add</Button>
+        )) : <p className="px-4 py-3 text-sm text-muted-foreground">{completedSubjects.length ? "No current subjects. Add one below or resume an archived subject." : "No subjects yet. Add them below in priority order."}</p>}
+        <div className="grid items-start gap-2 p-3 sm:grid-cols-2">
+          <SubjectCombobox subjects={vceChoices} preferredSubjects={[]} value="" onValueChange={(subject) => { if (vceChoices.includes(subject)) onSubjectsChange([...selectedSubjects, subject]) }} className="w-full" placeholder="Search VCE subjects" />
+          <form className="grid gap-2" onSubmit={(event) => {
+            event.preventDefault()
+            const next = custom.trim()
+            if (!next) return
+            const existing = selectedSubjects.find((name) => sameStudySubject(name, next))
+            if (existing) {
+              setCustomError(completedSubjects.includes(existing) ? `${existing} is archived. Resume it below.` : `${existing} is already in your subjects.`)
+              return
+            }
+            onSubjectsChange([...selectedSubjects, next])
+            setCustom("")
+          }}>
+            <div className="flex gap-2">
+              <Input autoComplete="off" value={custom} onChange={(event) => { setCustom(event.target.value); setCustomError("") }} placeholder="Custom subject" aria-label="Custom subject name" aria-invalid={Boolean(customError)} aria-describedby={customError ? "custom-subject-error" : undefined} />
+              <Button type="submit" variant="outline" disabled={!custom.trim()}><Plus />Add</Button>
+            </div>
+            {customError && <FieldError id="custom-subject-error">{customError}</FieldError>}
           </form>
         </div>
       </Group>
 
       {current.length ? (
-        <Group title="Finish a year" description="Archive every subject you completed in one go. Leave continuing subjects unticked.">
+        <Group title="Finish a year" description="Archive every subject you completed in one go. Leave continuing subjects unticked." action={
+          <Button variant="ghost" size="sm" onClick={() => setFinishing(allSelected ? [] : current)}>{allSelected ? "Clear selection" : "Select all"}</Button>
+        }>
           <div className="grid gap-1 px-4 py-3">
             {current.map((subject) => (
-              <Label key={subject} className="flex min-h-9 items-center gap-3 text-sm font-normal">
-                <Checkbox checked={finishing.some((name) => sameStudySubject(name, subject))} onCheckedChange={(checked) => setFinishing(checked ? [...finishing, subject] : finishing.filter((item) => !sameStudySubject(item, subject)))} />{subject}
+              <Label key={subject} className="flex min-h-9 items-center gap-3 wrap-anywhere text-sm font-normal">
+                <Checkbox checked={selectedForArchive.includes(subject)} onCheckedChange={(checked) => setFinishing(checked ? [...selectedForArchive, subject] : selectedForArchive.filter((item) => item !== subject))} />{subject}
               </Label>
             ))}
           </div>
           <div className="flex flex-wrap items-center gap-2 px-4 py-3">
             <Label htmlFor="completion-year" className="text-sm">Completed in</Label>
             <Input id="completion-year" className="w-24" type="number" min={1900} max={9999} value={year} onChange={(event) => setYear(Number(event.target.value))} />
-            <Button className="ml-auto" variant="outline" disabled={!validCompletionYear(year) || !finishing.length} onClick={() => { onCompleteYear(year, finishing.filter((subject) => current.some((name) => sameStudySubject(name, subject)))); setFinishing([]) }}>Archive {finishing.length || ""} {finishing.length === 1 ? "subject" : "subjects"}</Button>
+            <Button className="ml-auto" variant="outline" disabled={!validCompletionYear(year) || !archiveCount} onClick={() => { onCompleteYear(year, selectedForArchive); setFinishing([]) }}>{archiveCount ? `Archive ${archiveCount} ${archiveCount === 1 ? "subject" : "subjects"}` : "Archive subjects"}</Button>
           </div>
         </Group>
       ) : null}
@@ -359,10 +384,19 @@ function SubjectsSection({ subjects, selectedSubjects, completedSubjects, subjec
       {completedSubjects.length ? <ArchivedItems label="Archived subjects" count={completedSubjects.length}>{years.map((completed) => (
         <Group key={completed} title={`Completed in ${completed}`}>
           {completedSubjects.filter((subject) => subjectCompletionYears[subject] === completed).map((subject) => (
-            <div key={subject} className="flex items-center gap-2 py-1.5 pr-2 pl-4">
-              <span className="min-w-0 flex-1 truncate text-sm">{subject}</span>
-              <Input className="h-8 w-24" aria-label={`Completion year for ${subject}`} type="number" min={1900} max={9999} defaultValue={completed} onBlur={(event) => { const next = Number(event.target.value); if (validCompletionYear(next)) onSubjectCompletion(subject, next); else event.target.value = String(completed) }} />
-              <Button variant="ghost" size="sm" onClick={() => onSubjectCompletion(subject, null)}>Resume</Button>
+            <div key={subject} className="flex flex-wrap items-center gap-2 py-1.5 pr-2 pl-4">
+              <span className="min-w-0 basis-full wrap-anywhere text-sm sm:flex-1">{subject}</span>
+              <Input className="h-8 w-24" aria-label={`Completion year for ${subject}`} type="number" min={1900} max={9999} defaultValue={completed}
+                onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur() }}
+                onBlur={(event) => {
+                  const next = Number(event.currentTarget.value)
+                  if (!validCompletionYear(next)) {
+                    event.currentTarget.value = String(completed)
+                    toast.error("Enter a completion year from 1900 to 9999.")
+                  } else if (next !== completed) onSubjectCompletion(subject, next)
+                }}
+              />
+              <Button variant="ghost" size="sm" aria-label={`Resume ${subject}`} onClick={() => onSubjectCompletion(subject, null)}>Resume</Button>
             </div>
           ))}
         </Group>

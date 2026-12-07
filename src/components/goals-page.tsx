@@ -69,6 +69,8 @@ function GoalEditSheet({ goal, data, subjects, scopedSubject, onClose, onSave }:
   const [target, setTarget] = useState(goal.target)
   const [deadline, setDeadline] = useState(goal.deadline)
   const [error, setError] = useState<GoalError | null>(null)
+  // Remounting the alert re-announces an error repeated on a later submit.
+  const [attempt, setAttempt] = useState(0)
   const [confirmingClose, setConfirmingClose] = useState(false)
   const dirty = kind !== goal.kind || target !== goal.target || deadline !== goal.deadline || (kind !== "atar" && subject !== initialSubject)
   const now = useTickingNow()
@@ -76,6 +78,7 @@ function GoalEditSheet({ goal, data, subjects, scopedSubject, onClose, onSave }:
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const validationError = validateGoal(kind, subject, target, deadline, goal.deadline)
+    setAttempt((count) => count + 1)
     if (validationError) return setError(validationError)
     onSave({
       ...goal,
@@ -108,7 +111,7 @@ function GoalEditSheet({ goal, data, subjects, scopedSubject, onClose, onSave }:
           </Field> : null}
           <Field data-invalid={error?.field === "target" || undefined}><FieldLabel htmlFor="edit-goal-target">{targetLabel(kind)}</FieldLabel><Input id="edit-goal-target" type="number" min="1" max={kind === "study-score" ? 50 : kind === "atar" ? 99.95 : 100} step={kind === "atar" ? 0.05 : 1} value={Number.isFinite(target) ? target : ""} onChange={(event) => { setTarget(event.target.valueAsNumber); setError(null) }} required {...errorProps(error, "target", "edit-goal-error")} /></Field>
           <Field data-invalid={error?.field === "deadline" || undefined}><FieldLabel htmlFor="edit-goal-deadline">Deadline</FieldLabel><Input id="edit-goal-deadline" type="date" min={deadline === goal.deadline && goal.deadline < localDate(now) ? goal.deadline : localDate(now)} value={deadline} onChange={(event) => { setDeadline(event.target.value); setError(null) }} required {...errorProps(error, "deadline", "edit-goal-error")} /></Field>
-          <FieldError id="edit-goal-error">{error?.message}</FieldError>
+          <FieldError key={attempt} id="edit-goal-error">{error?.message}</FieldError>
         </form>
         <SheetFooter><Button type="submit" form="edit-goal-form" disabled={!dirty}>Save changes</Button></SheetFooter>
       </SheetContent>
@@ -132,6 +135,7 @@ export function GoalsPage({ data, references, subjects, scopedSubject, onChange,
   const [deadline, setDeadline] = useState(defaultDeadline)
   const [editingGoal, setEditingGoal] = useState<StudyGoal | null>(null)
   const [error, setError] = useState<GoalError | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const now = useTickingNow()
   const year = now.getFullYear()
   const progress = useMemo(() => data.learning.goals.filter((goal) => !goal.archivedAt).map((goal) => {
@@ -164,6 +168,7 @@ export function GoalsPage({ data, references, subjects, scopedSubject, onChange,
 
   function addGoal() {
     const validationError = validateGoal(kind, subject, target, deadline)
+    setAttempt((count) => count + 1)
     if (validationError) return setError(validationError)
     const timestamp = new Date().toISOString()
     commit((current) => ({
@@ -255,10 +260,10 @@ export function GoalsPage({ data, references, subjects, scopedSubject, onChange,
           <Field className={kind === "atar" ? "xl:col-span-3" : "xl:col-span-2"} data-invalid={error?.field === "target" || undefined}><FieldLabel htmlFor="goal-target">{targetLabel(kind)}</FieldLabel><Input id="goal-target" type="number" min="1" max={kind === "study-score" ? 50 : kind === "atar" ? 99.95 : 100} step={kind === "atar" ? 0.05 : 1} value={Number.isFinite(target) ? target : ""} required onChange={(event) => { setTarget(event.target.valueAsNumber); setError(null) }} {...errorProps(error, "target", "goal-error")} /></Field>
           <Field className="xl:col-span-3" data-invalid={error?.field === "deadline" || undefined}><FieldLabel htmlFor="goal-deadline">Deadline</FieldLabel><Input id="goal-deadline" type="date" min={localDate(now)} value={deadline} required onChange={(event) => { setDeadline(event.target.value); setError(null) }} {...errorProps(error, "deadline", "goal-error")} /></Field>
           <Button type="submit" className="w-full xl:col-span-2"><Plus />Add goal</Button>
-          <FieldError id="goal-error" className="col-span-full">{error?.message}</FieldError>
+          <FieldError key={attempt} id="goal-error" className="col-span-full">{error?.message}</FieldError>
         </form>
       </Panel>
-      {archivedGoals.length ? <ArchivedItems label="Archived goals" count={archivedGoals.length}>{archivedGoals.map((goal) => <div key={goal.id} className="flex items-center justify-between gap-3 px-4 py-2"><p className="min-w-0 text-sm wrap-anywhere">{goal.subject ? `${goal.subject} · ` : ""}{kindLabel(goal.kind)} · Target {goal.target} by {formatDeadline(goal.deadline)}</p><Button size="sm" variant="ghost" aria-label={`Restore ${goalName(goal)}`} onClick={() => restoreGoal(goal.id)}>Restore</Button></div>)}</ArchivedItems> : null}
+      {archivedGoals.length ? <ArchivedItems label="Archived goals" count={archivedGoals.length}>{archivedGoals.map((goal) => <div key={goal.id} className="flex items-center justify-between gap-3 px-4 py-2"><p className="min-w-0 text-sm wrap-anywhere">{goal.subject ? `${goal.subject} · ` : ""}{kindLabel(goal.kind)} · Target {goal.target}{goal.kind === "exam-percentage" ? "%" : ""} by {formatDeadline(goal.deadline)}</p><Button size="sm" variant="ghost" aria-label={`Restore ${goalName(goal)}`} onClick={() => restoreGoal(goal.id)}>Restore</Button></div>)}</ArchivedItems> : null}
       {editingGoal ? <GoalEditSheet key={editingGoal.id} goal={editingGoal} data={data} subjects={subjects} scopedSubject={scopedSubject} onClose={() => setEditingGoal(null)} onSave={saveEditedGoal} /> : null}
     </WorkspacePage>
   )

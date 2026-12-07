@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { subjectColor } from "../lib/studySubjects"
 import { ArrowRight, CalendarClock, CalendarRange, ChevronLeft, ChevronRight, ClipboardCheck, ClipboardCopy, ClipboardPaste, Plus, RotateCcw, Settings2, Trash2, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
+import { sameValue } from "../lib/app-rows"
 import { useTickingNow } from "../hooks/use-ticking-now"
 
 import { Badge } from "./ui/badge"
@@ -81,6 +82,18 @@ export function ClassTimetablePage({ config, subjects, onChange }: {
 }) {
   const [importOpen, setImportOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  // Undo restores a whole snapshot, so it only runs while nothing else has changed the timetable.
+  const latest = useRef(config)
+  useEffect(() => { latest.current = config; return () => { latest.current = undefined } }, [config])
+  function changeWithUndo(next: TimetableConfig, previous: TimetableConfig, message: string) {
+    onChange(next)
+    // JSON round-trip: synced copies drop undefined keys and may reorder them.
+    const json = (value: unknown) => JSON.parse(JSON.stringify(value ?? null)) as unknown
+    toast(message, { duration: 8000, action: { label: "Undo", onClick: () => {
+      if (sameValue(json(latest.current), json(next))) onChange(previous)
+      else toast.error("Your timetable has changed since then, so this can’t be undone.")
+    } } })
+  }
   const date = useTickingNow()
   const dateKey = localDate(date)
   const now = date.getHours() * 60 + date.getMinutes()
@@ -241,10 +254,10 @@ export function ClassTimetablePage({ config, subjects, onChange }: {
               </Card>
             </aside>
           } />
-          <Holidays config={config} onChange={onChange} />
+          <Holidays config={config} onChange={onChange} onRemove={(next) => changeWithUndo(next, config, "Holiday removed")} />
         </>
       )}
-      {importOpen ? <ImportDialog current={config ?? defaultClassTimetable()} onClose={() => setImportOpen(false)} onImport={(next) => { const previous = config; onChange(next); setSelectedDay(1); setImportOpen(false); toast("Timetable imported", previous ? { duration: 8000, action: { label: "Undo", onClick: () => onChange(previous) } } : undefined) }} /> : null}
+      {importOpen ? <ImportDialog current={config ?? defaultClassTimetable()} onClose={() => setImportOpen(false)} onImport={(next) => { if (config) changeWithUndo(next, config, "Timetable imported"); else { onChange(next); toast("Timetable imported") } setSelectedDay(1); setImportOpen(false) }} /> : null}
       {settingsOpen && config ? <SettingsDialog config={config} dateKey={dateKey} onClose={() => setSettingsOpen(false)} onSave={(next) => {
         onChange(next)
         const nextToday = getDayLabelForDate(date, next.day1Starts, next.holidays, next.cycleLength, next.weekendTimetables)
@@ -263,11 +276,9 @@ export function ClassTimetablePage({ config, subjects, onChange }: {
         toast(editor.original ? "Period updated" : additionalDays.length ? `Period added to ${additionalDays.length + 1} days` : "Period added")
       }} onDelete={editor.original && config ? () => {
         const original = editor.original!
-        const previous = config
         if (!dayPeriods(config, editor.day).includes(original)) { toast.error("This period has changed. Reopen it to remove the latest version."); setEditor(null); return }
-        onChange(withDay(config, editor.day, dayPeriods(config, editor.day).filter((period) => period !== original)))
+        changeWithUndo(withDay(config, editor.day, dayPeriods(config, editor.day).filter((period) => period !== original)), config, "Period removed")
         setEditor(null)
-        toast("Period removed", { duration: 8000, action: { label: "Undo", onClick: () => onChange(previous) } })
       } : undefined} /> : null}
     </WorkspacePage>
   )
@@ -492,7 +503,7 @@ function SettingsDialog({ config, dateKey, onClose, onSave }: { config: Timetabl
   )
 }
 
-function Holidays({ config, onChange }: { config: TimetableConfig; onChange: (config: TimetableConfig) => void }) {
+function Holidays({ config, onChange, onRemove }: { config: TimetableConfig; onChange: (config: TimetableConfig) => void; onRemove: (config: TimetableConfig) => void }) {
   const [draft, setDraft] = useState<SchoolHoliday>({ name: "", startDate: "", endDate: "" })
   const valid = draft.name.trim() && draft.startDate && draft.endDate >= draft.startDate
   return (
@@ -502,7 +513,7 @@ function Holidays({ config, onChange }: { config: TimetableConfig; onChange: (co
         <CardDescription className="tabular-nums">{config.holidays.length ? `${config.holidays.length} holiday ${config.holidays.length === 1 ? "range" : "ranges"} · ` : ""}Your cycle pauses on these dates and picks back up when term starts.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-3">
-        {config.holidays.length ? <ul className="min-w-0 divide-y rounded-md border">{config.holidays.map((holiday, index) => <li className="flex items-center gap-2 px-2 py-1.5" key={`${holiday.name}-${index}`}><span aria-hidden className="size-1.5 shrink-0 rounded-full bg-chart-5" /><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{holiday.name}</p><p className="truncate text-xs text-muted-foreground tabular-nums">{dateLabel(holiday.startDate)} – {dateLabel(holiday.endDate)}</p></div><Button aria-label={`Remove ${holiday.name}`} onClick={() => { onChange({ ...config, holidays: config.holidays.filter((_, i) => i !== index) }); toast("Holiday removed", { duration: 8000, action: { label: "Undo", onClick: () => onChange(config) } }) }} size="icon-sm" variant="ghost"><Trash2 /></Button></li>)}</ul> : null}
+        {config.holidays.length ? <ul className="min-w-0 divide-y rounded-md border">{config.holidays.map((holiday, index) => <li className="flex items-center gap-2 px-2 py-1.5" key={`${holiday.name}-${index}`}><span aria-hidden className="size-1.5 shrink-0 rounded-full bg-chart-5" /><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{holiday.name}</p><p className="truncate text-xs text-muted-foreground tabular-nums">{dateLabel(holiday.startDate)} – {dateLabel(holiday.endDate)}</p></div><Button aria-label={`Remove ${holiday.name}`} onClick={() => onRemove({ ...config, holidays: config.holidays.filter((_, i) => i !== index) })} size="icon-sm" variant="ghost"><Trash2 /></Button></li>)}</ul> : null}
         <form className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[1.2fr_1fr_1fr_auto]" onSubmit={(event) => { event.preventDefault(); if (!valid) return; onChange({ ...config, holidays: [...config.holidays, { ...draft, name: draft.name.trim() }].toSorted((a, b) => a.startDate.localeCompare(b.startDate)) }); setDraft({ name: "", startDate: "", endDate: "" }); toast("Holiday added") }}>
           <Field><FieldLabel htmlFor="tt-holiday-name">Holiday name</FieldLabel><Input id="tt-holiday-name" required autoComplete="off" placeholder="Term break" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></Field>
           <Field><FieldLabel htmlFor="tt-holiday-start">From</FieldLabel><Input id="tt-holiday-start" required type="date" value={draft.startDate} onChange={(e) => setDraft({ ...draft, startDate: e.target.value, endDate: draft.endDate >= e.target.value ? draft.endDate : e.target.value })} /></Field>
@@ -519,36 +530,45 @@ function ImportDialog({ current, onClose, onImport }: { current: TimetableConfig
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const copiedTimer = useRef<number | null>(null)
+  const [copying, setCopying] = useState(false)
+  const alive = useRef(true)
   const [showPrompt, setShowPrompt] = useState(false)
   const [confirmingClose, setConfirmingClose] = useState(false)
   const [reviewed, setReviewed] = useState<{ current: TimetableConfig; replacement: TimetableConfig } | null>(null)
   // Sync can change the timetable while the replacement confirmation is open.
   const pending = reviewed?.current === current ? reviewed.replacement : null
+  const stale = reviewed !== null && !pending
   const periodCount = (config: TimetableConfig) => config.entries.reduce((sum, entry) => sum + entry.periods.length, 0)
   const existing = periodCount(current)
   function requestClose() { if (text.trim()) setConfirmingClose(true); else onClose() }
-  useEffect(() => () => { if (copiedTimer.current) window.clearTimeout(copiedTimer.current) }, [])
+  useEffect(() => { alive.current = true; return () => { alive.current = false; if (copiedTimer.current) window.clearTimeout(copiedTimer.current) } }, [])
 
   function review() {
     try {
       const next = parseTimetableImport(text, "pasted.json", current)
       if (existing) setReviewed({ current, replacement: next })
-      else onImport(next)
+      else { setReviewed(null); onImport(next) }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not read this timetable.")
     }
   }
 
   async function copy() {
+    setCopying(true)
+    setCopied(false)
+    if (copiedTimer.current) window.clearTimeout(copiedTimer.current)
     try {
       await navigator.clipboard.writeText(TIMETABLE_SCREENSHOT_PROMPT)
+      if (!alive.current) return
       setCopied(true)
       setShowPrompt(false)
-      if (copiedTimer.current) window.clearTimeout(copiedTimer.current)
       copiedTimer.current = window.setTimeout(() => setCopied(false), 2000)
     } catch {
+      if (!alive.current) return
       setShowPrompt(true)
       toast.error("Could not copy. Select the prompt below and copy it manually.")
+    } finally {
+      if (alive.current) setCopying(false)
     }
   }
 
@@ -558,12 +578,13 @@ function ImportDialog({ current, onClose, onImport }: { current: TimetableConfig
         <DialogHeader><DialogTitle>Import timetable</DialogTitle><DialogDescription>Paste a timetable shared by a classmate, or use a chatbot to turn a screenshot into timetable data. Importing replaces your current periods; your holidays stay in place.</DialogDescription></DialogHeader>
         <FieldGroup>
           <Field data-invalid={error ? true : undefined}><FieldLabel htmlFor="tt-import">Paste timetable data</FieldLabel><Textarea aria-describedby={error ? "tt-import-error" : undefined} aria-invalid={error ? true : undefined} className="font-mono text-xs" id="tt-import" placeholder="Paste a shared timetable or the chatbot’s reply…" rows={7} value={text} onChange={(e) => { setText(e.target.value); setError(null); setReviewed(null) }} />{error ? <FieldError id="tt-import-error" role="alert">{error}</FieldError> : null}</Field>
+          {stale ? <p className="rounded-md border p-3 text-sm" role="alert">Your timetable changed while this was open. Your pasted data is still here; review it again before replacing anything.</p> : null}
           {pending ? <p className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive tabular-nums" role="alert">This replaces your {existing} current {existing === 1 ? "period" : "periods"} with {periodCount(pending)} imported {periodCount(pending) === 1 ? "period" : "periods"} across {pending.entries.length} {pending.entries.length === 1 ? "day" : "days"}. Your holidays stay in place.</p> : null}
-          <div className="border-t pt-4"><p className="font-medium">Only have a screenshot? <span className="font-normal text-muted-foreground">(optional)</span></p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">Copy our prompt and send it to a chatbot with a screenshot of your timetable, then paste its reply above.</p><Button className="mt-3" onClick={() => void copy()} size="sm" type="button" variant="outline">{copied ? <ClipboardCheck /> : <ClipboardCopy />}{copied ? "Copied" : "Copy prompt"}</Button>{showPrompt ? <Textarea readOnly aria-label="Prompt to copy manually" className="mt-3 max-h-64 overflow-y-auto font-mono text-xs" value={TIMETABLE_SCREENSHOT_PROMPT} /> : null}</div>
+          <div className="border-t pt-4"><p className="font-medium">Only have a screenshot? <span className="font-normal text-muted-foreground">(optional)</span></p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">Copy our prompt and send it to a chatbot with a screenshot of your timetable, then paste its reply above.</p><Button className="mt-3" disabled={copying} onClick={() => void copy()} size="sm" type="button" variant="outline">{copied ? <ClipboardCheck /> : <ClipboardCopy />}{copying ? "Copying…" : copied ? "Copied" : "Copy prompt"}</Button>{showPrompt ? <Textarea readOnly aria-label="Prompt to copy manually" className="mt-3 max-h-64 overflow-y-auto font-mono text-xs" value={TIMETABLE_SCREENSHOT_PROMPT} /> : null}</div>
         </FieldGroup>
         <DialogFooter><Button onClick={requestClose} type="button" variant="outline">Cancel</Button>{pending
           ? <Button onClick={() => onImport(pending)} type="button" variant="destructive">Replace {existing} {existing === 1 ? "period" : "periods"}</Button>
-          : <Button disabled={!text.trim()} onClick={review} type="button">Import timetable<ArrowRight /></Button>}</DialogFooter>
+          : <Button disabled={!text.trim()} onClick={review} type="button">{stale ? "Review again" : "Import timetable"}<ArrowRight /></Button>}</DialogFooter>
       </DialogContent>
       <DiscardChangesDialog open={confirmingClose} onKeep={() => setConfirmingClose(false)} onDiscard={onClose} />
     </Dialog>

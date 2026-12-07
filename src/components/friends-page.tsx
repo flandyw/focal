@@ -104,18 +104,19 @@ function DayTrack({ blocks, now, className, color }: { blocks: Person["today_blo
   const end = new Date(now).setHours(24, 0, 0, 0)
   const at = (iso: string | null) => Math.min(100, Math.max(0, ((iso ? new Date(iso).getTime() : now.getTime()) - start) / (end - start) * 100))
   const tip = hover === null ? null : (blocks ?? [])[hover]
+  const length = ([from, to]: NonNullable<Person["today_blocks"]>[number]) => duration((to ? new Date(to).getTime() : now.getTime()) - new Date(from).getTime())
   const center = tip ? Math.min(85, Math.max(15, (at(tip[0]) + at(tip[1])) / 2)) : 0
   return (
     <div className="relative" onMouseLeave={() => setHover(null)}>
       <div className={cn("relative h-3 overflow-hidden rounded-sm bg-muted", className)}>
         {[25, 50, 75].map((left) => <span key={left} className="absolute inset-y-0 w-px bg-border" style={{ left: `${left}%` }} />)}
-        {(blocks ?? []).map(([from, to], index) => (
-          <span key={index} tabIndex={0} role="img" aria-label={`Studied ${timeOfDay(from)} to ${to ? timeOfDay(to) : "now"}`} onClick={() => setHover(index)} onMouseEnter={() => setHover(index)} onFocus={() => setHover(index)} onBlur={() => setHover(null)} className={cn("absolute inset-y-0 rounded-[2px] bg-primary outline-none transition-[filter] hover:brightness-125 focus-visible:brightness-125", !to && "motion-safe:animate-pulse")} style={{ left: `${at(from)}%`, width: `max(5px, ${at(to) - at(from)}%)`, background: color }} />
-        ))}
+        {(blocks ?? []).map((block, index) => { const [from, to, subject] = block; return (
+          <span key={index} tabIndex={0} role="img" aria-label={`Studied ${length(block)}${subject != null ? `, ${subjectName(subject || null)}` : ""}, ${timeOfDay(from)} to ${to ? timeOfDay(to) : "now"}`} onClick={() => setHover(index)} onMouseEnter={() => setHover(index)} onFocus={() => setHover(index)} onBlur={() => setHover(null)} className={cn("absolute inset-y-0 rounded-[2px] bg-primary outline-none transition-[filter] hover:brightness-125 focus-visible:brightness-125", !to && "motion-safe:animate-pulse")} style={{ left: `${at(from)}%`, width: `max(5px, ${at(to) - at(from)}%)`, background: color }} />
+        ) })}
         <span className="pointer-events-none absolute inset-y-0 w-0.5 bg-foreground/60" style={{ left: `${at(null)}%` }} />
       </div>
       {tip ? <div role="tooltip" className="pointer-events-none absolute bottom-full z-10 mb-1 -translate-x-1/2 whitespace-nowrap rounded-md border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-md" style={{ left: `${center}%` }}>
-        <span className="font-medium tabular-nums">{duration((tip[1] ? new Date(tip[1]).getTime() : now.getTime()) - new Date(tip[0]).getTime())}</span>
+        <span className="font-medium tabular-nums">{length(tip)}</span>
         {tip[2] != null ? <> · {subjectName(tip[2] || null)}</> : null}
         <span className="block text-muted-foreground tabular-nums">{timeOfDay(tip[0])} – {tip[1] ? timeOfDay(tip[1]) : "now"}</span>
       </div> : null}
@@ -149,7 +150,13 @@ function DailyChart({ series, now }: { series: ChartSeries[]; now: Date }) {
       </div>
       <div className="flex h-24 items-end gap-[2px]" role="group" aria-label={`Daily study for the last 30 days. ${series.map((s) => `${s.name}: ${duration(sum(s))}`).join(". ")}.`}>
         {days.map((offset) => (
-          <div key={offset} tabIndex={0} role="img" aria-label={`${format(subDays(now, offset), "EEEE d MMMM")}: ${series.map((s) => `${s.name} ${duration(s.day(offset))}`).join(", ")}`} onClick={() => setHover(offset)} onMouseEnter={() => setHover(offset)} onFocus={() => setHover(offset)} onBlur={() => setHover(null)} className={cn("flex h-full flex-1 items-end gap-px rounded-sm outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-ring", hover !== null && hover !== offset && "opacity-40", hover === offset && "bg-muted/60")}>
+          <div key={offset} tabIndex={offset === (hover ?? 0) ? 0 : -1} role="img" aria-label={`${format(subDays(now, offset), "EEEE d MMMM")}: ${series.map((s) => `${s.name} ${duration(s.day(offset))}`).join(", ")}`} onClick={() => setHover(offset)} onMouseEnter={() => setHover(offset)} onFocus={() => setHover(offset)} onBlur={() => setHover(null)} onKeyDown={(event) => {
+            // One tab stop; arrows step through days, oldest on the left.
+            const next = { ArrowLeft: Math.min(29, offset + 1), ArrowRight: Math.max(0, offset - 1), Home: 29, End: 0 }[event.key]
+            if (next === undefined) return
+            event.preventDefault()
+            ;(event.currentTarget.parentElement?.children[29 - next] as HTMLElement | undefined)?.focus()
+          }} className={cn("flex h-full flex-1 items-end gap-px rounded-sm outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-ring", hover !== null && hover !== offset && "opacity-40", hover === offset && "bg-muted/60")}>
             {series.map((s) => <span key={s.id} className={cn("w-full rounded-t-[2px]", s.className)} style={{ height: `${Math.max(s.day(offset) ? 3 : 0, s.day(offset) / max * 100)}%` }} />)}
           </div>
         ))}

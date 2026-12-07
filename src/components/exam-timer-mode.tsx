@@ -126,6 +126,16 @@ function Stat({ label, value, tone }: { label: string; value: string; tone?: "wa
   )
 }
 
+function subjectPaperOptions(subjectName: string, references: AssessmentReference[]) {
+  return [...new Set(references
+    .filter((item) => item.studyName.toLowerCase() === subjectName.trim().toLowerCase())
+    .map((item) => formatReferenceName(item.name)))].toSorted()
+}
+
+function shouldShowPaper(subjectName: string, options: string[]) {
+  return isTwoPaperMathematics(subjectName) || options.length === 0 || options.some((option) => /\b(?:exam|paper)\s*[12]\b/i.test(option))
+}
+
 export function ExamTimerMode({ progression, onProgressionChange, attempts, references, studies, preferredSubjects, initialExam, activeSession, saveStatus, syncAction, onLeave, onSessionChange, onSave }: ExamTimerModeProps) {
   const session = activeSession ?? null
   const now = useTickingNow(session && session.pausedAt === undefined ? 1000 : 30_000)
@@ -135,13 +145,8 @@ export function ExamTimerMode({ progression, onProgressionChange, attempts, refe
   const [examYear, setExamYear] = useState(initialExam?.examYear ?? now.getFullYear())
   const [paper, setPaper] = useState(initialExam?.paper ?? "")
   const subjects = useMemo(() => prioritiseSubjects(references.map((item) => item.studyName), preferredSubjects), [preferredSubjects, references])
-  const paperOptions = useMemo(
-    () => [...new Set(references
-      .filter((item) => item.studyName.toLowerCase() === subject.trim().toLowerCase())
-      .map((item) => formatReferenceName(item.name)))].toSorted(),
-    [references, subject],
-  )
-  const showPaper = isTwoPaperMathematics(subject) || paperOptions.length === 0 || paperOptions.some((option) => /\b(?:exam|paper)\s*[12]\b/i.test(option))
+  const paperOptions = useMemo(() => subjectPaperOptions(subject, references), [references, subject])
+  const showPaper = shouldShowPaper(subject, paperOptions)
   const initialConditions = getKnownExamConditions(defaultSubject, showPaper ? (initialExam?.paper ?? "") : "")
   const [readingMinutes, setReadingMinutes] = useState(initialExam?.readingMinutes ?? initialConditions?.readingMinutes ?? 15)
   const [writingMinutes, setWritingMinutes] = useState(initialExam?.writingMinutes ?? initialConditions?.writingMinutes ?? 120)
@@ -199,7 +204,10 @@ export function ExamTimerMode({ progression, onProgressionChange, attempts, refe
   }, [tabReadout])
 
   function applySuggestion(suggestion: ExamSuggestion) {
-    const conditions = getKnownExamConditions(suggestion.subject, suggestion.paper)
+    const nextShowPaper = shouldShowPaper(suggestion.subject, subjectPaperOptions(suggestion.subject, references))
+    const effectivePaper = nextShowPaper ? suggestion.paper : ""
+    const conditions = getKnownExamConditions(suggestion.subject, effectivePaper)
+    lastAutofilledKey.current = `${suggestion.subject.trim().toLowerCase()}\u0000${effectivePaper.trim().toLowerCase()}`
     setSubject(suggestion.subject)
     setProvider(suggestion.provider)
     setExamYear(suggestion.examYear)

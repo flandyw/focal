@@ -206,11 +206,8 @@ function getSubjectBreakdown(completed: SessionAnalytics[]): SubjectMinutes[] {
   })
 
   return Array.from(subjectMinutes.entries())
-    .map(([subjectId, minutes]) => ({
-      subjectId,
-      minutes,
-      percentage: total > 0 ? Math.round((minutes / total) * 100) : 0,
-    }))
+    .filter(([, minutes]) => minutes > 0)
+    .map(([subjectId, minutes]) => ({ subjectId, minutes, percentage: Math.round((minutes / total) * 100) }))
     .sort((a, b) => b.minutes - a.minutes)
 }
 

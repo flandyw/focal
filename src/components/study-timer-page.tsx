@@ -301,7 +301,7 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
 
   const requestReset = () => { if (sharedSession || unsavedTime) setConfirmingDiscard(true); else actions.reset() }
   const finishLabel = isFreeStudy ? "Finish" : finishEarly ? "Finish early" : undefined
-  const canFinish = !sessionBusy && (finishEarly || !!sharedSession || freeStudyHasTime)
+  const canFinish = !sessionBusy && (finishEarly || (isFreeStudy && (!!sharedSession || freeStudyHasTime)))
   const displayMode = countdown ? (pastPlan ? "Overtime" : "Planned session") : isFreeStudy ? "Free study" : state.studyOvertime ? "Overtime" : MODE_LABEL[state.mode]
   const [notificationBlockedMode, setNotificationBlockedMode] = useState<string | null>(null)
   const [permission, setNotificationPermission] = useState<string>("default")

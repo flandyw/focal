@@ -61,6 +61,7 @@ export function ExamSheet({ attempts, references, preferredSubjects, comparisonY
   // Blank, not 0: a stray save must not log a real-looking 0%.
   const [rawScore, setRawScore] = useState(initialAttempt?.rawScore ?? Number.NaN)
   const [rawMax, setRawMax] = useState(initialAttempt?.rawMax ?? defaultRawMax)
+  const autofilledMax = useRef<number | null>(initialAttempt ? null : getKnownExamMarks(defaultSubject, ""))
   const [comment, setComment] = useState(initialAttempt?.comment ?? "")
   const [performanceContext, setPerformanceContext] = useState<PerformanceContext>(initialAttempt?.performanceContext ?? {})
   const [questionResults, setQuestionResults] = useState<QuestionResult[]>(initialAttempt?.questionResults ?? [])
@@ -92,12 +93,21 @@ export function ExamSheet({ attempts, references, preferredSubjects, comparisonY
     setError(null)
     const nextShowPaper = shouldShowPaper(next, subjectPaperOptions(next, references))
     const marks = getKnownExamMarks(next, nextShowPaper ? paper : "")
-    if (marks) setRawMax(marks)
+    if (marks) {
+      setRawMax(marks)
+      autofilledMax.current = marks
+    } else if (autofilledMax.current !== null && rawMax === autofilledMax.current) {
+      setRawMax(100)
+      autofilledMax.current = null
+    }
   }
   function changePaper(next: string) {
     setPaper(next)
     const marks = getKnownExamMarks(subject, next)
-    if (marks) setRawMax(marks)
+    if (marks) {
+      setRawMax(marks)
+      autofilledMax.current = marks
+    }
   }
 
   function reset() {
@@ -108,6 +118,7 @@ export function ExamSheet({ attempts, references, preferredSubjects, comparisonY
     setCompletedAt(localDate(new Date()))
     setRawScore(Number.NaN)
     setRawMax(defaultRawMax)
+    autofilledMax.current = getKnownExamMarks(defaultSubject, "")
     setComment("")
     setPerformanceContext({})
     setQuestionResults([])

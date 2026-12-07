@@ -6,6 +6,8 @@ import { normaliseComparisonName } from "./exam-data.js"
 export { getDayLabelForDate }
 export {
   TIMETABLE_SCREENSHOT_PROMPT,
+  getDay1StartsForDate,
+  getNextSchoolDay,
   getTimetablePeriodError,
   isTimetableBreakLabel,
   parseTimetableImport,

@@ -31,6 +31,8 @@ export function CalendarChatbotImportDialog({ open, subjects, onOpenChange, onIm
   const savingRef = useRef(false)
   const [manualPrompt, setManualPrompt] = useState<string | null>(null)
   const copyingRef = useRef(false)
+  // Bumped on close so a clipboard result that lands afterwards is ignored.
+  const copyAttempt = useRef(0)
   const [copying, setCopying] = useState(false)
   const [confirming, setConfirming] = useState<"close" | "back" | null>(null)
   const [imported, setImported] = useState<Set<number>>(new Set())
@@ -52,27 +54,42 @@ export function CalendarChatbotImportDialog({ open, subjects, onOpenChange, onIm
       setFromFile(false)
       setFileError(null)
       setError(null)
-      onOpenChange(false)
+      closeDialog()
     }
+  }
+
+  function closeDialog() {
+    copyAttempt.current++
+    if (copiedTimer.current) window.clearTimeout(copiedTimer.current)
+    copyingRef.current = false
+    setCopying(false)
+    setCopied(false)
+    setManualPrompt(null)
+    onOpenChange(false)
   }
 
   async function copyPrompt() {
     if (copyingRef.current) return
     copyingRef.current = true
+    const attempt = ++copyAttempt.current
     setCopying(true)
     if (copiedTimer.current) window.clearTimeout(copiedTimer.current)
     setCopied(false)
     try {
       await navigator.clipboard.writeText(prompt)
+      if (attempt !== copyAttempt.current) return
       setCopied(true)
       setManualPrompt(null)
       copiedTimer.current = window.setTimeout(() => setCopied(false), 2000)
     } catch {
+      if (attempt !== copyAttempt.current) return
       setManualPrompt(prompt)
       toast.error("Couldn’t copy automatically. Select the prompt below and copy it manually.")
     } finally {
-      copyingRef.current = false
-      setCopying(false)
+      if (attempt === copyAttempt.current) {
+        copyingRef.current = false
+        setCopying(false)
+      }
     }
   }
   /** Formats both endpoints, with the year on each when either falls outside this year (e.g. a range crossing New Year). */
@@ -151,7 +168,7 @@ export function CalendarChatbotImportDialog({ open, subjects, onOpenChange, onIm
       setDrafts(null)
       setFromFile(false)
       setImported(new Set())
-      onOpenChange(false)
+      closeDialog()
     } catch (error) {
       const message = error instanceof Error ? error.message : "Couldn’t save one of the items."
       setError(fromFile ? message : `${message} Anything already marked Added won’t be duplicated.`)
@@ -213,7 +230,7 @@ export function CalendarChatbotImportDialog({ open, subjects, onOpenChange, onIm
               </Field>
             </>
           )}
-          {fromFile && error ? <FieldError>{error}</FieldError> : null}
+          {fromFile && error ? <FieldError id="calendar-import-add-error">{error}</FieldError> : null}
           {drafts && counts.rejectedCount > 0 ? <p role="status" className="text-sm text-destructive">We skipped {counts.rejectedCount} invalid item{counts.rejectedCount === 1 ? "" : "s"}. {fromFile ? "Check the file for missing titles, bad dates or times." : "Check the reply for missing titles, bad dates or times, or study sessions without a matching subject."}</p> : null}
           {drafts && counts.duplicateCount > 0 ? <p role="status" className="text-sm text-muted-foreground">We skipped {counts.duplicateCount} duplicate{counts.duplicateCount === 1 ? "" : "s"} {fromFile ? "within this file (same event ID)." : "within this reply (same title, date and start time)."}</p> : null}
           {drafts && fromFile && counts.recurringCount > 0 ? <p role="status" className="text-sm text-muted-foreground">{counts.recurringCount === 1 ? "1 repeating event is" : `${counts.recurringCount} repeating events are`} only included once, on {counts.recurringCount === 1 ? "its" : "their"} first date, if selected. Later repeats aren’t imported.</p> : null}
@@ -236,7 +253,7 @@ export function CalendarChatbotImportDialog({ open, subjects, onOpenChange, onIm
                       disabled={saving || readingFile || imported.has(index)}
                       onCheckedChange={() => setSkipped((current) => { const next = new Set(current); if (!next.delete(index)) next.add(index); return next })}
                     />
-                    <span className="min-w-0 flex-1 basis-32 break-words font-medium">{draft.title}<span className="block text-xs font-normal text-muted-foreground">{[draft.kind === "session" ? "Study session" : "Event", ...draft.subjectIds].join(" · ")}</span></span>
+                    <span className="min-w-0 flex-1 basis-32 break-words font-medium">{draft.title}<span className="block text-xs font-normal text-muted-foreground">{[draft.kind === "session" ? "Study session" : "Event", ...draft.subjectIds, draft.location].filter(Boolean).join(" · ")}</span></span>
                     <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{imported.has(index) ? "Added" : previewTime(draft)}</span>
                   </Label>
                 </li>
@@ -247,13 +264,13 @@ export function CalendarChatbotImportDialog({ open, subjects, onOpenChange, onIm
         <DialogFooter>
           <Button type="button" variant="outline" disabled={saving || readingFile} onClick={close}>Cancel</Button>
           {drafts
-            ? <Button type="button" disabled={saving || readingFile || !chosen.length} onClick={() => void add()}><Check />{saving ? "Adding…" : `Add ${chosen.length} item${chosen.length === 1 ? "" : "s"}`}</Button>
+            ? <Button type="button" disabled={saving || readingFile || !chosen.length} aria-describedby={error ? fromFile ? "calendar-import-add-error" : "calendar-import-json-error" : undefined} onClick={() => void add()}><Check />{saving ? "Adding…" : `Add ${chosen.length} item${chosen.length === 1 ? "" : "s"}`}</Button>
             : <Button type="button" disabled={readingFile || !text.trim()} onClick={review}>Review items</Button>}
         </DialogFooter>
       </DialogContent>
       <DiscardChangesDialog open={confirming !== null} onKeep={() => setConfirming(null)} onDiscard={() => {
         // Back discards only the file preview; any pasted reply stays for the chatbot path.
-        if (confirming === "close") { setText(""); onOpenChange(false) }
+        if (confirming === "close") { setText(""); closeDialog() }
         setConfirming(null); setDrafts(null); setFromFile(false); setSkipped(new Set()); setImported(new Set()); setError(null); setFileError(null)
       }} />
     </Dialog>

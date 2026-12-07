@@ -131,7 +131,9 @@ export function CalendarChatbotImportDialog({ open, subjects, onOpenChange, onIm
     try {
       const parsed = parseIcsEvents(await file.text(), importSubjects.map((subject) => ({ ...subject, shortCode: VCE_SUBJECTS.find(({ name }) => name === subject.name)?.shortCode ?? subject.shortCode })))
       if (parsed.drafts.length) showPreview(parsed, true)
-      else setFileError("No valid events found in this .ics file. Check that it contains events with a title and a start date.")
+      else setFileError(parsed.rejectedCount
+        ? `Skipped ${parsed.rejectedCount} invalid event${parsed.rejectedCount === 1 ? "" : "s"}, so there's nothing to import. Each event needs a title and a start date.`
+        : "This .ics file has no events to import.")
     } catch {
       setFileError("Couldn’t read this calendar file. Try choosing the .ics file again.")
     } finally {

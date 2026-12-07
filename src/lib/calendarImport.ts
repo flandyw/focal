@@ -375,7 +375,8 @@ function rruleDates(rule: string, start: string, last: string, beforeUntil: (dat
       candidates = (byMonthDay ?? [startDay.getUTCDate()]).map((day) => day > 0 ? day : daysInMonth + 1 + day)
         .filter((day) => day >= 1 && day <= daysInMonth).map((day) => periodStart + (day - 1) * DAY_MS)
     }
-    if (periodStart > end) return dates
+    // `!(<=)` also stops on NaN, e.g. an INTERVAL so large Date.UTC overflows.
+    if (!(periodStart <= end)) return dates
     for (const time of [...new Set(candidates)].sort((a, b) => a - b)) {
       if (time < first) continue
       const date = compactDate(time)

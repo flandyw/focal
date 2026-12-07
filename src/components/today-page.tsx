@@ -15,7 +15,7 @@ import { isCompletedSac } from "../lib/sac"
 import { isPaused, isRunning, type CanonicalStudySession } from "../lib/sync/sessionContract"
 import type { LearningWorkspace } from "../lib/learning-workspace"
 import { localDate } from "../lib/local-date"
-import { formatExamLabel, getExamStart, type Timetable } from "../lib/timetable"
+import { formatExamLabel, isUpcoming, type Timetable } from "../lib/timetable"
 import type { AppView } from "../lib/app-view"
 import { cn, count } from "../lib/utils"
 
@@ -115,11 +115,13 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
   const totalStreak = streak + (todayMinutes > 0 ? 1 : 0)
 
   const tracked = new Set(data.trackedExamIds)
+  const currentTime = new Date(now)
   const upcoming = [
-    ...data.sacRecords.filter((sac) => !isCompletedSac(sac)).map((sac) => ({ id: sac.id, date: localDate(new Date(sac.scheduledAt)), label: `${sac.subject} · ${sac.title}`, kind: "SAC" })),
-    ...(timetable?.exams ?? []).filter((exam) => tracked.has(exam.id)).map((exam) => ({ id: exam.id, date: localDate(getExamStart(exam)), label: formatExamLabel(exam), kind: "Exam" })),
-  ].filter((item) => item.date > today).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 5)
+    ...data.sacRecords.filter((sac) => !isCompletedSac(sac)).map((sac) => ({ id: sac.id, date: sac.scheduledAt.slice(0, 10), label: `${sac.subject} · ${sac.title}`, kind: "SAC" })),
+    ...(timetable?.exams ?? []).filter((exam) => tracked.has(exam.id) && isUpcoming(exam, currentTime)).map((exam) => ({ id: exam.id, date: exam.date < today ? today : exam.date, label: formatExamLabel(exam), kind: "Exam" })),
+  ].filter((item) => item.date >= today).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 5)
   const next = upcoming[0]
+  const nextIn = next ? daysUntil(next.date, today) : null
 
   // Latest papers with the change from the previous paper in the same subject.
   const papers = useMemo(() => {
@@ -143,7 +145,7 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
         <StatTile icon={Clock} tone={todayTarget && todayMinutes >= todayTarget ? "success" : "default"} label="Studied today" value={hours(todayMinutes)} hint={todayTarget ? `${todayMinutes >= todayTarget ? "Target met" : `${hours(todayTarget - todayMinutes)} to go`} · ${hours(todayTarget)} target` : plan.plannedMinutes ? `Rest day · ${hours(plan.plannedMinutes)} planned` : "Rest day"} />
         <StatTile icon={CalendarRange} label="This week" value={hours(weekMinutes)} hint={`${days.filter((day) => day.minutes > 0).length} of 7 days active`} spark={days.map((day) => day.minutes)} onClick={() => onNavigate("progress")} />
         <StatTile icon={Flame} tone={totalStreak ? "warning" : "default"} label="Streak" value={count(totalStreak, "day")} hint={totalStreak ? (todayMinutes ? "Kept going today" : "Log a bit of study to keep it going") : "Start your streak today"} />
-        <StatTile icon={Hourglass} tone={next && daysUntil(next.date, today) <= 3 ? "danger" : "default"} label="Next up" value={next ? `${daysUntil(next.date, today)}d` : "—"} hint={next ? next.label : "No exams or SACs tracked yet"} onClick={next ? () => next.kind === "SAC" ? onOpenSac(next.id) : onNavigate("exams") : undefined} />
+        <StatTile icon={Hourglass} tone={nextIn !== null && nextIn <= 3 ? "danger" : "default"} label="Next up" value={nextIn === null ? "—" : nextIn === 0 ? "Today" : `${nextIn}d`} hint={next ? next.label : "No exams or SACs tracked yet"} onClick={next ? () => next.kind === "SAC" ? onOpenSac(next.id) : onNavigate("exams") : undefined} />
       </StatGrid>
 
       <AIOverview area="today" fingerprint={`${dueMistakes}:${items.length}:${done}:${next?.id ?? ""}`} />
@@ -243,7 +245,7 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
                       <Badge variant={item.kind === "Exam" ? "default" : "secondary"}>{item.kind}</Badge>
                       <span className="truncate">{item.label}</span>
                     </span>
-                    <Badge variant={away <= 3 ? "warning" : "outline"} className="shrink-0 tabular-nums">{away === 1 ? "Tomorrow" : `${away} days`}</Badge>
+                    <Badge variant={away <= 3 ? "warning" : "outline"} className="shrink-0 tabular-nums">{away === 0 ? "Today" : away === 1 ? "Tomorrow" : `${away} days`}</Badge>
                   </button>
                 </li>
               )

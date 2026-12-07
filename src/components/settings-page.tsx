@@ -304,9 +304,14 @@ function SubjectsSection({ subjects, selectedSubjects, completedSubjects, subjec
   current: string[]
 }) {
   const [custom, setCustom] = useState("")
-  const [customError, setCustomError] = useState("")
+  const [showDuplicate, setShowDuplicate] = useState(false)
   const [year, setYear] = useState(() => new Date().getFullYear())
   const [finishing, setFinishing] = useState<string[]>([])
+  const next = custom.trim()
+  const duplicate = next && selectedSubjects.find((name) => sameStudySubject(name, next))
+  const customError = showDuplicate && duplicate
+    ? current.includes(duplicate) ? `${duplicate} is already in your subjects.` : `${duplicate} is archived. Resume it below.`
+    : ""
   const years = [...new Set(completedSubjects.map((subject) => subjectCompletionYears[subject]))].sort((a, b) => b - a)
   const selectedForArchive = current.filter((subject) => finishing.includes(subject))
   const archiveCount = selectedForArchive.length
@@ -343,19 +348,18 @@ function SubjectsSection({ subjects, selectedSubjects, completedSubjects, subjec
           <SubjectCombobox subjects={vceChoices} preferredSubjects={[]} value="" onValueChange={(subject) => { if (vceChoices.includes(subject)) onSubjectsChange([...selectedSubjects, subject]) }} className="w-full" placeholder="Search VCE subjects" />
           <form className="grid gap-2" onSubmit={(event) => {
             event.preventDefault()
-            const next = custom.trim()
             if (!next) return
-            const existing = selectedSubjects.find((name) => sameStudySubject(name, next))
-            if (existing) {
-              setCustomError(completedSubjects.includes(existing) ? `${existing} is archived. Resume it below.` : `${existing} is already in your subjects.`)
+            if (duplicate) {
+              setShowDuplicate(true)
               return
             }
             onSubjectsChange([...selectedSubjects, next])
             setCustom("")
+            setShowDuplicate(false)
           }}>
             <div className="flex gap-2">
-              <Input autoComplete="off" value={custom} onChange={(event) => { setCustom(event.target.value); setCustomError("") }} placeholder="Custom subject" aria-label="Custom subject name" aria-invalid={Boolean(customError)} aria-describedby={customError ? "custom-subject-error" : undefined} />
-              <Button type="submit" variant="outline" disabled={!custom.trim()}><Plus />Add</Button>
+              <Input autoComplete="off" value={custom} onChange={(event) => { setCustom(event.target.value); setShowDuplicate(false) }} placeholder="Custom subject" aria-label="Custom subject name" aria-invalid={Boolean(customError)} aria-describedby={customError ? "custom-subject-error" : undefined} />
+              <Button type="submit" variant="outline" disabled={!next}><Plus />Add</Button>
             </div>
             {customError && <FieldError id="custom-subject-error">{customError}</FieldError>}
           </form>

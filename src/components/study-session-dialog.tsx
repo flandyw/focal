@@ -59,7 +59,8 @@ export function StudySessionDialog({ session, subjects, onClose, onEdit, onDupli
     else onClose()
   }
   const options = studySubjectOptions([...subjects, ...blocks.map((block) => block.subject)])
-  const lastSubject = blocks.at(-1)?.subject ?? ""
+  // Blocks are saved in time order, so a new one follows the latest end, not the last row.
+  const latest = blocks.filter((block) => Number.isFinite(Date.parse(block.end))).reduce<typeof blocks[number] | undefined>((best, block) => !best || Date.parse(block.end) > Date.parse(best.end) ? block : best, undefined)
   const totalMinutes = blocks.reduce((sum, block) => sum + Math.max(0, (Date.parse(block.end) - Date.parse(block.start)) / 60_000 || 0), 0)
 
   function updateBlock(id: string, patch: Partial<{ start: string; end: string; subject: string }>) {
@@ -205,9 +206,10 @@ export function StudySessionDialog({ session, subjects, onClose, onEdit, onDupli
                   </div>
                 </div>
               ))}
-              <Button variant="outline" disabled={blocks.length >= 100 || !Number.isFinite(Date.parse(blocks.at(-1)?.end ?? ""))} onClick={() => {
-                const start = Date.parse(blocks.at(-1)!.end) + 15 * 60_000
-                setBlocks((current) => [...current, { id: crypto.randomUUID(), start: localTime(new Date(start).toISOString()), end: localTime(new Date(start + 30 * 60_000).toISOString()), subject: lastSubject }])
+              <Button variant="outline" disabled={blocks.length >= 100 || !latest} onClick={() => {
+                if (!latest) return
+                const start = Date.parse(latest.end) + 15 * 60_000
+                setBlocks((current) => [...current, { id: crypto.randomUUID(), start: localTime(new Date(start).toISOString()), end: localTime(new Date(start + 30 * 60_000).toISOString()), subject: latest.subject }])
               }}><Plus />Add time block</Button>
             </div>
             <Field><FieldLabel htmlFor="session-notes">Notes <span className="text-muted-foreground">(optional)</span></FieldLabel><Textarea id="session-notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>

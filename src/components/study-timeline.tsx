@@ -722,7 +722,7 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
             {ticks.map((minute) => {
               const at = (minute - from) / span * 100
               // An hour label under the "now" pill or the drag readout would only be overprinted.
-              const covered = (bubble ? [bubble.at] : isToday && now >= from && now <= to ? [now] : []).some((mark) => Math.abs(mark - minute) / span * width < (bubble ? 70 : 40))
+              const covered = (bubble ? [bubble.at] : isToday && now >= from && now <= to ? [now] : []).some((mark) => Math.abs(mark - minute) / span * width < (bubble ? 70 : 58))
               if (covered) return null
               return <span className={cn("absolute top-1.5", at < 3 ? "pl-1.5" : at > 97 ? "-translate-x-full pr-1.5" : "-translate-x-1/2")} key={minute} style={{ left: `${at}%` }}>{clock(minute)}</span>
             })}
@@ -777,7 +777,8 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
             className="relative cursor-crosshair touch-pan-y overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
             tabIndex={0}
             onKeyDown={(event) => {
-              if (busy || adjust) return
+              // Leave modified keys (copy, browser back…) to the browser; Shift still reaches "+".
+              if (busy || adjust || event.ctrlKey || event.metaKey || event.altKey) return
               if (event.key === "Escape") selectionMode(false)
               else if (event.key === "c" || event.key === "v") { selectionMode(false); setRazor(event.key === "c") }
               else if (event.key === "+" || event.key === "=") zoomBy(0.5)
@@ -788,7 +789,10 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
                 const delta = span * (event.key === "ArrowLeft" ? -0.2 : 0.2)
                 setView(clampWindow({ start: from + delta, end: to + delta }))
               }
-              else if (event.key === "PageUp" || event.key === "PageDown") onDateChange(shiftDate(date, event.key === "PageUp" ? -1 : 1))
+              else if (event.target === event.currentTarget && (event.key === "PageUp" || event.key === "PageDown")) {
+                event.preventDefault()
+                onDateChange(shiftDate(date, event.key === "PageUp" ? -1 : 1))
+              }
             }}
             onPointerCancel={() => setDrag(null)}
             onPointerDown={pointerDown}

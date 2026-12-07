@@ -28,7 +28,7 @@ import { useTickingNow } from "../hooks/use-ticking-now"
 import { canonicalNow } from "../lib/study-session-sync"
 import { formatExamTitle, formatReferenceName, validateAttempt, validateQuestionResults, type AssessmentReference, type ExamAttempt, type QuestionResult } from "../lib/exam-data"
 import { buildCompanyExamSuggestions, buildExamSuggestions, findLatestAttempt, type ExamSuggestion } from "../lib/exam-suggestions"
-import { getKnownExamConditions } from "../lib/exam-conditions"
+import { getKnownExamConditions, type KnownExamConditions } from "../lib/exam-conditions"
 import { formatTimer, getExamClock, type ExamClock } from "../lib/exam-timer"
 import { loadAppData } from "../lib/storage"
 import { firstPreferredSubject, prioritiseSubjects } from "../lib/subjects"
@@ -126,14 +126,28 @@ function Stat({ label, value, tone }: { label: string; value: string; tone?: "wa
   )
 }
 
+function subjectPaperOptions(subjectName: string, references: AssessmentReference[]) {
+  return [...new Set(references
+    .filter((item) => item.studyName.toLowerCase() === subjectName.trim().toLowerCase())
+    .map((item) => formatReferenceName(item.name)))].toSorted()
+}
+
+function shouldShowPaper(subjectName: string, options: string[]) {
+  return isTwoPaperMathematics(subjectName) || options.length === 0 || options.some((option) => /\b(?:exam|paper)\s*[12]\b/i.test(option))
+}
+
 export function ExamTimerMode({ progression, onProgressionChange, attempts, references, studies, preferredSubjects, initialExam, activeSession, saveStatus, syncAction, onLeave, onSessionChange, onSave }: ExamTimerModeProps) {
   const session = activeSession ?? null
   const now = useTickingNow(session && session.pausedAt === undefined ? 1000 : 30_000)
-  const [subject, setSubject] = useState(initialExam?.subject ?? firstPreferredSubject(references.map((item) => item.studyName), preferredSubjects))
+  const defaultSubject = initialExam?.subject ?? firstPreferredSubject(references.map((item) => item.studyName), preferredSubjects)
+  const [subject, setSubject] = useState(defaultSubject)
   const [provider, setProvider] = useState(initialExam?.provider ?? "VCAA")
   const [examYear, setExamYear] = useState(initialExam?.examYear ?? now.getFullYear())
   const [paper, setPaper] = useState(initialExam?.paper ?? "")
-  const initialConditions = getKnownExamConditions(initialExam?.subject ?? "", initialExam?.paper ?? "")
+  const subjects = useMemo(() => prioritiseSubjects(references.map((item) => item.studyName), preferredSubjects), [preferredSubjects, references])
+  const paperOptions = useMemo(() => subjectPaperOptions(subject, references), [references, subject])
+  const showPaper = shouldShowPaper(subject, paperOptions)
+  const initialConditions = getKnownExamConditions(defaultSubject, showPaper ? (initialExam?.paper ?? "") : "")
   const [readingMinutes, setReadingMinutes] = useState(initialExam?.readingMinutes ?? initialConditions?.readingMinutes ?? 15)
   const [writingMinutes, setWritingMinutes] = useState(initialExam?.writingMinutes ?? initialConditions?.writingMinutes ?? 120)
   const [marks, setMarks] = useState(initialExam?.marks ?? initialConditions?.marks ?? 100)
@@ -147,7 +161,7 @@ export function ExamTimerMode({ progression, onProgressionChange, attempts, refe
   const [completedAt, setCompletedAt] = useState(today)
   const [markingError, setMarkingError] = useState<string | null>(null)
   const [questionResults, setQuestionResults] = useState<QuestionResult[]>([])
-  const lastAutofilledKey = useRef<string | null>(null)
+  const autofilledConditions = useRef<KnownExamConditions | null>(initialExam ? null : initialConditions)
   const history = useMemo(() => loadAppData(), [])
   const suggestions = useMemo(
     () => buildExamSuggestions(attempts, references, preferredSubjects, 4, studies),
@@ -163,27 +177,39 @@ export function ExamTimerMode({ progression, onProgressionChange, attempts, refe
   const reportUrl = study?.resources.find((resource) => resource.kind === "report" && resource.year === year)?.url
   const paperUrl = study?.resources.find((resource) => resource.kind === "exam" && resource.year === year && (!session?.paper || resource.label.toLowerCase().includes(session.paper.toLowerCase()) || session.paper.toLowerCase().includes(resource.label.toLowerCase())))?.url
 
-  useEffect(() => {
-    if (session || !paper.trim()) return
-    const conditions = getKnownExamConditions(subject, paper)
-    if (!conditions) return
-    const key = `${subject.trim().toLowerCase()}\u0000${paper.trim().toLowerCase()}`
-    if (lastAutofilledKey.current === key) return
-    lastAutofilledKey.current = key
-    setReadingMinutes(conditions.readingMinutes)
-    setWritingMinutes(conditions.writingMinutes)
-    setMarks(conditions.marks)
-    setRawMax(conditions.marks)
-  }, [paper, session, subject])
+  function applyConditions(nextSubject: string, nextPaper: string) {
+    const nextShowPaper = shouldShowPaper(nextSubject, subjectPaperOptions(nextSubject, references))
+    const effectivePaper = nextShowPaper ? nextPaper : ""
+    const conditions = nextShowPaper && !effectivePaper.trim() ? null : getKnownExamConditions(nextSubject, effectivePaper)
+    if (conditions) {
+      setReadingMinutes(conditions.readingMinutes)
+      setWritingMinutes(conditions.writingMinutes)
+      setMarks(conditions.marks)
+      setRawMax(conditions.marks)
+      autofilledConditions.current = conditions
+    } else if (
+      autofilledConditions.current &&
+      readingMinutes === autofilledConditions.current.readingMinutes &&
+      writingMinutes === autofilledConditions.current.writingMinutes &&
+      marks === autofilledConditions.current.marks
+    ) {
+      setReadingMinutes(15)
+      setWritingMinutes(120)
+      setMarks(100)
+      setRawMax(100)
+      autofilledConditions.current = null
+    }
+  }
 
-  const subjects = useMemo(() => prioritiseSubjects(references.map((item) => item.studyName), preferredSubjects), [preferredSubjects, references])
-  const paperOptions = useMemo(
-    () => [...new Set(references
-      .filter((item) => item.studyName.toLowerCase() === subject.trim().toLowerCase())
-      .map((item) => formatReferenceName(item.name)))].toSorted(),
-    [references, subject],
-  )
-  const showPaper = isTwoPaperMathematics(subject) || paperOptions.length === 0 || paperOptions.some((option) => /\b(?:exam|paper)\s*[12]\b/i.test(option))
+  function changeSubject(next: string) {
+    setSubject(next)
+    applyConditions(next, paper)
+  }
+
+  function changePaper(next: string) {
+    setPaper(next)
+    applyConditions(subject, next)
+  }
   const clock = session ? getExamClock(session, now.getTime()) : null
   const paused = session?.pausedAt !== undefined
   const tabReadout = !clock ? "" : paused ? "Paused" : clock.phase === "overtime" ? `+${formatTimer(clock.overtimeSeconds)}` : formatTimer(clock.remainingSeconds)
@@ -195,7 +221,9 @@ export function ExamTimerMode({ progression, onProgressionChange, attempts, refe
   }, [tabReadout])
 
   function applySuggestion(suggestion: ExamSuggestion) {
-    const conditions = getKnownExamConditions(suggestion.subject, suggestion.paper)
+    const nextShowPaper = shouldShowPaper(suggestion.subject, subjectPaperOptions(suggestion.subject, references))
+    const conditions = getKnownExamConditions(suggestion.subject, nextShowPaper ? suggestion.paper : "")
+    autofilledConditions.current = null
     setSubject(suggestion.subject)
     setProvider(suggestion.provider)
     setExamYear(suggestion.examYear)
@@ -315,11 +343,11 @@ export function ExamTimerMode({ progression, onProgressionChange, attempts, refe
                 <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
                   <Field>
                     <FieldLabel htmlFor="exam-mode-subject">Subject</FieldLabel>
-                    <SubjectCombobox subjects={subjects} preferredSubjects={preferredSubjects} value={subject} onValueChange={setSubject} id="exam-mode-subject" allowCustom required placeholder="Search or enter a subject" />
+                    <SubjectCombobox subjects={subjects} preferredSubjects={preferredSubjects} value={subject} onValueChange={changeSubject} id="exam-mode-subject" allowCustom required placeholder="Search or enter a subject" />
                   </Field>
                   {showPaper && <Field>
                     <FieldLabel htmlFor="exam-mode-paper">Paper</FieldLabel>
-                    <Input id="exam-mode-paper" autoComplete="off" list="exam-mode-paper-options" value={paper} onChange={(event) => setPaper(event.target.value)} placeholder="e.g. Exam 1" />
+                    <Input id="exam-mode-paper" autoComplete="off" list="exam-mode-paper-options" value={paper} onChange={(event) => changePaper(event.target.value)} placeholder="e.g. Exam 1" />
                     <datalist id="exam-mode-paper-options">{paperOptions.map((item) => <option key={item} value={item} />)}</datalist>
                   </Field>}
                   <Field>
@@ -335,15 +363,15 @@ export function ExamTimerMode({ progression, onProgressionChange, attempts, refe
                 <div className="grid grid-cols-3 gap-3 border-t pt-5">
                   <Field>
                     <FieldLabel htmlFor="exam-mode-reading">Reading (min)</FieldLabel>
-                    <Input id="exam-mode-reading" type="number" inputMode="numeric" min="0" max="180" value={Number.isFinite(readingMinutes) ? readingMinutes : ""} onChange={(event) => setReadingMinutes(event.target.valueAsNumber)} required />
+                    <Input id="exam-mode-reading" type="number" inputMode="numeric" min="0" max="180" value={Number.isFinite(readingMinutes) ? readingMinutes : ""} onChange={(event) => { autofilledConditions.current = null; setReadingMinutes(event.target.valueAsNumber) }} required />
                   </Field>
                   <Field>
                     <FieldLabel htmlFor="exam-mode-writing">Writing (min)</FieldLabel>
-                    <Input id="exam-mode-writing" type="number" inputMode="numeric" min="1" max="360" value={Number.isFinite(writingMinutes) ? writingMinutes : ""} onChange={(event) => setWritingMinutes(event.target.valueAsNumber)} required />
+                    <Input id="exam-mode-writing" type="number" inputMode="numeric" min="1" max="360" value={Number.isFinite(writingMinutes) ? writingMinutes : ""} onChange={(event) => { autofilledConditions.current = null; setWritingMinutes(event.target.valueAsNumber) }} required />
                   </Field>
                   <Field>
                     <FieldLabel htmlFor="exam-mode-marks">Marks</FieldLabel>
-                    <Input id="exam-mode-marks" type="number" inputMode="numeric" min="1" max="500" value={Number.isFinite(marks) ? marks : ""} onChange={(event) => setMarks(event.target.valueAsNumber)} required />
+                    <Input id="exam-mode-marks" type="number" inputMode="numeric" min="1" max="500" value={Number.isFinite(marks) ? marks : ""} onChange={(event) => { autofilledConditions.current = null; setMarks(event.target.valueAsNumber) }} required />
                   </Field>
                 </div>
 

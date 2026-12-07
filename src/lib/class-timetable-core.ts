@@ -262,6 +262,11 @@ function isDateInHoliday(date: Date, holidays: SchoolHoliday[]): boolean {
   return holidays.some((h) => dateStr >= h.startDate && dateStr <= h.endDate)
 }
 
+function isSchoolDay(date: Date, holidays: SchoolHoliday[], weekendTimetables: boolean): boolean {
+  const weekend = date.getDay() === 0 || date.getDay() === 6
+  return (weekendTimetables || !weekend) && !isDateInHoliday(date, holidays)
+}
+
 /**
  * Count weekdays (Mon–Fri) between two local-midnight dates, excluding the start date
  * and including the end date. Counts only school days, skipping weekends.
@@ -279,11 +284,71 @@ function countSchoolDaysBetween(
   // cycles are short; upgrade to merged date ranges only if multi-decade spans matter.
   while (cursor < end) {
     cursor.setDate(cursor.getDate() + 1)
-    const weekend = cursor.getDay() === 0 || cursor.getDay() === 6
-    if ((weekendTimetables || !weekend) && !isDateInHoliday(cursor, holidays)) count++
+    if (isSchoolDay(cursor, holidays, weekendTimetables)) count++
   }
 
   return count
+}
+
+/** Find `from` if it is a school day, or the earliest upcoming school day within a year. */
+export function getNextSchoolDay(
+  from: Date,
+  holidays: SchoolHoliday[],
+  weekendTimetables = false,
+): Date | null {
+  const cursor = new Date(from.getFullYear(), from.getMonth(), from.getDate())
+  // ponytail: scans up to a year ahead; sufficient for any real school holiday calendar.
+  for (let i = 0; i <= 366; i++) {
+    if (isSchoolDay(cursor, holidays, weekendTimetables)) return cursor
+    cursor.setDate(cursor.getDate() + 1)
+  }
+  return null
+}
+
+/**
+ * Compute a `day1Starts` date (YYYY-MM-DD) so that `date` lands on `dayLabel`
+ * (1-based) in the cycle, skipping weekends (when `weekendTimetables` is false)
+ * and holidays. When `preserveFrom` is an earlier valid date, the result stays
+ * on or before `preserveFrom` so already-scheduled past dates are not hidden.
+ */
+export function getDay1StartsForDate(
+  date: Date,
+  dayLabel: TimetableDayLabel,
+  holidays: SchoolHoliday[],
+  weekendTimetables = false,
+  cycleLength = 10,
+  preserveFrom?: string,
+): string | null {
+  const length = Number.isInteger(cycleLength) && cycleLength >= 1 ? cycleLength : 10
+  if (!Number.isInteger(dayLabel) || dayLabel < 1 || dayLabel > length) return null
+  const anchor = new Date(date.getFullYear(), date.getMonth(), date.getDate())
+  if (!isSchoolDay(anchor, holidays, weekendTimetables)) return null
+
+  const preserved = preserveFrom ? parseLocalDate(preserveFrom) : null
+  if (preserved && preserved < anchor) {
+    const cursor = new Date(preserved.getFullYear(), preserved.getMonth(), preserved.getDate())
+    let count = countSchoolDaysBetween(cursor, anchor, holidays, weekendTimetables)
+    if ((count % length) + 1 === dayLabel) return localDate(cursor)
+    // ponytail: day-by-day backward scan keeps overlapping holidays exact; capped at 10 years.
+    for (let steps = 0; steps < 3650; steps++) {
+      const prevWasSchoolDay = isSchoolDay(cursor, holidays, weekendTimetables)
+      cursor.setDate(cursor.getDate() - 1)
+      if (prevWasSchoolDay) count++
+      if ((count % length) + 1 === dayLabel && isSchoolDay(cursor, holidays, weekendTimetables)) {
+        return localDate(cursor)
+      }
+    }
+    return null
+  }
+
+  const cursor = new Date(anchor)
+  let remaining = dayLabel - 1
+  // ponytail: day-by-day backward scan keeps overlapping holidays exact; capped at 10 years.
+  for (let steps = 0; remaining > 0 && steps < 3650; steps++) {
+    cursor.setDate(cursor.getDate() - 1)
+    if (isSchoolDay(cursor, holidays, weekendTimetables)) remaining--
+  }
+  return remaining === 0 ? localDate(cursor) : null
 }
 
 function parseLocalDate(value: string): Date | null {

@@ -12,13 +12,16 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "./
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "./ui/field"
 import { Input } from "./ui/input"
 import { Progress } from "./ui/progress"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select"
 import { Textarea } from "./ui/textarea"
 import { DiscardChangesDialog } from "./discard-changes-dialog"
 import { WorkspacePage, WorkspaceSplit } from "./workspace-layout"
 import {
   TIMETABLE_SCREENSHOT_PROMPT,
   defaultClassTimetable,
+  getDay1StartsForDate,
   getDayLabelForDate,
+  getNextSchoolDay,
   getTimetablePeriodError,
   isTimetableBreakLabel,
   parseTimetableImport,
@@ -242,7 +245,13 @@ export function ClassTimetablePage({ config, subjects, onChange }: {
         </>
       )}
       {importOpen ? <ImportDialog current={config ?? defaultClassTimetable()} onClose={() => setImportOpen(false)} onImport={(next) => { const previous = config; onChange(next); setSelectedDay(1); setImportOpen(false); toast("Timetable imported", previous ? { duration: 8000, action: { label: "Undo", onClick: () => onChange(previous) } } : undefined) }} /> : null}
-      {settingsOpen && config ? <SettingsDialog config={config} onClose={() => setSettingsOpen(false)} onSave={(next) => { onChange(next); setSettingsOpen(false); toast("Cycle settings saved") }} /> : null}
+      {settingsOpen && config ? <SettingsDialog config={config} dateKey={dateKey} onClose={() => setSettingsOpen(false)} onSave={(next) => {
+        onChange(next)
+        const nextToday = getDayLabelForDate(date, next.day1Starts, next.holidays, next.cycleLength, next.weekendTimetables)
+        if (nextToday && nextToday !== today) setSelectedDay(nextToday)
+        setSettingsOpen(false)
+        toast("Cycle settings saved")
+      }} /> : null}
       {editor ? <PeriodDialog editor={editor} config={config} subjects={subjects} onClose={() => setEditor(null)} onSave={(period, additionalDays) => {
         const timetable = config ?? defaultClassTimetable()
         const current = dayPeriods(timetable, editor.day)
@@ -421,14 +430,20 @@ function PeriodDialog({ editor, config, subjects, onClose, onSave, onDelete }: {
   )
 }
 
-function SettingsDialog({ config, onClose, onSave }: { config: TimetableConfig; onClose: () => void; onSave: (config: TimetableConfig) => void }) {
+function SettingsDialog({ config, dateKey, onClose, onSave }: { config: TimetableConfig; dateKey: string; onClose: () => void; onSave: (config: TimetableConfig) => void }) {
   const [start, setStart] = useState(config.day1Starts)
   const [length, setLength] = useState(String(config.cycleLength ?? 10))
   const [weekends, setWeekends] = useState(Boolean(config.weekendTimetables))
   const cycle = Number(length)
-  const valid = start && Number.isInteger(cycle) && cycle >= 1 && cycle <= 60
+  const cycleValid = Number.isInteger(cycle) && cycle >= 1 && cycle <= 60
+  const valid = Boolean(start) && cycleValid
   const removed = config.entries.filter((entry) => entry.dayLabel > cycle).reduce((sum, entry) => sum + entry.periods.length, 0)
   const [confirmingClose, setConfirmingClose] = useState(false)
+  const [year, month, day] = dateKey.split("-").map(Number)
+  const anchor = getNextSchoolDay(new Date(year, month - 1, day), config.holidays, weekends)
+  const anchorIsToday = anchor ? localDate(anchor) === dateKey : false
+  const anchorDayLabel = anchor && valid ? getDayLabelForDate(anchor, start, config.holidays, cycle, weekends) : null
+  const dayOptions = cycleValid ? Array.from({ length: cycle }, (_, i) => ({ value: String(i + 1), label: `Day ${i + 1}` })) : []
   function requestClose() { if (start !== config.day1Starts || length !== String(config.cycleLength ?? 10) || weekends !== Boolean(config.weekendTimetables)) setConfirmingClose(true); else onClose() }
   return (
     <Dialog open onOpenChange={(open) => { if (!open) requestClose() }}>
@@ -436,6 +451,34 @@ function SettingsDialog({ config, onClose, onSave }: { config: TimetableConfig; 
         <DialogHeader><DialogTitle>Timetable cycle</DialogTitle><DialogDescription>Your cycle repeats on school days, and pauses over holidays until school is back.</DialogDescription></DialogHeader>
         <form className="contents" onSubmit={(event) => { event.preventDefault(); if (valid) onSave({ ...config, day1Starts: start, cycleLength: cycle, weekendTimetables: weekends, dayToWeekday: undefined, entries: config.entries.filter((entry) => entry.dayLabel <= cycle) }) }}>
           <FieldGroup>
+            {anchor ? (
+              <Field>
+                <FieldLabel htmlFor="tt-current-day">
+                  {anchorIsToday ? "Today is" : `Next school day (${anchor.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" })}) is`}
+                </FieldLabel>
+                <Select
+                  disabled={!cycleValid}
+                  items={dayOptions}
+                  value={anchorDayLabel ? String(anchorDayLabel) : ""}
+                  onValueChange={(value) => {
+                    const next = Number(value)
+                    if (!Number.isInteger(next) || next < 1) return
+                    const computed = getDay1StartsForDate(anchor, next, config.holidays, weekends)
+                    if (computed) setStart(computed)
+                  }}
+                >
+                  <SelectTrigger id="tt-current-day" className="w-full">
+                    <SelectValue>{anchorDayLabel ? `Day ${anchorDayLabel}` : "Choose a day to align"}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {dayOptions.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+                <FieldDescription>
+                  Updates Day 1 starts to match, skipping {weekends ? "holidays" : "weekends and holidays"}.
+                </FieldDescription>
+              </Field>
+            ) : null}
             <Field><FieldLabel htmlFor="tt-day1">Day 1 starts</FieldLabel><Input id="tt-day1" required type="date" value={start} onChange={(e) => setStart(e.target.value)} /></Field>
             <Field><FieldLabel htmlFor="tt-cycle">Days in the cycle</FieldLabel><Input id="tt-cycle" required max={60} min={1} type="number" inputMode="numeric" value={length} onChange={(e) => setLength(e.target.value)} /><FieldDescription>Choose between 1 and 60 school days.</FieldDescription></Field>
             <Label className="flex items-center gap-3 text-sm"><Checkbox checked={weekends} onCheckedChange={(checked) => setWeekends(checked)} />Include weekends as school days</Label>

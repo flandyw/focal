@@ -47,6 +47,8 @@ export function SubjectBreakdownChart({ data }: SubjectBreakdownChartProps) {
     )
   }
 
+  const formatShare = (minutes: number) => `${Math.round((minutes / totalMinutes) * 100)}%`
+
   return (
     <section className="h-full rounded-lg border border-border bg-card p-4 sm:p-5">
       <h3 className="focal-section-title mb-4">Subject breakdown</h3>
@@ -95,7 +97,7 @@ export function SubjectBreakdownChart({ data }: SubjectBreakdownChartProps) {
                     : `${Math.floor(item.minutes / 60)}h ${item.minutes % 60}m`}
                 </span>
                 <span className="text-micro tabular-nums text-muted-foreground/70 w-8 text-right shrink-0">
-                  {item.percentage}%
+                  {formatShare(item.minutes)}
                 </span>
               </div>
             )
@@ -111,7 +113,7 @@ export function SubjectBreakdownChart({ data }: SubjectBreakdownChartProps) {
             const h = Math.floor(d.minutes / 60)
             const m = d.minutes % 60
             const time = h > 0 ? `${h}h ${m}m` : `${m}m`
-            return `${i > 0 ? "; " : ""}${name} ${time} (${d.percentage}%)`
+            return `${i > 0 ? "; " : ""}${name} ${time} (${formatShare(d.minutes)})`
           })
           .join("")}
         .

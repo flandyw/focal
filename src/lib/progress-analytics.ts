@@ -13,7 +13,6 @@ export interface StudyTimePoint {
 export interface SubjectMinutes {
   subjectId: string
   minutes: number
-  percentage: number
 }
 
 export interface ConsistencyDay {
@@ -191,7 +190,6 @@ function getTimeTrends(completed: SessionAnalytics[]): StudyTimePoint[] {
 
 function getSubjectBreakdown(completed: SessionAnalytics[]): SubjectMinutes[] {
   const subjectMinutes = new Map<string, number>()
-  let total = 0
 
   completed.forEach(({ minutes, subjectIds, shares }) => {
     if (minutes <= 0) return
@@ -202,15 +200,11 @@ function getSubjectBreakdown(completed: SessionAnalytics[]): SubjectMinutes[] {
         subjectMinutes.set(id, (subjectMinutes.get(id) ?? 0) + shares[index])
       })
     }
-    total += minutes
   })
 
   return Array.from(subjectMinutes.entries())
-    .map(([subjectId, minutes]) => ({
-      subjectId,
-      minutes,
-      percentage: total > 0 ? Math.round((minutes / total) * 100) : 0,
-    }))
+    .filter(([, minutes]) => minutes > 0)
+    .map(([subjectId, minutes]) => ({ subjectId, minutes }))
     .sort((a, b) => b.minutes - a.minutes)
 }
 

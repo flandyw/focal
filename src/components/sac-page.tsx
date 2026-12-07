@@ -20,6 +20,7 @@ import { buildSacSubjectStats, computeSacStats, getUpcomingSacs, isCompletedSac,
 import type { SacTimerSession } from "../lib/ongoing-timers"
 import { useTickingNow } from "../hooks/use-ticking-now"
 import { localDate } from "../lib/local-date"
+import { sameStudySubject } from "../lib/studySubjects.js"
 
 type SacPageProps = {
   openTimerRequest?: number
@@ -145,8 +146,63 @@ function AwaitingSacRow({ record, onSave, onEdit }: { record: SacRecord; onSave:
   )
 }
 
+function SacMarkTarget({ records, pending }: { records: SacRecord[]; pending: SacRecord[] }) {
+  const [id, setId] = useState<string | null>(null)
+  const [target, setTarget] = useState("")
+  const [maximum, setMaximum] = useState("")
+  const options = pending.map((record) => ({ value: record.id, label: `${record.title} · ${record.subject} · ${formatDate(record.scheduledAt)}` }))
+  const assessment = pending.find((record) => record.id === id)
+  const year = assessment?.scheduledAt.slice(0, 4)
+  const completed = assessment ? records.filter((record) => sameStudySubject(record.subject, assessment.subject) && record.scheduledAt.startsWith(`${year}-`) && isCompletedSac(record)) : []
+  const validTarget = target !== "" && Number(target) >= 0 && Number(target) <= 100
+  const maxMark = Number(maximum)
+  const validMax = Number.isSafeInteger(maxMark) && maxMark > 0
+  let result = "Enter a target percentage and a whole maximum mark to see the result."
+  if (assessment && validTarget && validMax) {
+    const goal = Number(target)
+    const weight = assessment.weighting ?? 1
+    const gap = completed.reduce((sum, record) => sum + (goal - sacPercentage(record)!) * (record.weighting ?? 1), 0)
+    const needed = Math.max(0, Math.ceil(Number(((goal + gap / weight) / 100 * maxMark).toFixed(9))))
+    result = needed > maxMark ? `Even ${maxMark}/${maxMark} would not reach ${goal}%.` : `You need at least ${needed}/${maxMark} to reach ${goal}%.`
+  }
+
+  return (
+    <Card className="w-full max-w-xl">
+      <CardHeader>
+        <CardTitle>SAC mark target</CardTitle>
+        <CardDescription>Find the mark you need on one SAC to reach a target weighted average. This is based on your logged marks, not a VCAA moderation or study score estimate.</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        {options.length ? <>
+          <div className="grid min-w-0 gap-1.5">
+            <Label htmlFor="sac-target-record">SAC without a result</Label>
+            <Select items={options} value={assessment?.id ?? null} onValueChange={(value) => { setId(value); setMaximum("") }}>
+              <SelectTrigger id="sac-target-record" className="w-full min-w-0"><SelectValue placeholder="Choose a SAC" /></SelectTrigger>
+              <SelectContent>{options.map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+          {assessment ? <>
+            <p className="text-sm text-muted-foreground">Using {completed.length} completed {assessment.subject} {completed.length === 1 ? "result" : "results"} from {year}. SACs without a saved weighting count as 1; this SAC counts as {assessment.weighting ?? 1}.</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-1.5">
+                <Label htmlFor="sac-target-percent">Target average (%)</Label>
+                <Input id="sac-target-percent" type="number" inputMode="decimal" min={0} max={100} step="any" value={target} aria-invalid={target !== "" && !validTarget || undefined} onChange={(event) => setTarget(event.target.value)} />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="sac-target-maximum">Maximum mark</Label>
+                <Input id="sac-target-maximum" type="number" inputMode="numeric" min={1} step={1} value={maximum} aria-invalid={maximum !== "" && !validMax || undefined} onChange={(event) => setMaximum(event.target.value)} />
+              </div>
+            </div>
+            <p role="status" className="rounded-md border bg-muted/30 px-3 py-2 text-sm tabular-nums">{result}</p>
+          </> : null}
+        </> : <p className="text-sm text-muted-foreground">Plan a SAC without entering a result to use the calculator.</p>}
+      </CardContent>
+    </Card>
+  )
+}
+
 export function SacPage({ openTimerRequest = 0, scopedSubject, records, subjects, preferredSubjects, activeTimer, onTimerChange, onSave, onDelete }: SacPageProps) {
-  const [tab, setTab] = useState<"overview" | "timer">(() => {
+  const [tab, setTab] = useState<"overview" | "timer" | "mark-target">(() => {
     if (activeTimer || openTimerRequest) return "timer"
     try { return sessionStorage.getItem("examtrack.sac-timer") ? "timer" : "overview" } catch { return "overview" }
   })
@@ -182,10 +238,11 @@ export function SacPage({ openTimerRequest = 0, scopedSubject, records, subjects
         <Button variant="outline" onClick={() => startTimer()}><Clock3 />Start timer</Button>
         <Button onClick={() => { setEditing(null); setSheetOpen(true) }}><Plus />Plan or log SAC</Button>
       </PageHeader>
-      <Tabs value={tab} onValueChange={(value) => setTab(value as "overview" | "timer")}>
+      <Tabs value={tab} onValueChange={(value) => setTab(value as typeof tab)}>
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="timer" className="gap-1.5">Timer{activeTimer ? <span aria-hidden className={activeTimer.pausedAt ? "size-1.5 rounded-full bg-muted-foreground" : "size-1.5 rounded-full bg-primary"} /> : null}</TabsTrigger>
+          <TabsTrigger value="mark-target">Mark target</TabsTrigger>
         </TabsList>
         <TabsContent value="overview" className="mt-4 grid gap-5">
           {records.length ? <>
@@ -244,6 +301,7 @@ export function SacPage({ openTimerRequest = 0, scopedSubject, records, subjects
           </> : <Empty className="min-h-[24rem] border"><EmptyHeader><EmptyMedia variant="icon"><CalendarClock /></EmptyMedia><EmptyTitle>{scopedSubject ? `No ${scopedSubject} SACs yet` : "Track your first SAC"}</EmptyTitle><EmptyDescription>Add an upcoming SAC or log a completed one to start building your subject stats.</EmptyDescription></EmptyHeader><EmptyContent><div className="flex flex-wrap justify-center gap-2"><Button variant="outline" onClick={() => startTimer()}><Clock3 />Start timer</Button><Button onClick={() => setSheetOpen(true)}><Plus />Plan or log SAC</Button></div></EmptyContent></Empty>}
         </TabsContent>
         <TabsContent value="timer" className="mt-4"><SacTimer key={timerRecord?.id ?? "manual"} records={records} subjects={allSubjects} preferredSubjects={preferredSubjects} scopedSubject={scopedSubject} initialRecord={timerRecord} activeSession={activeTimer} onSessionChange={onTimerChange} onSave={(record) => { save(record); setTimerRecord(null); setTab("overview") }} /></TabsContent>
+        <TabsContent value="mark-target" className="mt-4"><SacMarkTarget records={records} pending={[...upcoming, ...awaiting]} /></TabsContent>
       </Tabs>
       {sheetOpen ? <SacSheet open subjects={allSubjects} preferredSubjects={preferredSubjects} scopedSubject={scopedSubject} initialRecord={editing} onOpenChange={(open) => { setSheetOpen(open); if (!open) setEditing(null) }} onSave={save} /> : null}
     </div>

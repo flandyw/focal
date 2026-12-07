@@ -17,7 +17,7 @@ const percent = (attempt: ExamAttempt) => Math.round((attempt.rawScore / attempt
 const shortDate = (date: string) => parseISO(date).toLocaleDateString("en-AU", { day: "numeric", month: "short" })
 const mean = (values: number[]) => values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : null
 
-export function SubjectOverview({ subject, attempts, learning, now, dueMistakes, onNavigate, onOpenSkills, onReview, onOpenAttempt }: {
+export function SubjectOverview({ subject, attempts, learning, now, dueMistakes, onNavigate, onOpenSkills, onReview, onOpenAttempt, onLogExam }: {
   subject: string
   attempts: ExamAttempt[]
   learning: LearningWorkspace
@@ -27,6 +27,7 @@ export function SubjectOverview({ subject, attempts, learning, now, dueMistakes,
   onOpenSkills: (subject: string, filter?: "red" | "recheck" | "unrated") => void
   onReview: () => void
   onOpenAttempt: (id: string) => void
+  onLogExam: () => void
 }) {
   const items = activeItems(learning)
   const checklists = [...groupBy(items, (item) => subjectKey(item.subject)).values()]
@@ -48,14 +49,14 @@ export function SubjectOverview({ subject, attempts, learning, now, dueMistakes,
   // Last three papers against the three before them.
   const recent = mean(scores.slice(-3)), earlier = mean(scores.slice(-6, -3))
   const points = marked.map((attempt, index) => ({ index, score: scores[index], date: shortDate(attempt.completedAt), title: attempt.title || `${attempt.provider} ${attempt.examYear} ${attempt.paper}` }))
-  const summary = scores.length ? `${count(scores.length, "marked paper")}, from ${scores[0]}% to ${scores.at(-1)}%.` : "No marked papers yet."
+  const summary = `${count(scores.length, "marked paper")}, from ${scores[0]}% to ${scores.at(-1)}%.`
 
   return (
     <WorkspacePage>
       <PageHeader icon={BookOpen} title={subject === "all" ? "Subjects" : subject} description="Your marks, skill ratings, and due reviews in one place.">
-        <Button variant="outline" onClick={() => onNavigate("sacs")}><GraduationCap data-icon="inline-start" />Assessments</Button>
-        <Button variant="outline" onClick={() => onNavigate("goals")}><Target data-icon="inline-start" />Goals</Button>
-        <Button onClick={() => onNavigate("exams")}><FileText data-icon="inline-start" />Practice</Button>
+        <Button variant="outline" className="max-sm:px-2" onClick={() => onNavigate("sacs")}><span className="inline-flex items-center gap-2"><GraduationCap />Assessments</span></Button>
+        <Button variant="outline" className="max-sm:px-2" onClick={() => onNavigate("goals")}><span className="inline-flex items-center gap-2"><Target />Goals</span></Button>
+        <Button className="max-sm:px-2" onClick={() => onNavigate("exams")}><FileText data-icon="inline-start" />Practice</Button>
       </PageHeader>
 
       <StatGrid>
@@ -68,13 +69,13 @@ export function SubjectOverview({ subject, attempts, learning, now, dueMistakes,
       {subject === "all" ? null : <AIOverview area="subject" subject={subject} fingerprint={`${dueMistakes}:${attempts.length}`} />}
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <Panel icon={ChartLine} title="Marks over time" description={summary}>
+        <Panel icon={ChartLine} title="Marks over time" description={points.length > 1 ? summary : undefined}>
           {points.length > 1 ? (
             <ChartContainer config={{ score: { label: "Mark", color: "var(--primary)" } }} className="aspect-auto h-56 w-full" role="img" aria-label={summary}>
               <AreaChart data={points} margin={{ left: 0, right: 8, top: 8, bottom: 0 }} accessibilityLayer>
                 <CartesianGrid vertical={false} />
-                <XAxis dataKey="index" tickLine={false} axisLine={false} tickMargin={8} minTickGap={32} tickFormatter={(index: number) => points[index]?.date ?? ""} />
-                <YAxis domain={[(min: number) => Math.max(0, Math.floor(min / 10) * 10 - 10), 100]} tickLine={false} axisLine={false} width={40} tickFormatter={(value) => `${value}%`} />
+                <XAxis dataKey="index" tick={{ fill: "var(--muted-foreground)" }} tickLine={false} axisLine={false} tickMargin={8} minTickGap={32} tickFormatter={(index: number) => points[index]?.date ?? ""} />
+                <YAxis domain={[(min: number) => Math.max(0, Math.floor(min / 10) * 10 - 10), 100]} tick={{ fill: "var(--muted-foreground)" }} tickLine={false} axisLine={false} width={40} tickFormatter={(value) => `${value}%`} />
                 <ChartTooltip content={({ active, payload }) => {
                   if (!active || !payload?.length) return null
                   const point = payload[0].payload as (typeof points)[number]
@@ -83,18 +84,18 @@ export function SubjectOverview({ subject, attempts, learning, now, dueMistakes,
                 <Area type="monotone" dataKey="score" stroke="var(--color-score)" strokeWidth={2} fill="var(--color-score)" fillOpacity={0.08} dot={{ r: 3, fill: "var(--color-score)" }} activeDot={{ r: 5 }} animationDuration={500} />
               </AreaChart>
             </ChartContainer>
-          ) : <EmptyState icon={ChartLine} title="Not enough papers to chart yet" description="Log two marked papers and your score trend will show up here." action={<Button size="sm" onClick={() => onNavigate("exams")}>Log a paper<ArrowRight data-icon="inline-end" /></Button>} />}
+          ) : <EmptyState icon={ChartLine} title={points.length ? "One marked paper so far" : "No marked papers yet"} description={points.length ? "Log one more marked paper to see how your marks change over time." : "Log two marked papers to see how your marks change over time."} action={<Button size="sm" onClick={onLogExam}>Log a paper<ArrowRight data-icon="inline-end" /></Button>} />}
         </Panel>
 
-        <Panel flush icon={FileText} title="Recent attempts" action={<Button variant="ghost" size="sm" onClick={() => onNavigate("exams")}>All<ArrowRight data-icon="inline-end" /></Button>}>
+        <Panel flush icon={FileText} title="Recent attempts" action={marked.length ? <Button variant="ghost" size="sm" onClick={() => onNavigate("exams")}>View all attempts<ArrowRight data-icon="inline-end" /></Button> : undefined}>
           {marked.length ? <ul>{marked.toReversed().slice(0, 5).map((attempt) => (
             <li key={attempt.id} className="border-b border-border last:border-b-0">
               <button type="button" className="focal-row-action flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5" onClick={() => onOpenAttempt(attempt.id)}>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{attempt.title || `${attempt.provider} ${attempt.examYear} ${attempt.paper}`}</span>
+                  <span className="block break-words font-medium sm:truncate">{attempt.title || `${attempt.provider} ${attempt.examYear} ${attempt.paper}`}</span>
                   <span className="block truncate text-xs text-muted-foreground">{shortDate(attempt.completedAt)} · {attempt.rawScore}/{attempt.rawMax}</span>
                 </span>
-                <Meter value={percent(attempt)} className="w-16" />
+                <Meter value={percent(attempt)} className="hidden w-16 sm:block" />
                 <span className="w-10 shrink-0 text-right font-semibold tabular-nums">{percent(attempt)}%</span>
               </button>
             </li>
@@ -102,7 +103,7 @@ export function SubjectOverview({ subject, attempts, learning, now, dueMistakes,
         </Panel>
       </div>
 
-      <Panel flush id="subjects-skills" icon={ListChecks} title="Skills" description="Jump straight to the items that need practice" action={<Button variant="ghost" size="sm" onClick={() => onOpenSkills(subject)}>Open checklist<ArrowRight data-icon="inline-end" /></Button>}>
+      <Panel flush id="subjects-skills" icon={ListChecks} title="Skills" description="Jump straight to the items that need practice" action={checklists.length ? <Button variant="ghost" size="sm" onClick={() => onOpenSkills(subject)}>Open checklist<ArrowRight data-icon="inline-end" /></Button> : undefined}>
         {checklists.length ? (
           <ul>
             {checklists.map(({ name, total, green, amber, red, recheck, unrated }) => (

@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useState, type ReactNode } from "react"
+import { memo, useCallback, useMemo, useState, type CSSProperties, type ReactNode } from "react"
 import { swipe } from "../lib/mobile"
 import { motion, useReducedMotion } from "framer-motion"
 import { Archive, ArrowDown, ArrowUp, CalendarDays, CalendarPlus, CalendarSearch, LayoutGrid, ClipboardPaste, Check, ChevronLeft, Download, ChevronRight, MoreHorizontal, Play, Plus, RotateCcw, SkipForward, Timer } from "lucide-react"
@@ -7,6 +7,7 @@ import { useTickingNow } from "../hooks/use-ticking-now"
 
 import { Badge } from "./ui/badge"
 import { Button } from "./ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "./ui/empty"
 import { Input } from "./ui/input"
@@ -95,8 +96,38 @@ const KIND_LABEL: Record<DayItem["kind"], string> = {
 /** The three open lines a day cell can afford before it starts lying about what is there. */
 const CELL_LINES = 3
 
-/** Seven days plus the week's total when the month pane has room. */
-const WEEK_GRID = "grid grid-cols-7 @xl:grid-cols-[repeat(7,minmax(0,1fr))_4.5rem]"
+/** Seven days, plus the week's total when the month has study to total and the pane has room. */
+const WEEK_GRID = "grid grid-cols-7"
+const WEEK_GRID_TOTALS = "grid grid-cols-7 @xl:grid-cols-[repeat(7,minmax(0,1fr))_4.5rem]"
+
+/** A week can carry two spanning bars before they crowd out the days' own lines. */
+const BAR_LANES = 2
+
+/** One run of a multi-day item across a week row. */
+type WeekBar = { item: DayItem; start: number; span: number; lane: number; fromBefore: boolean; toAfter: boolean }
+
+const itemKey = (item: DayItem) => `${item.kind}-${item.id}`
+const spans = (day: CalendarDay | undefined, key: string) => Boolean(day?.items.some((item) => itemKey(item) === key && !isDayItemDone(item)))
+
+/** Multi-day items drawn once per week as a bar, so a holiday is one stroke and not a chip repeated in every cell. */
+function weekBars(days: CalendarDay[], offset: number): WeekBar[] {
+  const week = days.slice(offset, offset + 7)
+  const bars: WeekBar[] = []
+  week.forEach((day, start) => {
+    for (const item of day.items) {
+      const key = itemKey(item)
+      if (!("multiDay" in item && item.multiDay) || isDayItemDone(item) || spans(week[start - 1], key)) continue
+      let span = 1
+      while (spans(week[start + span], key)) span++
+      const lane = Array.from({ length: BAR_LANES }, (_, lane) => lane)
+        .find((lane) => !bars.some((bar) => bar.lane === lane && bar.start < start + span && start < bar.start + bar.span))
+      // A third overlapping run stays in its cells as ordinary lines.
+      if (lane === undefined) continue
+      bars.push({ item, start, span, lane, fromBefore: spans(days[offset + start - 1], key), toAfter: spans(days[offset + start + span], key) })
+    }
+  })
+  return bars
+}
 
 function shiftDay(date: string, amount: number) {
   const [year, month, day] = date.split("-").map(Number)
@@ -169,8 +200,20 @@ export function CalendarPage({
   // A trailing week wholly in the next month is padding, not part of this month.
   const weeks = useMemo(() => Array.from({ length: 6 }, (_, index) => days.slice(index * 7, index * 7 + 7))
     .filter((week) => week.some((day) => day.inMonth))
-    .map((week) => ({ days: week, minutes: week.reduce((total, day) => total + day.minutes, 0) })), [days])
+    .map((week) => {
+      const bars = weekBars(days, days.indexOf(week[0]))
+      return {
+        days: week,
+        minutes: week.reduce((total, day) => total + day.minutes, 0),
+        bars,
+        barred: new Set(bars.map((bar) => itemKey(bar.item))),
+        lanes: Math.max(0, ...bars.map((bar) => bar.lane + 1)),
+      }
+    }), [days])
   const weekPeak = Math.max(1, ...weeks.map((week) => week.minutes))
+  // A column of dashes says nothing; the totals appear once there is study to total.
+  const weekGrid = weeks.some((week) => week.minutes) ? WEEK_GRID_TOTALS : WEEK_GRID
+  const nowTime = selected === localDate(now) ? now.toTimeString().slice(0, 5) : selected < localDate(now) ? "24:00" : ""
   const summary = useMemo(() => {
     const inMonth = days.filter((day) => day.inMonth)
     return {
@@ -309,6 +352,7 @@ export function CalendarPage({
             <div className="flex items-center gap-0.5">
               <Button aria-label="Previous month" title="Previous month" onClick={() => selectDay(localDate(shiftMonth(month, -1)))} size="icon-sm" variant="ghost"><ChevronLeft /></Button>
               <Button aria-label="Next month" title="Next month" onClick={() => selectDay(localDate(shiftMonth(month, 1)))} size="icon-sm" variant="ghost"><ChevronRight /></Button>
+              <Button className="ml-1" disabled={selected === localDate(now)} onClick={() => selectDay(today())} size="sm" variant="outline" aria-label="Today" title="Back to today"><RotateCcw /><span className="hidden sm:inline">Today</span></Button>
               <Popover open={dateJumpOpen} onOpenChange={setDateJumpOpen}>
                 <PopoverTrigger render={<Button size="sm" variant="outline" className="ml-1" />} aria-label="Jump to date" title="Jump to date">
                   <CalendarSearch /><span className="hidden sm:inline">Jump to date</span>
@@ -337,13 +381,18 @@ export function CalendarPage({
             {summary.assessments ? ` · ${summary.assessments} assessment${summary.assessments === 1 ? "" : "s"}` : ""}
           </p>
         </div>
-        <div data-tour="page-actions" className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap [&>button]:max-sm:h-11 [&>button]:max-sm:px-1 [&>button]:max-sm:text-xs [&>button>span]:flex [&>button>span]:items-center [&>button>span]:gap-1.5">
-          <Button aria-pressed={arranging} onClick={() => setArranging(!arranging)} variant={arranging ? "default" : "outline"}><span>{arranging ? <><Check />Done</> : <><LayoutGrid />Arrange</>}</span></Button>
-          <Button onClick={onAutoPlan} title="Schedule prep before upcoming assessments and revision for red, amber and re-check items across your study days and free periods" variant="outline"><span><CalendarPlus />Auto-plan</span></Button>
-          <Button disabled={selected === localDate(now)} onClick={() => selectDay(today())} variant="outline"><span><RotateCcw />Today</span></Button>
-          <Button onClick={() => setImportOpen(true)} aria-label="Import events" title="Import from a calendar (.ics) file or chatbot reply" variant="outline"><span><ClipboardPaste /><span>Import<span className="hidden sm:inline"> events</span></span></span></Button>
-          <Button onClick={exportCalendar} title="Download upcoming tasks, study, SACs, events and tracked exams as an .ics file for your phone or school calendar" variant="outline"><span><Download />Export</span></Button>
-          <Button onClick={() => setEventDialog({ event: null, key: Date.now() })}><span><Plus />Add event</span></Button>
+        <div data-tour="page-actions" className="flex gap-2 [&>button]:max-sm:h-11 [&>button:not([aria-label])]:max-sm:flex-1">
+          {arranging ? <Button onClick={() => setArranging(false)}><Check />Done arranging</Button> : null}
+          <Button onClick={onAutoPlan} title="Schedule prep before upcoming assessments and revision for red, amber and re-check items across your study days and free periods" variant="outline"><CalendarPlus />Auto-plan</Button>
+          <Button onClick={() => setEventDialog({ event: null, key: Date.now() })}><Plus />Add event</Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button aria-label="More calendar actions" title="Import, export and arrange" size="icon" variant="outline" className="max-sm:w-11" />}><MoreHorizontal /></DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuItem onClick={() => setImportOpen(true)} title="Import from a calendar (.ics) file or chatbot reply"><ClipboardPaste />Import events</DropdownMenuItem>
+              <DropdownMenuItem onClick={exportCalendar} title="Download upcoming tasks, study, SACs, events and tracked exams as an .ics file for your phone or school calendar"><Download />Export as .ics</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setArranging(!arranging)}><LayoutGrid />{arranging ? "Finish arranging" : "Arrange layout"}</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
         <CalendarChatbotImportDialog open={importOpen} subjects={subjects} onOpenChange={setImportOpen} onImport={importDrafts} />
       </header>
@@ -391,25 +440,47 @@ export function CalendarPage({
 
       <CalendarModules arranging={arranging} modules={{ month: (
         <section aria-label={monthLabel} className="@container min-w-0 overflow-hidden rounded-lg border border-border bg-card">
-          <div className={cn(WEEK_GRID, "border-b border-border bg-muted/40 text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase")}>
+          <div className={cn(weekGrid, "border-b border-border bg-muted/40 text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase")}>
             {weekdayLabels().map((label) => <div className="py-2 text-center @xl:px-2 @xl:text-left" key={label}>{label}</div>)}
-            <div className="hidden px-2 py-2 text-right @xl:block">Week</div>
+            {weekGrid === WEEK_GRID_TOTALS ? <div className="hidden px-2 py-2 text-right @xl:block">Week</div> : null}
           </div>
           <div key={monthLabel}>
           {weeks.map((week) => (
-            <div className={cn(WEEK_GRID, "border-b border-border last:border-b-0")} key={week.days[0].date}>
+            <div className={cn(weekGrid, "relative border-b border-border [--lane:0.375rem] last:border-b-0 @xl:[--lane:1.25rem]")} key={week.days[0].date}>
               {week.days.map((day, index) => (
                 <DayCell
                   active={day.date === selected}
+                  barred={week.barred}
                   day={day}
                   key={day.date}
+                  lanes={week.lanes}
                   onSelect={selectDay}
                   weekend={index >= 5}
                 />
               ))}
+              {/* Drawn over the cells, which each leave the lanes clear; the cell's own label still counts these items. */}
+              {week.bars.length ? (
+                <div aria-hidden className={cn(weekGrid, "pointer-events-none absolute inset-x-0 top-8 z-20 auto-rows-(--lane)")}>
+                  {week.bars.map((bar) => (
+                    <span
+                      className={cn(
+                        "mb-0.5 flex min-w-0 items-center gap-1.5 px-1.5 text-[0.6875rem] leading-none",
+                        bar.item.kind === "exam" ? "bg-destructive/60 font-medium @xl:bg-destructive/10" : "bg-chart-5/60 @xl:bg-chart-5/12",
+                        !bar.fromBefore && "ml-1 rounded-l-xs",
+                        !bar.toAfter && "mr-1 rounded-r-xs",
+                      )}
+                      key={itemKey(bar.item) + bar.start}
+                      style={{ gridColumn: `${bar.start + 1} / span ${bar.span}`, gridRow: bar.lane + 1 }}
+                    >
+                      <span className={cn("hidden size-1.5 shrink-0 rounded-full @xl:block", KIND_MARK[bar.item.kind])} />
+                      <span className="hidden min-w-0 truncate @xl:block">{bar.item.title}</span>
+                    </span>
+                  ))}
+                </div>
+              ) : null}
               {/* The week's total sits where the eye lands at the end of the row, which is what
                   the separate six-bar chart under the grid used to make you scroll for. */}
-              <div className="hidden flex-col items-end gap-1.5 border-l border-border px-2 py-2.5 @xl:flex">
+              <div className={cn("hidden flex-col items-end gap-1.5 border-l border-border px-2 py-2.5", weekGrid === WEEK_GRID_TOTALS && "@xl:flex")}>
                 <span className={cn("text-xs tabular-nums", week.minutes ? "font-medium" : "text-muted-foreground")}>{week.minutes ? formatMinutes(week.minutes) : "–"}</span>
                 {week.minutes ? (
                   <span aria-hidden className="h-1 w-full overflow-hidden rounded-full bg-muted">
@@ -444,15 +515,17 @@ export function CalendarPage({
               {classes.length ? (
                 <DaySection title="Classes" count={classes.length}>
                   <ul className="min-w-0 divide-y rounded-md border">
-                    {classes.map((period, index) => (
-                      <li className="flex items-center gap-2 px-2 py-1.5" key={`${period.period}-${index}`}>
-                        <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-muted-foreground/60" />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium">{period.subject ? periodSubjectName(period) : period.period}</p>
-                          <p className="truncate text-xs text-muted-foreground tabular-nums">{period.period} · {period.startTime}–{period.endTime}{period.location ? ` · ${period.location}` : ""}</p>
-                        </div>
-                      </li>
-                    ))}
+                    {classes.map((period, index) => {
+                      const live = nowTime >= period.startTime && nowTime < period.endTime
+                      return (
+                        <li aria-current={live ? "time" : undefined} className={cn("flex items-baseline gap-2.5 px-2 py-1.5 text-sm", live && "bg-primary/[0.06]", nowTime >= period.endTime && "text-muted-foreground")} key={`${period.period}-${index}`} title={period.period}>
+                          <span className={cn("shrink-0 text-xs tabular-nums", live ? "font-medium text-primary" : "text-muted-foreground")}>{period.startTime}–{period.endTime}</span>
+                          <span className="min-w-0 flex-1 truncate font-medium">{period.subject ? periodSubjectName(period) : period.period}</span>
+                          {live ? <Badge className="shrink-0 self-center" variant="outline">Now</Badge> : null}
+                          {period.location ? <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{period.location}</span> : null}
+                        </li>
+                      )
+                    })}
                   </ul>
                 </DaySection>
               ) : classTimetable ? null : (
@@ -535,16 +608,20 @@ const CELL_ORDER: Record<DayItem["kind"], number> = { exam: 0, sac: 0, event: 1,
  * A cell lists what is still open and folds what is finished into one count. A past week
  * used to be a column of struck-through titles: every line spent saying "this is over".
  */
-const DayCell = memo(function DayCell({ day, active, weekend, onSelect }: {
+const DayCell = memo(function DayCell({ day, active, weekend, lanes, barred, onSelect }: {
   day: CalendarDay
+  /** Bar lanes this week reserves under the date, and the items drawn in them. */
+  lanes: number
+  barred: Set<string>
   active: boolean
   weekend: boolean
   onSelect: (date: string) => void
 }) {
   const open = day.items.filter((item) => !isDayItemDone(item)).sort((a, b) => CELL_ORDER[a.kind] - CELL_ORDER[b.kind])
   const done = day.items.length - open.length
-  const visible = open.slice(0, CELL_LINES)
-  const overflow = open.length - visible.length
+  const lines = open.filter((item) => !barred.has(itemKey(item)))
+  const visible = lines.slice(0, Math.max(1, CELL_LINES - lanes))
+  const overflow = lines.length - visible.length
   return (
     <Button
       variant="ghost"
@@ -561,7 +638,7 @@ const DayCell = memo(function DayCell({ day, active, weekend, onSelect }: {
         requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-calendar-date="${next}"]`)?.focus())
       }}
       className={cn(
-        "relative h-auto min-h-18 min-w-0 flex-col items-stretch justify-start gap-1 rounded-none border-0 border-l border-border p-1 text-left font-normal whitespace-normal transition-[background-color,box-shadow] duration-300 ease-[var(--ease-spring)] first:border-l-0 hover:bg-accent/50 focus-visible:z-10 focus-visible:ring-inset @xl:min-h-32",
+        "relative h-auto min-h-18 min-w-0 flex-col items-stretch justify-start gap-1 rounded-none border-0 border-l border-border p-1 text-left font-normal whitespace-normal transition-[background-color,box-shadow] duration-300 ease-[var(--ease-spring)] first:border-l-0 hover:bg-accent/50 focus-visible:z-10 focus-visible:ring-inset @xl:min-h-24",
         weekend && "bg-muted/25",
         !day.inMonth && "bg-muted/50 text-muted-foreground",
         active && "z-10 bg-primary/[0.06] ring-2 ring-primary ring-inset hover:bg-primary/[0.09]",
@@ -577,7 +654,8 @@ const DayCell = memo(function DayCell({ day, active, weekend, onSelect }: {
       </span>
 
       {/* Narrow cells show markers and the day panel carries the words. */}
-      {open.length ? (
+      {lanes ? <span aria-hidden className="h-[calc(var(--lane)*var(--lanes))] shrink-0" style={{ "--lanes": lanes } as CSSProperties} /> : null}
+      {lines.length ? (
         <span aria-hidden className="flex flex-wrap items-center gap-0.5 px-1 @xl:hidden">
           {visible.map((item) => <span className={cn("size-1.5 rounded-full", KIND_MARK[item.kind])} key={`${item.kind}-${item.id}`} />)}
           {overflow > 0 ? <span className="text-[0.625rem] leading-none text-muted-foreground tabular-nums">+{overflow}</span> : null}

@@ -363,15 +363,15 @@ export function ExamTimerMode({ progression, onProgressionChange, attempts, refe
                 <div className="grid grid-cols-3 gap-3 border-t pt-5">
                   <Field>
                     <FieldLabel htmlFor="exam-mode-reading">Reading (min)</FieldLabel>
-                    <Input id="exam-mode-reading" type="number" inputMode="numeric" min="0" max="180" value={Number.isFinite(readingMinutes) ? readingMinutes : ""} onChange={(event) => setReadingMinutes(event.target.valueAsNumber)} required />
+                    <Input id="exam-mode-reading" type="number" inputMode="numeric" min="0" max="180" value={Number.isFinite(readingMinutes) ? readingMinutes : ""} onChange={(event) => { autofilledConditions.current = null; setReadingMinutes(event.target.valueAsNumber) }} required />
                   </Field>
                   <Field>
                     <FieldLabel htmlFor="exam-mode-writing">Writing (min)</FieldLabel>
-                    <Input id="exam-mode-writing" type="number" inputMode="numeric" min="1" max="360" value={Number.isFinite(writingMinutes) ? writingMinutes : ""} onChange={(event) => setWritingMinutes(event.target.valueAsNumber)} required />
+                    <Input id="exam-mode-writing" type="number" inputMode="numeric" min="1" max="360" value={Number.isFinite(writingMinutes) ? writingMinutes : ""} onChange={(event) => { autofilledConditions.current = null; setWritingMinutes(event.target.valueAsNumber) }} required />
                   </Field>
                   <Field>
                     <FieldLabel htmlFor="exam-mode-marks">Marks</FieldLabel>
-                    <Input id="exam-mode-marks" type="number" inputMode="numeric" min="1" max="500" value={Number.isFinite(marks) ? marks : ""} onChange={(event) => setMarks(event.target.valueAsNumber)} required />
+                    <Input id="exam-mode-marks" type="number" inputMode="numeric" min="1" max="500" value={Number.isFinite(marks) ? marks : ""} onChange={(event) => { autofilledConditions.current = null; setMarks(event.target.valueAsNumber) }} required />
                   </Field>
                 </div>
 

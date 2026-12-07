@@ -226,7 +226,7 @@ export function ExamSheet({ attempts, references, preferredSubjects, comparisonY
               </Field>
               <Field>
                 <FieldLabel htmlFor="raw-max">Out of</FieldLabel>
-                <Input id="raw-max" type="number" min="0.5" step="any" value={Number.isFinite(rawMax) ? rawMax : ""} onChange={(event) => setRawMax(event.target.valueAsNumber)} required />
+                <Input id="raw-max" type="number" min="0.5" step="any" value={Number.isFinite(rawMax) ? rawMax : ""} onChange={(event) => { autofilledMax.current = null; setRawMax(event.target.valueAsNumber) }} required />
               </Field>
               <p className={`min-w-[3.5ch] pb-1.5 text-right focal-stat-value tabular-nums ${percent !== null && percent > 100 ? "text-destructive" : ""}`} aria-live="polite">{percent === null ? "—" : `${percent}%`}</p>
             </div>
@@ -249,7 +249,7 @@ export function ExamSheet({ attempts, references, preferredSubjects, comparisonY
               <div className="mt-3"><PerformanceContextFields value={performanceContext} onChange={setPerformanceContext} idPrefix="exam-context" /></div>
             </CollapsibleContent></Collapsible>
             <Collapsible className="rounded-lg border px-4 py-3"><CollapsibleTrigger className="group/trigger flex w-full items-center justify-between gap-2 text-left text-sm font-medium"><span className="min-w-0">Question breakdown <span className="font-normal text-muted-foreground">{questionResults.length ? `· ${count(questionResults.length, "item")}` : "reveal coverage gaps"}</span></span><ChevronDown className="size-4 shrink-0 transition-transform group-data-[panel-open]/trigger:rotate-180" /></CollapsibleTrigger><CollapsibleContent keepMounted>
-              <div className="mt-3"><QuestionResultsEditor value={questionResults} onChange={setQuestionResults} attempts={attempts} paper={{ subject, provider, examYear, paper: showPaper ? paper : "Exam" }} onUseTotal={(earned, maximum) => { setRawScore(earned); setRawMax(maximum) }} /></div>
+              <div className="mt-3"><QuestionResultsEditor value={questionResults} onChange={setQuestionResults} attempts={attempts} paper={{ subject, provider, examYear, paper: showPaper ? paper : "Exam" }} onUseTotal={(earned, maximum) => { autofilledMax.current = null; setRawScore(earned); setRawMax(maximum) }} /></div>
             </CollapsibleContent></Collapsible>
           </section>
         </FieldGroup>

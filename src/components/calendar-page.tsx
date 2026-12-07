@@ -14,6 +14,7 @@ import { Input } from "./ui/input"
 import { Label } from "./ui/label"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "./ui/popover"
 import { Progress } from "./ui/progress"
+import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group"
 import { CalendarChatbotImportDialog } from "./calendar-chatbot-import"
 import { StudySessionDialog } from "./study-session-dialog"
 import { EventDialog } from "./event-dialog"
@@ -129,9 +130,15 @@ function weekBars(days: CalendarDay[], offset: number): WeekBar[] {
   return bars
 }
 
-function shiftDay(date: string, amount: number) {
+const WEEK_RANGE = new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "short", year: "numeric" })
+
+function calendarDate(date: string, offset = 0) {
   const [year, month, day] = date.split("-").map(Number)
-  return localDate(new Date(year, month - 1, day + amount))
+  return new Date(year, month - 1, day + offset)
+}
+
+function shiftDay(date: string, amount: number) {
+  return localDate(calendarDate(date, amount))
 }
 
 export function CalendarPage({
@@ -178,6 +185,7 @@ export function CalendarPage({
 }) {
   const [month, setMonth] = useState(() => new Date())
   const [selected, setSelected] = useState(today)
+  const [weekView, setWeekView] = useState(false)
   const [dateJumpOpen, setDateJumpOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [arranging, setArranging] = useState(false)
@@ -193,7 +201,6 @@ export function CalendarPage({
     () => (selected >= localDate(now) ? overdueTasks(data.learning.tasks, localDate(now)) : []),
     [data.learning.tasks, selected, now],
   )
-  const monthLabel = month.toLocaleDateString("en-AU", { month: "long", year: "numeric" })
   const completion = plan.totalCount ? plan.completedCount / plan.totalCount * 100 : 0
   const open = plan.items.filter((item) => !isDayItemDone(item))
   const banked = plan.items.filter(isDayItemDone)
@@ -210,18 +217,25 @@ export function CalendarPage({
         lanes: Math.max(0, ...bars.map((bar) => bar.lane + 1)),
       }
     }), [days])
+  const selectedWeek = weekView ? weeks.find((week) => week.days.some((day) => day.date === selected)) : undefined
+  const visibleWeeks = selectedWeek ? [selectedWeek] : weeks
+  const period = weekView ? "week" : "month"
+  const periodLabel = selectedWeek
+    ? WEEK_RANGE.formatRange(calendarDate(selectedWeek.days[0].date), calendarDate(selectedWeek.days[6].date))
+    : month.toLocaleDateString("en-AU", { month: "long", year: "numeric" })
   const weekPeak = Math.max(1, ...weeks.map((week) => week.minutes))
   // A column of dashes says nothing; the totals appear once there is study to total.
   const weekGrid = weeks.some((week) => week.minutes) ? WEEK_GRID_TOTALS : WEEK_GRID
+  const grid = weekView ? WEEK_GRID : weekGrid
   const nowTime = selected === localDate(now) ? now.toTimeString().slice(0, 5) : selected < localDate(now) ? "24:00" : ""
   const summary = useMemo(() => {
-    const inMonth = days.filter((day) => day.inMonth)
+    const visibleDays = selectedWeek?.days ?? days.filter((day) => day.inMonth)
     return {
-      minutes: inMonth.reduce((total, day) => total + day.minutes, 0),
-      studyDays: inMonth.filter((day) => day.minutes > 0).length,
-      assessments: inMonth.flatMap((day) => day.items).filter((item) => item.kind === "sac" || item.kind === "exam").length,
+      minutes: visibleDays.reduce((total, day) => total + day.minutes, 0),
+      studyDays: visibleDays.filter((day) => day.minutes > 0).length,
+      assessments: visibleDays.flatMap((day) => day.items).filter((item) => item.kind === "sac" || item.kind === "exam").length,
     }
-  }, [days])
+  }, [days, selectedWeek])
 
   function commit(update: (current: LearningWorkspace) => LearningWorkspace) {
     onChange((current) => ({ ...update(current), updatedAt: new Date().toISOString() }))
@@ -232,6 +246,10 @@ export function CalendarPage({
     const [year, month] = date.split("-").map(Number)
     setMonth(new Date(year, month - 1, 1))
   }, [])
+
+  function navigatePeriod(amount: number) {
+    selectDay(weekView ? shiftDay(selected, amount * 7) : localDate(shiftMonth(month, amount)))
+  }
 
   function editSession(id: string) {
     const session = sessions.find((item) => item.id === id)
@@ -341,17 +359,14 @@ export function CalendarPage({
 
   return (
     <WorkspacePage className={cn("gap-5 lg:gap-6", customLayout && "calendar-custom")}>
-      {/* The month is the page title: one header carries where you are, how to move, and what
-          you can add, so the grid starts above the fold instead of under a slogan and a strip
-          of figures that repeated the day panel. */}
       <header data-slot="page-header" className="flex flex-col gap-3 border-b border-border pb-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
           <p className="text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase compact:hidden">Calendar</p>
           <div className="mt-1 flex flex-wrap items-center gap-3">
-            <h1 className="focal-page-title" aria-live="polite">{monthLabel}</h1>
+            <h1 className="focal-page-title" aria-live="polite">{periodLabel}</h1>
             <div className="flex items-center gap-0.5">
-              <Button aria-label="Previous month" title="Previous month" onClick={() => selectDay(localDate(shiftMonth(month, -1)))} size="icon-sm" variant="ghost"><ChevronLeft /></Button>
-              <Button aria-label="Next month" title="Next month" onClick={() => selectDay(localDate(shiftMonth(month, 1)))} size="icon-sm" variant="ghost"><ChevronRight /></Button>
+              <Button aria-label={`Previous ${period}`} title={`Previous ${period}`} onClick={() => navigatePeriod(-1)} size="icon-sm" variant="ghost"><ChevronLeft /></Button>
+              <Button aria-label={`Next ${period}`} title={`Next ${period}`} onClick={() => navigatePeriod(1)} size="icon-sm" variant="ghost"><ChevronRight /></Button>
               <Button className="ml-1" disabled={selected === localDate(now)} onClick={() => selectDay(today())} size="sm" variant="outline" aria-label="Today" title="Back to today"><RotateCcw /><span className="hidden sm:inline">Today</span></Button>
               <Popover open={dateJumpOpen} onOpenChange={setDateJumpOpen}>
                 <PopoverTrigger render={<Button size="sm" variant="outline" className="ml-1" />} aria-label="Jump to date" title="Jump to date">
@@ -375,9 +390,13 @@ export function CalendarPage({
                 </PopoverContent>
               </Popover>
             </div>
+            <ToggleGroup size="sm" variant="outline" spacing={0} aria-label="Calendar view" className="[&>button[aria-pressed=true]]:bg-primary [&>button[aria-pressed=true]]:text-primary-foreground" value={[period]} onValueChange={([value]) => { if (value) setWeekView(value === "week") }}>
+              <ToggleGroupItem value="month">Month</ToggleGroupItem>
+              <ToggleGroupItem value="week">Week</ToggleGroupItem>
+            </ToggleGroup>
           </div>
           <p className="mt-2 text-sm text-muted-foreground tabular-nums">
-            {summary.minutes ? `${formatMinutes(summary.minutes)} of study across ${summary.studyDays} day${summary.studyDays === 1 ? "" : "s"}` : "No study planned this month"}
+            {summary.minutes ? `${formatMinutes(summary.minutes)} of study across ${summary.studyDays} day${summary.studyDays === 1 ? "" : "s"}` : `No study planned this ${period}`}
             {summary.assessments ? ` · ${summary.assessments} assessment${summary.assessments === 1 ? "" : "s"}` : ""}
           </p>
         </div>
@@ -438,15 +457,15 @@ export function CalendarPage({
         }}
       /> : null}
 
-      <CalendarModules arranging={arranging} modules={{ month: (
-        <section aria-label={monthLabel} className="@container min-w-0 overflow-hidden rounded-lg border border-border bg-card">
-          <div className={cn(weekGrid, "border-b border-border bg-muted/40 text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase")}>
+      <CalendarModules arranging={arranging} weekView={weekView} modules={{ month: (
+        <section aria-label={periodLabel} className="@container min-w-0 overflow-hidden rounded-lg border border-border bg-card">
+          <div className={cn(grid, "border-b border-border bg-muted/40 text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase")}>
             {weekdayLabels().map((label) => <div className="py-2 text-center @xl:px-2 @xl:text-left" key={label}>{label}</div>)}
-            {weekGrid === WEEK_GRID_TOTALS ? <div className="hidden px-2 py-2 text-right @xl:block">Week</div> : null}
+            {grid === WEEK_GRID_TOTALS ? <div className="hidden px-2 py-2 text-right @xl:block">Week</div> : null}
           </div>
-          <div key={monthLabel}>
-          {weeks.map((week) => (
-            <div className={cn(weekGrid, "relative border-b border-border [--lane:0.375rem] last:border-b-0 @xl:[--lane:1.25rem]")} key={week.days[0].date}>
+          <div key={periodLabel}>
+          {visibleWeeks.map((week) => (
+            <div className={cn(grid, "relative border-b border-border [--lane:0.375rem] last:border-b-0 @xl:[--lane:1.25rem]")} key={week.days[0].date}>
               {week.days.map((day, index) => (
                 <DayCell
                   active={day.date === selected}
@@ -456,11 +475,12 @@ export function CalendarPage({
                   lanes={week.lanes}
                   onSelect={selectDay}
                   weekend={index >= 5}
+                  inPeriod={weekView || day.inMonth}
                 />
               ))}
               {/* Drawn over the cells, which each leave the lanes clear; the cell's own label still counts these items. */}
               {week.bars.length ? (
-                <div aria-hidden className={cn(weekGrid, "pointer-events-none absolute inset-x-0 top-8 z-20 auto-rows-(--lane)")}>
+                <div aria-hidden className={cn(grid, "pointer-events-none absolute inset-x-0 top-8 z-20 auto-rows-(--lane)")}>
                   {week.bars.map((bar) => (
                     <span
                       className={cn(
@@ -480,14 +500,14 @@ export function CalendarPage({
               ) : null}
               {/* The week's total sits where the eye lands at the end of the row, which is what
                   the separate six-bar chart under the grid used to make you scroll for. */}
-              <div className={cn("hidden flex-col items-end gap-1.5 border-l border-border px-2 py-2.5", weekGrid === WEEK_GRID_TOTALS && "@xl:flex")}>
+              {!weekView ? <div className={cn("hidden flex-col items-end gap-1.5 border-l border-border px-2 py-2.5", grid === WEEK_GRID_TOTALS && "@xl:flex")}>
                 <span className={cn("text-xs tabular-nums", week.minutes ? "font-medium" : "text-muted-foreground")}>{week.minutes ? formatMinutes(week.minutes) : "–"}</span>
                 {week.minutes ? (
                   <span aria-hidden className="h-1 w-full overflow-hidden rounded-full bg-muted">
                     <span className="block h-full origin-left rounded-full bg-primary/60 transition-transform duration-300 ease-[var(--ease-spring)]" style={{ transform: `scaleX(${week.minutes / weekPeak})` }} />
                   </span>
                 ) : null}
-              </div>
+              </div> : null}
             </div>
           ))}
           </div>
@@ -608,13 +628,14 @@ const CELL_ORDER: Record<DayItem["kind"], number> = { exam: 0, sac: 0, event: 1,
  * A cell lists what is still open and folds what is finished into one count. A past week
  * used to be a column of struck-through titles: every line spent saying "this is over".
  */
-const DayCell = memo(function DayCell({ day, active, weekend, lanes, barred, onSelect }: {
+const DayCell = memo(function DayCell({ day, active, weekend, inPeriod, lanes, barred, onSelect }: {
   day: CalendarDay
   /** Bar lanes this week reserves under the date, and the items drawn in them. */
   lanes: number
   barred: Set<string>
   active: boolean
   weekend: boolean
+  inPeriod: boolean
   onSelect: (date: string) => void
 }) {
   const open = day.items.filter((item) => !isDayItemDone(item)).sort((a, b) => CELL_ORDER[a.kind] - CELL_ORDER[b.kind])
@@ -640,7 +661,7 @@ const DayCell = memo(function DayCell({ day, active, weekend, lanes, barred, onS
       className={cn(
         "relative h-auto min-h-18 min-w-0 flex-col items-stretch justify-start gap-1 rounded-none border-0 border-l border-border p-1 text-left font-normal whitespace-normal transition-[background-color,box-shadow] duration-300 ease-[var(--ease-spring)] first:border-l-0 hover:bg-accent/50 focus-visible:z-10 focus-visible:ring-inset @xl:min-h-24",
         weekend && "bg-muted/25",
-        !day.inMonth && "bg-muted/50 text-muted-foreground",
+        !inPeriod && "bg-muted/50 text-muted-foreground",
         active && "z-10 bg-primary/[0.06] ring-2 ring-primary ring-inset hover:bg-primary/[0.09]",
       )}
       onClick={() => onSelect(day.date)}
@@ -670,7 +691,7 @@ const DayCell = memo(function DayCell({ day, active, weekend, lanes, barred, onS
               className={cn(
                 "flex min-w-0 items-center gap-1.5 rounded-xs px-1 py-0.5 text-[0.6875rem] leading-tight",
                 fixed ? "bg-destructive/10 font-medium" : item.kind === "event" ? "bg-chart-5/10" : "",
-                !day.inMonth && "opacity-70",
+                !inPeriod && "opacity-70",
               )}
               key={`${item.kind}-${item.id}`}
             >
@@ -694,7 +715,7 @@ const DayCell = memo(function DayCell({ day, active, weekend, lanes, barred, onS
 const MODULE_LABEL: Record<CalendarModule, string> = { month: "Month", day: "Day plan", timeline: "Timeline" }
 
 // Modules render in the saved order; an adjacent month and day plan share the resizable split.
-function CalendarModules({ modules, arranging }: { modules: Record<CalendarModule, ReactNode>; arranging: boolean }) {
+function CalendarModules({ modules, arranging, weekView }: { modules: Record<CalendarModule, ReactNode>; arranging: boolean; weekView: boolean }) {
   const { calendarOrder: order, reduceMotion } = useAppearance()
   const systemReduced = useReducedMotion()
   const transition = reduceMotion || systemReduced ? { duration: 0 } : { duration: MOTION_DURATION.medium, ease: MOTION_EASE }
@@ -706,12 +727,14 @@ function CalendarModules({ modules, arranging }: { modules: Record<CalendarModul
   }
   const block = (id: CalendarModule, lead = false) => {
     const index = order.indexOf(id)
+    const label = weekView && id === "month" ? "Week" : MODULE_LABEL[id]
     // layoutId lets a module glide between the split panes and the full-width rows; off outside arranging so pane resizes don't animate.
     return (
       <motion.div
         key={id}
         data-module={id}
         data-lead={lead || undefined}
+        initial={weekView ? "animate" : undefined}
         layout={arranging ? "position" : false}
         layoutId={arranging ? `calendar-${id}` : undefined}
         transition={transition}
@@ -719,15 +742,16 @@ function CalendarModules({ modules, arranging }: { modules: Record<CalendarModul
       >
         {arranging ? (
           <div className="absolute -top-3.5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-0.5 rounded-md border bg-popover py-0.5 pr-0.5 pl-2 text-xs font-medium whitespace-nowrap shadow-sm">
-            {MODULE_LABEL[id]}
-            <Button aria-label={`Move ${MODULE_LABEL[id]} earlier`} disabled={index === 0} onClick={() => move(id, -1)} size="icon-xs" variant="ghost"><ArrowUp /></Button>
-            <Button aria-label={`Move ${MODULE_LABEL[id]} later`} disabled={index === order.length - 1} onClick={() => move(id, 1)} size="icon-xs" variant="ghost"><ArrowDown /></Button>
+            {label}
+            <Button aria-label={`Move ${label} earlier`} disabled={index === 0} onClick={() => move(id, -1)} size="icon-xs" variant="ghost"><ArrowUp /></Button>
+            <Button aria-label={`Move ${label} later`} disabled={index === order.length - 1} onClick={() => move(id, 1)} size="icon-xs" variant="ghost"><ArrowDown /></Button>
           </div>
         ) : null}
         {modules[id]}
       </motion.div>
     )
   }
+  if (weekView) return order.map((id) => block(id))
   const groups: CalendarModule[][] = []
   for (const id of order) {
     const last = groups.at(-1)

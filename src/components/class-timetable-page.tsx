@@ -463,7 +463,7 @@ function SettingsDialog({ config, dateKey, onClose, onSave }: { config: Timetabl
                   onValueChange={(value) => {
                     const next = Number(value)
                     if (!Number.isInteger(next) || next < 1) return
-                    const computed = getDay1StartsForDate(anchor, next, config.holidays, weekends)
+                    const computed = getDay1StartsForDate(anchor, next, config.holidays, weekends, cycle, config.day1Starts)
                     if (computed) setStart(computed)
                   }}
                 >

@@ -50,7 +50,7 @@ export function AtarSummary({ model, onTargetChange }: { model: AtarModel; onTar
         ) : null}
         <div className="flex flex-wrap items-center gap-3 sm:justify-end">
           <Label htmlFor="atar-target" className="inline-flex items-center gap-1.5"><Target aria-hidden className="size-4 text-muted-foreground" />Target ATAR</Label>
-          <AtarTargetInput id="atar-target" target={model.target} onTargetChange={onTargetChange} />
+          <AtarTargetInput key={String(model.target)} id="atar-target" target={model.target} onTargetChange={onTargetChange} />
         </div>
         <p className="max-w-xs text-sm text-muted-foreground tabular-nums text-pretty" aria-live="polite">
           {model.target === null ? "Set a target to see the gap. It is saved as your ATAR goal."
@@ -81,7 +81,6 @@ function AtarTargetInput({ id, target, onTargetChange }: { id: string; target: n
     <>
       <Input
         id={id}
-        key={String(target)}
         className="w-24 text-right tabular-nums"
         type="number"
         inputMode="decimal"

@@ -347,31 +347,13 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
   useEffect(() => () => { saveAppData(latestData.current) }, [])
   useEffect(() => {
     const save = () => saveAppData(latestData.current)
-    const recover = (event: Event) => {
-      if (!import.meta.env.PROD || import.meta.env.VITE_DESKTOP || !navigator.onLine) return
-      try {
-        // ponytail: one automatic reload per built entry, per tab. Further failures
-        // use the error boundary; this avoids loops without a version polling service.
-        const key = "examtrack:deployment-reload:v1"
-        if (sessionStorage.getItem(key) === import.meta.url) return
-        save()
-        sessionStorage.setItem(key, import.meta.url)
-      } catch {
-        // Keep the backup/reload screen if saving or the reload guard is unavailable.
-        return
-      }
-      event.preventDefault()
-      window.location.reload()
-    }
     // iOS can kill a backgrounded app without pagehide; going hidden is the last dependable moment to save.
     const saveWhenHidden = () => { if (document.visibilityState === "hidden") save() }
     window.addEventListener("pagehide", save)
     document.addEventListener("visibilitychange", saveWhenHidden)
-    window.addEventListener("vite:preloadError", recover)
     return () => {
       window.removeEventListener("pagehide", save)
       document.removeEventListener("visibilitychange", saveWhenHidden)
-      window.removeEventListener("vite:preloadError", recover)
     }
   }, [])
   // Reading hands over to writing on its own, whichever page is open. One phase_change

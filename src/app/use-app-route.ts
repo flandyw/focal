@@ -2,7 +2,10 @@ import { startTransition, useEffect, useLayoutEffect, useRef, useState } from "r
 import { loadAppView, saveAppView, type AppView } from "../lib/app-view"
 import { handleBack } from "../lib/mobile"
 import { ALL_NAVIGATION } from "../lib/navigation"
-import { parseRoute, type AppRoute } from "../lib/routes"
+import { parseRoute, routePath, type AppRoute } from "../lib/routes"
+
+// A page whose code can't load never commits, so update recovery reloads into it rather than the page the user left.
+export let pendingPath: string | undefined
 
 const initialRoute = typeof location === "undefined" ? null : parseRoute(location.pathname)
 
@@ -20,6 +23,7 @@ export function useAppRoute(embedded: boolean, onBack: (route: AppRoute | null, 
   const scrollByView = useRef(new Map<AppView, number>())
 
   function setView(next: AppView, id?: string, search = "") {
+    if (!embedded) pendingPath = routePath({ view: next, subject: parseRoute(location.pathname)?.subject, id }) + search
     setNavView(next)
     startTransition(() => {
       setRecordId(id)
@@ -73,6 +77,7 @@ export function useAppRoute(embedded: boolean, onBack: (route: AppRoute | null, 
 /** Mirrors the current page into the address bar, skipping the entry Back just restored. */
 export function useRouteUrl(embedded: boolean, view: AppView, path: string, consumeBack: () => boolean) {
   useLayoutEffect(() => {
+    pendingPath = undefined
     if (embedded || consumeBack()) return
     if (!history.state?.view) history.replaceState({ ...history.state, view }, "", path)
     else if (location.pathname + location.search + location.hash !== path) history.pushState({ view }, "", path)

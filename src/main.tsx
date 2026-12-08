@@ -11,14 +11,6 @@ import { trackKeyboard } from './lib/mobile.ts'
 
 if (import.meta.env.VITE_DESKTOP) document.documentElement.dataset.desktop = ''
 
-// A chunk from a previous deploy is gone; refresh the cached shell and reload, at most once a minute to avoid a loop.
-window.addEventListener('vite:preloadError', () => {
-  if (Date.now() - Number(sessionStorage.getItem('chunk-reload')) > 60_000) {
-    sessionStorage.setItem('chunk-reload', String(Date.now()))
-    void fetch('/', { cache: 'no-store' }).catch(() => undefined).finally(() => location.reload())
-  }
-})
-
 // Set before the first render so the chosen accent never flashes in from the default.
 applyAppearance()
 if (import.meta.env.VITE_DESKTOP) await import("./lib/desktop")

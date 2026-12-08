@@ -102,6 +102,8 @@ export function AtarEstimator({
   function loadEstimate(saved: SavedAtarEstimate) {
     setYear(saved.year)
     setRows(saved.rows.map((row) => ({ ...row })))
+    const count = saved.rows.filter((row) => row.code).length
+    toast(`Loaded ${saved.name ? `"${saved.name}"` : "saved scenario"}: ${count} ${count === 1 ? "study" : "studies"}, ${saved.year} VTAC`)
   }
 
   return (
@@ -141,7 +143,7 @@ export function AtarEstimator({
       />
       <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <AtarTrendCard history={history} target={model.target} />
-        <AtarScenariosCard saved={savedEstimates} currentEstimate={estimate} onLoad={loadEstimate} onRename={renameEstimate} onDelete={deleteEstimate} />
+        <AtarScenariosCard saved={savedEstimates} currentEstimate={estimate} currentYear={year} onLoad={loadEstimate} onRename={renameEstimate} onDelete={deleteEstimate} />
       </div>
       {macDesktop() ? <AtarWidgetCard saved={savedEstimates} onLoad={loadEstimate} /> : null}
 

@@ -109,7 +109,7 @@ export function watchForUpdates() {
       const latest = html.match(/<script[^>]*type="module"[^>]*src="([^"]+)"/)?.[1]
       if (!current || !latest || latest === current) return
       notified = true
-      toast("A new version of Focal is available", { duration: Infinity, action: { label: "Reload", onClick: () => location.reload() } })
+      toast("A new version of Focal is available", { duration: Infinity, action: { label: "Reload", onClick: () => void reloadToLatest() } })
     } catch {
       // Offline or a flaky network; the next resume tries again.
     }
@@ -118,6 +118,13 @@ export function watchForUpdates() {
   setTimeout(() => void check(), 10_000)
   document.addEventListener("visibilitychange", () => void check())
   setInterval(() => void check(), 30 * 60_000)
+}
+
+// Through the service worker, "/" swaps in the newest shell and caches its chunks first; a plain reload would reopen the cached old shell.
+export async function reloadToLatest(path?: string) {
+  if (!import.meta.env.VITE_DESKTOP) await fetch("/", { cache: "no-store", signal: AbortSignal.timeout(10_000) }).catch(() => undefined)
+  if (path) location.assign(path)
+  else location.reload()
 }
 
 export function timerNotificationHelp() {

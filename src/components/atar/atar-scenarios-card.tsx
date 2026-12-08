@@ -22,9 +22,10 @@ function scenarioDelta(item: SavedAtarEstimate, current: AtarEstimate | null) {
   return null
 }
 
-export function AtarScenariosCard({ saved, currentEstimate, onLoad, onRename, onDelete }: {
+export function AtarScenariosCard({ saved, currentEstimate, currentYear, onLoad, onRename, onDelete }: {
   saved: SavedAtarEstimate[]
   currentEstimate: AtarEstimate | null
+  currentYear: number
   onLoad: (saved: SavedAtarEstimate) => void
   onRename: (saved: SavedAtarEstimate, name: string) => void
   onDelete: (saved: SavedAtarEstimate) => void
@@ -83,7 +84,7 @@ export function AtarScenariosCard({ saved, currentEstimate, onLoad, onRename, on
                           {item.name ? <p className="truncate text-sm font-medium">{item.name}</p> : null}
                           <p className={`flex flex-wrap items-baseline gap-x-2 tabular-nums ${item.name ? "text-xs" : "text-sm font-medium"}`}>
                             <span className={item.name ? "font-medium text-foreground" : undefined}>ATAR {item.atarLabel}</span>
-                            {delta ? <span className={`text-xs font-normal ${deltaClass}`}>{delta.label}</span> : null}
+                            {delta ? <span className={`text-xs font-normal ${deltaClass}`}>{delta.label}{item.year !== currentYear ? ` (${item.year} vs ${currentYear} VTAC)` : ""}</span> : null}
                           </p>
                         </div>
                         <div className="flex shrink-0 items-center gap-0.5">

@@ -45,7 +45,11 @@ export function AtarStudiesCard({ model, studies, subjects, unscaledSubjects, on
               options={studies.filter((study) => study.code === item.row.code || !rows.some((other) => other.row.code === study.code)).map((study) => study.studyName)}
               subjects={subjects}
               onUpdate={(patch) => onUpdate(item.row.id, patch)}
-              onStudy={(name) => onUpdate(item.row.id, { code: studies.find((study) => study.studyName === name)?.code ?? "" })}
+              onStudy={(name) => {
+                const code = studies.find((study) => study.studyName === name)?.code ?? ""
+                // A manual score belongs to the old study; the Focal/Manual preference stays.
+                if (code !== item.row.code) onUpdate(item.row.id, { code, raw: "" })
+              }}
               onRemove={rows.length > 1 ? () => onRemove(item.row.id) : undefined}
               onLogPractice={onLogPractice}
             />
@@ -100,7 +104,7 @@ function StudyRow({ item, best, options, subjects, onUpdate, onStudy, onRemove, 
           <p className="text-xs text-muted-foreground">Choose a study to {usePrediction ? "see its Focal estimate" : "use this score"}.</p>
         ) : usePrediction ? (
           <p className="text-xs text-muted-foreground tabular-nums">
-            {prediction ? `Likely ${prediction.low}–${prediction.high} · ${prediction.confidence.toLowerCase()} confidence` : "No practice results yet"}{" · "}
+            {prediction ? `Likely ${prediction.low}–${prediction.high} · ${prediction.confidence.toLowerCase()} confidence` : "No usable practice results yet"}{" · "}
             <Popover>
               <PopoverTrigger className="underline underline-offset-4 hover:text-foreground" aria-label={`About the Focal estimate for ${name}`}>Details</PopoverTrigger>
               <PopoverContent>

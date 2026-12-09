@@ -59,6 +59,8 @@ export function MistakeJsonImportDialog({ open, attempts, initialAttemptId, onOp
     label: `${attempt.title} · ${attempt.paper}`,
   }))]
   const selectedAttemptOption = attemptOptions.find((attempt) => attempt.value === attemptId) ?? null
+  // The linked exam can be deleted elsewhere while this dialog is open; never save against its stale id.
+  const missingAttempt = !exam && !selectedAttemptOption
 
   async function copyPrompt() {
     try {
@@ -84,7 +86,7 @@ export function MistakeJsonImportDialog({ open, attempts, initialAttemptId, onOp
   }
 
   function importMistakes() {
-    if (!drafts || (!drafts.length && !exam)) return
+    if (!drafts || (!drafts.length && !exam) || missingAttempt) return
     try {
       onSaveMistakes(createMistakesFromImport(drafts, exam?.id ?? attemptId), exam ?? undefined)
       reset()
@@ -141,7 +143,7 @@ export function MistakeJsonImportDialog({ open, attempts, initialAttemptId, onOp
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
               <div className="min-w-0 flex-1">
                 <FieldLabel htmlFor="mistake-import-exam">3. Choose an exam (optional)</FieldLabel>
-                {exam ? <p id="mistake-import-exam" className="rounded-lg border bg-muted/30 px-3 py-2 text-sm">New exam: {exam.title} · {exam.paper} · <span className="tabular-nums">{exam.rawScore}/{exam.rawMax}</span> · {exam.completedAt}</p> : <Combobox items={attemptOptions} value={selectedAttemptOption} onValueChange={(value) => setAttemptId(value?.value ?? "")} autoHighlight>
+                {exam ? <p id="mistake-import-exam" className="rounded-lg border bg-muted/30 px-3 py-2 text-sm">New exam: {exam.title} · {exam.paper} · <span className="tabular-nums">{exam.rawScore}/{exam.rawMax}</span> · {exam.completedAt}</p> : <Combobox items={attemptOptions} value={selectedAttemptOption} onValueChange={(value) => { setAttemptId(value?.value ?? ""); setSaveError(null) }} autoHighlight>
                   <ComboboxInput id="mistake-import-exam" className="w-full" placeholder="Search practice exams" />
                   <ComboboxContent>
                     <ComboboxEmpty>No matching practice exams.</ComboboxEmpty>
@@ -155,6 +157,7 @@ export function MistakeJsonImportDialog({ open, attempts, initialAttemptId, onOp
                 <Button type="button" variant="outline" onClick={() => { setDrafts(null); setExam(null); setError(null); setSaveError(null) }}>Edit JSON</Button>
               )}
             </div>
+            {missingAttempt ? <FieldError>That practice exam no longer exists. Choose another exam or Uncategorised.</FieldError> : null}
             <FieldDescription>{exam ? "The chatbot logged this exam, so the mistakes are saved against it." : "Choose Uncategorised to save these mistakes without an exam."}</FieldDescription>
           </Field>
 
@@ -192,7 +195,7 @@ export function MistakeJsonImportDialog({ open, attempts, initialAttemptId, onOp
           <Button type="button" variant="outline" onClick={close}>Cancel</Button>
           <Button
             type="button"
-            disabled={!drafts || (!drafts.length && !exam)}
+            disabled={!drafts || (!drafts.length && !exam) || missingAttempt}
             onClick={importMistakes}
           >
             <Check />

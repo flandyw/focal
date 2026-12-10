@@ -1,7 +1,7 @@
 import { useMemo } from "react"
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts"
 import { analyseAttempt, validateAttempt, type ExamAttempt } from "../../lib/exam-data"
-import type { AnalyticsRange } from "../../lib/progress-analytics"
+import type { AnalyticsDays } from "../../lib/progress-analytics"
 import { getSubjectColor } from "../../lib/progress-chart-theme"
 import { getSubjectById } from "../../lib/progress-utils"
 import { studySubjectId } from "../../lib/studySubjects"
@@ -20,7 +20,7 @@ function formatChange(change: number | null) {
 
 export function ExamPerformanceChart({ attempts, range, periodEnd, onLogExam }: {
   attempts: ExamAttempt[]
-  range: AnalyticsRange
+  range: AnalyticsDays
   periodEnd: number
   onLogExam: () => void
 }) {

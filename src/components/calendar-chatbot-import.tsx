@@ -22,7 +22,7 @@ export function CalendarChatbotImportDialog({ open, subjects, onOpenChange, onIm
 }) {
   const [text, setText] = useState("")
   const [drafts, setDrafts] = useState<TextEventDraft[] | null>(null)
-  const [counts, setCounts] = useState({ rejectedCount: 0, duplicateCount: 0, recurringCount: 0 })
+  const [counts, setCounts] = useState({ rejectedCount: 0, duplicateCount: 0, recurringCount: 0, expandedCount: 0, pastRecurringCount: 0 })
   const [skipped, setSkipped] = useState<Set<number>>(new Set())
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
@@ -115,9 +115,9 @@ export function CalendarChatbotImportDialog({ open, subjects, onOpenChange, onIm
     return draft.endDate ? `${from} ${draft.startTime} – ${to} ${draft.startTime}` : `${from} · ${draft.startTime} · ${draft.durationMinutes}m`
   }
 
-  function showPreview({ drafts: parsed, rejectedCount, duplicateCount, recurringCount = 0 }: ReturnType<typeof parseTextEventResponse> & { recurringCount?: number }, fromFile: boolean) {
+  function showPreview({ drafts: parsed, rejectedCount, duplicateCount, recurringCount = 0, expandedCount = 0, pastRecurringCount = 0 }: ReturnType<typeof parseTextEventResponse> & Partial<Pick<ReturnType<typeof parseIcsEvents>, "recurringCount" | "expandedCount" | "pastRecurringCount">>, fromFile: boolean) {
     setDrafts(parsed)
-    setCounts({ rejectedCount, duplicateCount, recurringCount })
+    setCounts({ rejectedCount, duplicateCount, recurringCount, expandedCount, pastRecurringCount })
     setSkipped(new Set())
     setImported(new Set())
     setError(null)
@@ -133,7 +133,9 @@ export function CalendarChatbotImportDialog({ open, subjects, onOpenChange, onIm
       if (parsed.drafts.length) showPreview(parsed, true)
       else setFileError(parsed.rejectedCount
         ? `Skipped ${parsed.rejectedCount} invalid event${parsed.rejectedCount === 1 ? "" : "s"}, so there's nothing to import. Each event needs a title and a start date.`
-        : "This .ics file has no events to import.")
+        : parsed.pastRecurringCount
+          ? "This file’s repeating events have no dates from today onward, so there’s nothing to import."
+          : "This .ics file has no events to import.")
     } catch {
       setFileError("Couldn’t read this calendar file. Try choosing the .ics file again.")
     } finally {
@@ -203,7 +205,7 @@ export function CalendarChatbotImportDialog({ open, subjects, onOpenChange, onIm
                     <Upload />{readingFile ? "Reading file…" : "Choose .ics file"}
                   </Button>
                 </div>
-                {fileError ? <FieldError id="calendar-import-file-error">{fileError}</FieldError> : <FieldDescription>For calendars exported from Compass, Google Calendar or Outlook. Repeating events are added once, on their first date.</FieldDescription>}
+                {fileError ? <FieldError id="calendar-import-file-error">{fileError}</FieldError> : <FieldDescription>For calendars exported from Compass, Google Calendar or Outlook. Repeating events are listed for each date over the next 12 months.</FieldDescription>}
               </Field>
               <Field>
                 <div className="flex items-center justify-between gap-3">
@@ -235,7 +237,9 @@ export function CalendarChatbotImportDialog({ open, subjects, onOpenChange, onIm
           {fromFile && error ? <FieldError id="calendar-import-add-error">{error}</FieldError> : null}
           {drafts && counts.rejectedCount > 0 ? <p role="status" className="text-sm text-destructive">We skipped {counts.rejectedCount} invalid item{counts.rejectedCount === 1 ? "" : "s"}. {fromFile ? "Check the file for missing titles, bad dates or times." : "Check the reply for missing titles, bad dates or times, or study sessions without a matching subject."}</p> : null}
           {drafts && counts.duplicateCount > 0 ? <p role="status" className="text-sm text-muted-foreground">We skipped {counts.duplicateCount} duplicate{counts.duplicateCount === 1 ? "" : "s"} {fromFile ? "within this file (same event ID)." : "within this reply (same title, date and start time)."}</p> : null}
-          {drafts && fromFile && counts.recurringCount > 0 ? <p role="status" className="text-sm text-muted-foreground">{counts.recurringCount === 1 ? "1 repeating event is" : `${counts.recurringCount} repeating events are`} only included once, on {counts.recurringCount === 1 ? "its" : "their"} first date, if selected. Later repeats aren’t imported.</p> : null}
+          {drafts && fromFile && counts.expandedCount > 0 ? <p role="status" className="text-sm text-muted-foreground">{counts.expandedCount === 1 ? "1 repeating event is" : `${counts.expandedCount} repeating events are`} listed for each date from today to {days(localDate(new Date(Date.now() + 365 * 86_400_000)))[0]}. Earlier dates aren’t imported.</p> : null}
+          {drafts && fromFile && counts.pastRecurringCount > 0 ? <p role="status" className="text-sm text-muted-foreground">We skipped {counts.pastRecurringCount} repeating event{counts.pastRecurringCount === 1 ? "" : "s"} with no dates from today onward.</p> : null}
+          {drafts && fromFile && counts.recurringCount > 0 ? <p role="status" className="text-sm text-muted-foreground">{counts.recurringCount === 1 ? "1 repeating event uses a pattern that is" : `${counts.recurringCount} repeating events use patterns that are`} only included once, on {counts.recurringCount === 1 ? "its" : "their"} first date, if selected. Later repeats aren’t imported.</p> : null}
           {drafts ? (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm text-muted-foreground tabular-nums" aria-live="polite">{chosen.length} of {drafts.length - imported.size} selected</p>

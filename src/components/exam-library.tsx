@@ -123,7 +123,7 @@ export function ExamLibrary({
   const [sort, setSort] = useState("newest")
   const [visibleCount, setVisibleCount] = useState(40)
   const [completedCount, setCompletedCount] = useState(40)
-  const resetPaging = () => { resetPaging(); setCompletedCount(40) }
+  const resetPaging = () => { setVisibleCount(40); setCompletedCount(40) }
   const focusAfterMore = useRef<[string, number] | null>(null)
   useLayoutEffect(() => {
     const target = focusAfterMore.current

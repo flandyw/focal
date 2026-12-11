@@ -485,7 +485,7 @@ export function mergeConcurrentValue(entity: Entity, rowId: string, base: unknow
       const right = new Set(remote.value)
       return { ...remote, value: [...new Set([...left, ...right])].filter((item) => !original.has(item) || left.has(item) && right.has(item)) }
     }
-    if (rowId === "subjectCompletionYears" && isRecord(local.value) && isRecord(remote.value)) {
+    if ((rowId === "subjectCompletionYears" || rowId === "subjectStudyScores") && isRecord(local.value) && isRecord(remote.value)) {
       return { ...remote, value: mergeObject(isRecord(before) ? before : {}, local.value, remote.value) }
     }
   }

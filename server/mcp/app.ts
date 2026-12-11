@@ -2,7 +2,7 @@ import { buildMistakesTex } from "../../src/lib/mistake-pdf.js"
 import { handleMistakesPdf } from "../mistakes-pdf.js"
 import { z } from "zod"
 import { parseExamProgression, progressionBySubject } from "../../src/lib/exam-progression.js"
-import { setSubjectCompletion } from "../../src/lib/subject-completion.js"
+import { setSubjectCompletion, setSubjectStudyScore } from "../../src/lib/subject-completion.js"
 import { subjectWorkspace } from "../../src/lib/subject-workspace.js"
 import { buildWeeklyReview, weekStart } from "../../src/lib/weekly-review.js"
 import { editAppRecord, readAppRecords, readAll, updateApp } from "./store.js"
@@ -36,11 +36,15 @@ export function appTools(define: Define) {
 
   define("get_subject", "All study data for one subject, including completed subjects and archived records.", { subject: z.string().trim().min(1) }, "read", async ({ subject }) => subjectWorkspace((await readAll()).data, subject))
 
-  define("set_subject_completion", "Finish a subject in a given year, or resume it with year null. Preserves every record, estimate and study session.", {
+  define("set_subject_completion", "Finish a subject in a given year, or resume it with year null. Optionally lock in its final study score, which then overrides Focal and manual scores in every ATAR estimate. Preserves every record, estimate and study session.", {
     subject: z.string().trim().min(1), year: z.number().int().min(1900).max(9999).nullable(),
-  }, "write", async ({ subject, year }) => {
+    studyScore: z.number().int().min(20).max(50).nullable().optional().describe("Final study score to lock in (null unlocks); omit to leave it unchanged"),
+  }, "write", async ({ subject, year, studyScore }) => {
     const at = nowIso()
-    await updateApp((data) => setSubjectCompletion(data, subject, year, at))
+    await updateApp((data) => {
+      const next = setSubjectCompletion(data, subject, year, at)
+      return studyScore === undefined ? next : setSubjectStudyScore(next, subject, studyScore, at)
+    })
   })
 
   define("get_weekly_review", "The app's weekly review: planned/completed study, papers, recall, repeated mistakes, improved topics, neglected subjects and suggested tasks.", {

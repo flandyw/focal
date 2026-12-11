@@ -1,6 +1,6 @@
 import { useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { count } from "../lib/utils"
-import { BarChart3, Bookmark, Check, CircleCheck, ExternalLink, FileCheck2, Library, Play, Search } from "lucide-react"
+import { BarChart3, Bookmark, CalendarPlus, Check, CircleCheck, ExternalLink, FileCheck2, Library, Play, Search } from "lucide-react"
 import { toast } from "sonner"
 import { Badge } from "./ui/badge"
 import { Button } from "./ui/button"
@@ -16,6 +16,10 @@ import { analyseAttempt, formatOrdinal, normaliseComparisonName, type Assessment
 import type { ExamTimerPreset } from "./exam-timer-mode"
 import { firstPreferredSubject, prioritiseSubjects } from "../lib/subjects"
 import { getKnownExamConditions } from "../lib/exam-conditions"
+import { getExamStart, isUpcoming, type Timetable } from "../lib/timetable"
+import { sameStudySubject } from "../lib/studySubjects"
+import type { CalendarEvent } from "../lib/types"
+import { PaperPlanDialog } from "./paper-plan-dialog"
 import {
   findVcaaExamAttempt,
   findVcaaExamReference,
@@ -73,7 +77,13 @@ export function ExamLibrary({
   selectedPaperId,
   onSelectPaper,
   onClosePaper,
+  events,
+  examTimetable,
+  onPlanPapers,
 }: {
+  events: CalendarEvent[]
+  examTimetable: Timetable | null
+  onPlanPapers: (events: CalendarEvent[]) => void
   selectedPaperId?: string
   onSelectPaper: (id: string) => void
   onClosePaper: () => void
@@ -130,6 +140,7 @@ export function ExamLibrary({
     focusAfterMore.current = null
     libraryRef.current?.querySelectorAll<HTMLElement>(`[data-paper-link="${target[0]}"]`)[target[1]]?.focus()
   }, [visibleCount, completedCount])
+  const [planning, setPlanning] = useState(false)
   const resourcesByStudy = useMemo(() => new Map(studies.map((study) => [normaliseComparisonName(study.studyName), study])), [studies])
   const completedUrls = useMemo(() => new Set(exams.filter((exam) => isExamDone(exam.url, { completedExamIds, attempts, exam })).map((exam) => exam.url)), [completedExamIds, exams, attempts])
   const isCompleted = (exam: VcaaExamResource) => completedUrls.has(exam.url)
@@ -222,6 +233,20 @@ export function ExamLibrary({
     .toSorted((first, second) => (second.year ?? 0) - (first.year ?? 0) || paperOrder(first) - paperOrder(second))[0]
   const nextReference = nextExam ? findVcaaExamReference(nextExam, references) : undefined
   const nextPreset = nextExam ? timerPreset(nextExam, nextReference) : null
+  const plannedUrls = new Set(events.flatMap((event) => event.source?.type === "vcaa" && !event.isFinished && !event.deleted_at ? [event.source.url] : []))
+  const unfinishedFocus = focusExams.filter((exam) => !isCompleted(exam))
+    .toSorted((first, second) => (second.year ?? 0) - (first.year ?? 0) || paperOrder(first) - paperOrder(second))
+  const plannablePapers = unfinishedFocus.filter((exam) => !plannedUrls.has(exam.url)).map((exam) => {
+    const paper = getVcaaExamPaper(exam)
+    const conditions = getKnownExamConditions(exam.studyName, paper)
+    // ponytail: papers without known conditions assume 15 minutes' reading and 2 hours' writing, the common VCE format.
+    return { url: exam.url, year: exam.year ?? 0, label: `${paper}${getVcaaExamProvider(exam) === "VCAA NHT" ? " (NHT)" : ""}`, minutes: conditions ? conditions.readingMinutes + conditions.writingMinutes : 135 }
+  })
+  // Timetable rows split some library studies across subject and paper (History · Ancient History, Algorithmics · HESS, Music · … written examination).
+  const comparable = (name: string) => normaliseComparisonName(name).replace(/ exam$/, "")
+  const focusExamDate = examTimetable?.exams.filter((entry) => entry.component === "written" && isUpcoming(entry) && (sameStudySubject(entry.subject, focusSubject)
+    || (!!entry.paper && [entry.paper, `${entry.subject} ${entry.paper}`].some((name) => comparable(name) === comparable(focusSubject)))))
+    .toSorted((first, second) => getExamStart(first).getTime() - getExamStart(second).getTime())[0]?.date
   const latestSpecification = focusStudy?.resources.filter((resource) => resource.kind === "specification")
     .toSorted((first, second) => (second.year ?? 0) - (first.year ?? 0))[0]
   const samples = focusStudy?.resources.filter((resource) => resource.kind === "sample")
@@ -260,6 +285,7 @@ export function ExamLibrary({
       {!selectedPaperId && !savedOnly && <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
         <span className="flex items-center gap-2"><CircleCheck className="size-4 text-success"/>{completedUrls.size} of {exams.length} completed</span>
         {focusSubject && recentExams.length>0 && <span>{focusSubject} · {recentCompleted}/{recentExams.length} in the last five years</span>}
+        {plannablePapers.length > 0 && <Button size="sm" variant="outline" onClick={() => setPlanning(true)}><CalendarPlus />Plan papers</Button>}
         <span className="sm:ml-auto">Check older papers against the <a className="text-primary underline underline-offset-4" href={getVcaaExamResourcesUrl()} target="_blank" rel="noreferrer">study design</a>.</span>
       </div>}
       {!selectedPaperId && !savedOnly && focusStudy && recentExams.length ? (
@@ -297,6 +323,10 @@ export function ExamLibrary({
         </Card></details>
       ) : null}
 
+      {planning && focusSubject ? <PaperPlanDialog subject={focusSubject} papers={plannablePapers} plannedCount={unfinishedFocus.length - plannablePapers.length} examDate={focusExamDate} onOpenChange={setPlanning} onPlan={(planned) => {
+        onPlanPapers(planned)
+        toast.success(`Added ${count(planned.length, "paper")} to your calendar`)
+      }} /> : null}
       <div className="grid gap-4 lg:grid-cols-2">
         {pending.slice(0, visibleCount).map((exam) => {
           const study = studies.find((item) => item.pageUrl === exam.pageUrl) ?? resourcesByStudy.get(normaliseComparisonName(exam.studyName))

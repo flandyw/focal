@@ -4,7 +4,7 @@ import { ATAR_AGGREGATE_REFERENCES } from "./atar-data.js"
 import { atarRawScore, estimateAtar, type AtarEstimate, type AtarStudyResult } from "./atar.js"
 import { atarScalingReference, interpolateScaledScore, normaliseScalingStudyName, type ScalingReference } from "./scaling.js"
 import { predictStudyScore, type StudyScorePrediction } from "./study-score.js"
-import { subjectCompletionYear } from "./subject-completion.js"
+import { subjectCompletionYear, subjectStudyScore } from "./subject-completion.js"
 
 export type AtarRowIssue = "no-study" | "no-scaling" | "no-estimate" | "blank" | "invalid-manual"
 export type AtarRole = "English" | "Primary" | "Increment" | "Not counted"
@@ -17,7 +17,8 @@ export type AtarModelRow = {
   scaling?: ScalingReference
   completedYear?: number
   prediction: StudyScorePrediction | null
-  source: "focal" | "manual"
+  /** "final" is a completed subject's locked-in study score; it overrides the row's own source. */
+  source: "focal" | "manual" | "final"
   rawScore: number | null
   scaledScore: number | null
   issue: AtarRowIssue | null
@@ -67,7 +68,7 @@ function targetAggregate(target: number | null, year: number) {
 const round = (value: number) => Math.round(value * 100) / 100
 
 export function buildAtarModel({ data, references, scaling, rows, year, target = activeAtarTarget(data) }: {
-  data: Pick<AppData, "attempts" | "completedSubjects" | "subjectCompletionYears" | "learning">
+  data: Pick<AppData, "attempts" | "completedSubjects" | "subjectCompletionYears" | "subjectStudyScores" | "learning">
   references: AssessmentReference[]
   scaling: ScalingReference[]
   rows: AtarEstimatorRow[]
@@ -88,8 +89,9 @@ export function buildAtarModel({ data, references, scaling, rows, year, target =
     const prediction = predict(study.studyName)
     const completedYear = subjectCompletionYear(data, study.studyName)
     const applied = atarScalingReference(scaling, row.code, year, completedYear)
-    const raw = atarRawScore(row, prediction?.studyScore)
-    const withStudy = { ...base, study, scaling: applied, completedYear, prediction }
+    const locked = subjectStudyScore(data, study.studyName)
+    const raw = locked ?? atarRawScore(row, prediction?.studyScore)
+    const withStudy = { ...base, source: locked === undefined ? source : "final" as const, study, scaling: applied, completedYear, prediction }
     if (!applied) return { ...withStudy, issue: "no-scaling" }
     if (!Number.isFinite(raw)) return { ...withStudy, issue: row.usePrediction ? "no-estimate" : row.raw.trim() === "" ? "blank" : "invalid-manual" }
     const scaled = interpolateScaledScore(raw, applied.points)
@@ -112,7 +114,7 @@ export function buildAtarModel({ data, references, scaling, rows, year, target =
     const hit = counted.get(item.row.id)
     item.role = hit ? hit.role : item.scaledScore !== null && estimate ? "Not counted" : null
     item.contribution = hit?.contribution ?? 0
-    if (estimate && item.rawScore !== null && item.rawScore < 50) {
+    if (estimate && item.source !== "final" && item.rawScore !== null && item.rawScore < 50) {
       // +1 raw re-runs the full VTAC selection, so a study can enter or leave the counted six.
       const bumped = estimateWithScores(new Map([[item, item.rawScore + 1]]))
       if (bumped) item.sensitivity = { aggregate: round(bumped.aggregate - estimate.aggregate), atar: bumped.atar !== null && estimate.atar !== null ? round(bumped.atar - estimate.atar) : null }
@@ -131,7 +133,7 @@ export function buildAtarModel({ data, references, scaling, rows, year, target =
   const aggregateTarget = targetAggregate(target, year)
   let targetPath: AtarModel["targetPath"] = null
   if (target !== null && estimate && (aggregateTarget === null || estimate.aggregate < aggregateTarget)) {
-    const scores = new Map(modelRows.filter((item) => item.study && item.rawScore !== null).map((item) => [item, item.rawScore!]))
+    const scores = new Map(modelRows.filter((item) => item.study && item.source !== "final" && item.rawScore !== null).map((item) => [item, item.rawScore!]))
     let aggregate = estimate.aggregate
     // ponytail: greedy may not find the global minimum; upgrade to bounded dynamic programming for an optimal path.
     while (aggregateTarget !== null && aggregate < aggregateTarget) {
@@ -180,8 +182,8 @@ export function buildAtarHistory(input: Omit<Parameters<typeof buildAtarModel>[0
     return Number.isFinite(timestamp) && item.aggregate !== null ? [{ timestamp, atar: Number.isFinite(atar) ? atar : null, aggregate: item.aggregate, kind: "saved", label: item.atarLabel, name: item.name }] : []
   })
   const current = buildAtarModel(input)
-  const subjects = new Set(current.rows.flatMap((item) => item.source === "focal" && item.prediction ? item.prediction.evidence.map((evidence) => evidence.attempt.subject) : []))
-  const dates = [...new Set(input.data.attempts.filter((attempt) => subjects.has(attempt.subject)).map((attempt) => attempt.completedAt))].toSorted()
+  // Only dates of attempts that count as evidence; excluded attempts would plot as flat "re-estimates".
+  const dates = [...new Set(current.rows.flatMap((item) => item.source === "focal" && item.prediction ? item.prediction.evidence.map((evidence) => evidence.attempt.completedAt) : []))].toSorted()
   // shortcut: one full model per practice date (O(dates × rows)); fine for a student's paper count.
   const practice = dates.flatMap((date): AtarHistoryPoint[] => {
     const estimate = buildAtarModel({ ...input, target: null, data: { ...input.data, attempts: input.data.attempts.filter((attempt) => attempt.completedAt <= date) } }).estimate

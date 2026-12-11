@@ -1,6 +1,6 @@
 export const ACCENT_THEMES = [
   { id: "sage", label: "Sage", swatch: "#0b4c37" },
-  { id: "blue", label: "Blue", swatch: "#2a5fc4" },
+  { id: "blue", label: "Blue", swatch: "#305de0" },
   { id: "clay", label: "Clay", swatch: "#9a4f32" },
   { id: "violet", label: "Violet", swatch: "#7753a6" },
   { id: "rose", label: "Rose", swatch: "#a33f63" },

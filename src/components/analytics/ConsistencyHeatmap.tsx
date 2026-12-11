@@ -5,12 +5,13 @@ import { motion, AnimatePresence, useMotionValue, useReducedMotion } from "frame
 import { format } from "date-fns"
 import { getHeatColor } from "../../lib/progress-chart-theme"
 import { cn } from "../../lib/progress-utils"
-import { REDUCED_TRANSITION, MOTION_DURATION, MOTION_EASE_SNAPPY } from "../../lib/progress-motion"
+import { REDUCED_TRANSITION, MOTION_DURATION, MOTION_EASE } from "../../lib/progress-motion"
 import type { ConsistencyDay, ConsistencyStats } from "../../lib/progress-analytics"
 
 interface ConsistencyHeatmapProps {
   days: ConsistencyDay[]
   stats: ConsistencyStats
+  streakLabel: string
 }
 
 const dayLabels = ["Mon", "", "Wed", "", "Fri", "", "Sun"]
@@ -34,7 +35,7 @@ function formatTotalMinutes(m: number) {
   return `${Math.floor(m / 60)}h`
 }
 
-export function ConsistencyHeatmap({ days, stats }: ConsistencyHeatmapProps) {
+export function ConsistencyHeatmap({ days, stats, streakLabel }: ConsistencyHeatmapProps) {
   const reduceMotion = useReducedMotion() === true
   const [tooltipDay, setTooltipDay] = useState<ConsistencyDay | null>(null)
   const [focusOverride, setFocusOverride] = useState<{ weekIdx: number; dayIdx: number } | null>(null)
@@ -318,7 +319,7 @@ export function ConsistencyHeatmap({ days, stats }: ConsistencyHeatmapProps) {
           <div className="text-sm font-semibold tabular-nums">
             {formatStreak(stats.currentStreak)}
           </div>
-          <div className="text-micro text-muted-foreground">Current streak</div>
+          <div className="text-micro text-muted-foreground">{streakLabel}</div>
         </div>
         <div className="rounded-xl border border-border/60 bg-background/30 px-3 py-2">
           <div className="text-sm font-semibold tabular-nums">
@@ -356,7 +357,7 @@ export function ConsistencyHeatmap({ days, stats }: ConsistencyHeatmapProps) {
 
       <p className="sr-only">
         Study consistency over {days.length} day{days.length === 1 ? "" : "s"}.
-        Current streak {formatStreak(stats.currentStreak)}, longest streak{" "}
+        {streakLabel} {formatStreak(stats.currentStreak)}, longest streak{" "}
         {formatStreak(stats.longestStreak)}, {stats.totalStudyDays} study day
         {stats.totalStudyDays === 1 ? "" : "s"}, {formatTotalMinutes(stats.totalMinutes)}{" "}
         total. Average {stats.averageMinutesPerDay} minutes per day.
@@ -373,7 +374,7 @@ export function ConsistencyHeatmap({ days, stats }: ConsistencyHeatmapProps) {
               transition={
                 reduceMotion
                   ? REDUCED_TRANSITION
-                  : { duration: MOTION_DURATION.instant, ease: MOTION_EASE_SNAPPY }
+                  : { duration: MOTION_DURATION.instant, ease: MOTION_EASE }
               }
               style={{
                 position: "fixed",

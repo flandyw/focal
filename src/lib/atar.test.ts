@@ -8,9 +8,9 @@ import { EMPTY_APP_DATA, migrateAppData } from "./exam-data"
 import { currentSubjectWork, setSubjectCompletion, subjectCompletionYear } from "./subject-completion"
 import reports from "../../public/vtac-scaling-reports.json"
 
-test("completed 2026 studies count in the primary four and increments with 2025 fallback scaling", () => {
+test("completed 2027 studies count in the primary four and increments with 2025 fallback scaling", () => {
   let data = { ...EMPTY_APP_DATA, subjects: ["English Language", "Chemistry", "Specialist Mathematics", "Chinese Second Language", "Mathematical Methods", "Physical Education"] }
-  for (const subject of ["Mathematical Methods", "Physical Education"]) data = setSubjectCompletion(data, subject, 2026)
+  for (const subject of ["Mathematical Methods", "Physical Education"]) data = setSubjectCompletion(data, subject, 2027)
   const results = data.subjects.map((subject, i) => {
     const study = reports.references.find((r) => r.studyName === subject && r.year === 2025)!
     expect(study).toBeDefined()

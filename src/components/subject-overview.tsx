@@ -1,5 +1,5 @@
 import { parseISO } from "date-fns"
-import { ArrowRight, BookOpen, ChartLine, CircleCheck, FileText, GraduationCap, Layers, ListChecks, Percent, Target } from "lucide-react"
+import { ArrowRight, ChartLine, CircleCheck, FileText, GraduationCap, ListChecks, Target } from "lucide-react"
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import { Button } from "./ui/button"
 import { ChartContainer, ChartTooltip } from "./ui/chart"
@@ -11,13 +11,15 @@ import type { AppView } from "../lib/app-view"
 import type { ExamAttempt } from "../lib/exam-data"
 import type { LearningWorkspace } from "../lib/learning-workspace"
 import { activeItems, groupBy, isRecheckDue } from "../lib/stoplight"
-import { studySubjectOptions, subjectKey } from "../lib/studySubjects"
+import { studySubjectOptions, subjectKey, subjectColor } from "../lib/studySubjects"
 
 const percent = (attempt: ExamAttempt) => Math.round((attempt.rawScore / attempt.rawMax) * 100)
 const shortDate = (date: string) => parseISO(date).toLocaleDateString("en-AU", { day: "numeric", month: "short" })
 const mean = (values: number[]) => values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : null
 
-export function SubjectOverview({ subject, attempts, learning, now, dueMistakes, onNavigate, onOpenSkills, onReview, onOpenAttempt, onLogExam }: {
+export function SubjectOverview({ subjects, onChoose, subject, attempts, learning, now, dueMistakes, onNavigate, onOpenSkills, onReview, onOpenAttempt, onLogExam }: {
+  subjects: string[]
+  onChoose: (name: string) => void
   subject: string
   attempts: ExamAttempt[]
   learning: LearningWorkspace
@@ -49,27 +51,42 @@ export function SubjectOverview({ subject, attempts, learning, now, dueMistakes,
   // Last three papers against the three before them.
   const recent = mean(scores.slice(-3)), earlier = mean(scores.slice(-6, -3))
   const points = marked.map((attempt, index) => ({ index, score: scores[index], date: shortDate(attempt.completedAt), title: attempt.title || `${attempt.provider} ${attempt.examYear} ${attempt.paper}` }))
-  const summary = `${count(scores.length, "marked paper")}, from ${scores[0]}% to ${scores.at(-1)}%.`
+  const summary = scores.length > 1 ? `${count(scores.length, "marked paper")}, from ${scores[0]}% to ${scores.at(-1)}%.` : undefined
 
   return (
     <WorkspacePage>
-      <PageHeader icon={BookOpen} title={subject === "all" ? "Subjects" : subject} description="Your marks, skill ratings, and due reviews in one place.">
+      <PageHeader title={subject === "all" ? "Subjects" : subject} description={subject === "all" ? "Choose a subject for results and revision" : summary}>
         <Button variant="outline" className="max-sm:px-2" onClick={() => onNavigate("sacs")}><span className="inline-flex items-center gap-2"><GraduationCap />Assessments</span></Button>
         <Button variant="outline" className="max-sm:px-2" onClick={() => onNavigate("goals")}><span className="inline-flex items-center gap-2"><Target />Goals</span></Button>
         <Button className="max-sm:px-2" onClick={() => onNavigate("exams")}><FileText data-icon="inline-start" />Practice</Button>
       </PageHeader>
 
+      {subject === "all" && subjects.length > 0 ? (
+        <nav aria-label="My subjects" className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]">
+          {subjects.map((name) => {
+            const papers = marked.filter((attempt) => subjectKey(attempt.subject) === subjectKey(name))
+            const mark = mean(papers.map(percent))
+            const colour = subjectColor(name)
+            return <button key={name} className="group grid min-w-0 content-between gap-4 max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-center max-sm:gap-1 max-sm:py-3 rounded-lg border bg-card p-4 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring" onClick={() => onChoose(name)}>
+              <span className="flex items-center justify-between max-sm:col-start-2 max-sm:row-span-2 max-sm:row-start-1"><span aria-hidden className="size-2 rounded-full max-sm:hidden" style={{background:colour}}/><ArrowRight className="size-4 text-muted-foreground group-hover:text-primary" /></span>
+              <span className="flex items-center gap-2 font-heading text-base leading-tight wrap-anywhere max-sm:col-start-1"><span aria-hidden className="size-2 shrink-0 rounded-full sm:hidden" style={{background:colour}}/>{name}</span>
+              <span className="text-xs text-muted-foreground">{mark == null ? "No marked papers" : mark + "% avg · " + count(papers.length,"paper")}</span>
+            </button>
+          })}
+        </nav>
+      ) : null}
+      {subject !== "all" && <Button variant="ghost" className="w-fit" onClick={() => onChoose("all")}><ArrowRight className="rotate-180" />All subjects</Button>}
       <StatGrid>
-        <StatTile icon={Percent} label="Average mark" value={average == null ? "—" : `${average}%`} delta={recent != null && earlier != null ? <Delta value={recent - earlier} suffix=" pp" /> : null} hint={earlier != null ? "Last 3 papers vs the 3 before" : "Across marked papers"} spark={scores.slice(-12)} />
-        <StatTile icon={FileText} label="Papers marked" value={scores.length} hint={scores.length ? `Best ${Math.max(...scores)}% · latest ${scores.at(-1)}%` : "Log a paper to start"} onClick={() => onNavigate("exams")} />
-        <StatTile icon={ListChecks} tone="success" label="Skills green" value={items.length ? `${Math.round((green / items.length) * 100)}%` : "—"} hint={items.length ? `${green} of ${count(items.length, "item")}` : "No checklist yet"} onClick={() => onOpenSkills(subject)} />
-        <StatTile icon={Layers} tone={dueMistakes ? "warning" : "default"} label="Mistakes due" value={dueMistakes} hint={dueMistakes ? "Ready to review now" : "Nothing due"} onClick={dueMistakes ? onReview : undefined} />
+        <StatTile label="Average mark" value={average == null ? "—" : `${average}%`} delta={recent != null && earlier != null ? <Delta value={recent - earlier} suffix=" pp" /> : null} hint={earlier != null ? "Last 3 papers vs the 3 before" : "Across marked papers"} />
+        <StatTile label="Papers marked" value={scores.length} hint={scores.length ? `Best ${Math.max(...scores)}% · latest ${scores.at(-1)}%` : "Log a paper to start"} onClick={() => onNavigate("exams")} />
+        <StatTile tone="success" label="Skills green" value={items.length ? `${Math.round((green / items.length) * 100)}%` : "—"} hint={items.length ? `${green} of ${count(items.length, "item")}` : "No checklist yet"} onClick={() => onOpenSkills(subject)} />
+        <StatTile tone={dueMistakes ? "warning" : "default"} label="Mistakes due" value={dueMistakes} hint={dueMistakes ? "Ready to review now" : "Nothing due"} onClick={dueMistakes ? onReview : undefined} />
       </StatGrid>
 
       {subject === "all" ? null : <AIOverview area="subject" subject={subject} fingerprint={`${dueMistakes}:${attempts.length}`} />}
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <Panel icon={ChartLine} title="Marks over time" description={points.length > 1 ? summary : undefined}>
+        <Panel title={subject === "all" ? "All paper marks" : "Marks over time"} description={summary}>
           {points.length > 1 ? (
             <ChartContainer config={{ score: { label: "Mark", color: "var(--primary)" } }} className="aspect-auto h-56 w-full" role="img" aria-label={summary}>
               <AreaChart data={points} margin={{ left: 0, right: 8, top: 8, bottom: 0 }} accessibilityLayer>
@@ -87,7 +104,7 @@ export function SubjectOverview({ subject, attempts, learning, now, dueMistakes,
           ) : <EmptyState icon={ChartLine} title={points.length ? "One marked paper so far" : "No marked papers yet"} description={points.length ? "Log one more marked paper to see how your marks change over time." : "Log two marked papers to see how your marks change over time."} action={<Button size="sm" onClick={onLogExam}>Log a paper<ArrowRight data-icon="inline-end" /></Button>} />}
         </Panel>
 
-        <Panel flush icon={FileText} title="Recent attempts" action={marked.length ? <Button variant="ghost" size="sm" onClick={() => onNavigate("exams")}>View all attempts<ArrowRight data-icon="inline-end" /></Button> : undefined}>
+        <Panel flush title="Recent attempts" action={marked.length ? <Button variant="ghost" size="sm" onClick={() => onNavigate("exams")}>View all attempts<ArrowRight data-icon="inline-end" /></Button> : undefined}>
           {marked.length ? <ul>{marked.toReversed().slice(0, 5).map((attempt) => (
             <li key={attempt.id} className="border-b border-border last:border-b-0">
               <button type="button" className="focal-row-action flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5" onClick={() => onOpenAttempt(attempt.id)}>
@@ -103,7 +120,7 @@ export function SubjectOverview({ subject, attempts, learning, now, dueMistakes,
         </Panel>
       </div>
 
-      <Panel flush id="subjects-skills" icon={ListChecks} title="Skills" description="Jump straight to the items that need practice" action={checklists.length ? <Button variant="ghost" size="sm" onClick={() => onOpenSkills(subject)}>Open checklist<ArrowRight data-icon="inline-end" /></Button> : undefined}>
+      <Panel flush id="subjects-skills" title="Skills" description="Jump straight to the items that need practice" action={checklists.length ? <Button variant="ghost" size="sm" onClick={() => onOpenSkills(subject)}>Open checklist<ArrowRight data-icon="inline-end" /></Button> : undefined}>
         {checklists.length ? (
           <ul>
             {checklists.map(({ name, total, green, amber, red, recheck, unrated }) => (

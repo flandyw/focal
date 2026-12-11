@@ -24,17 +24,20 @@ function MistakeImage({ attachment, url, onRetry }: { attachment: MistakeAttachm
     return 100
   })
   const image = useRef<HTMLImageElement>(null)
-  const drag = useRef<{ y: number; width: number; height: number } | null>(null)
-  // Keyed by URL so fresh signed URLs from a retry clear the failure.
+  const drag = useRef<{ y: number; width: number; height: number; last?: number } | null>(null)
+  // A retry remounts this image with fresh signed URLs, so the failure clears only when they arrive.
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
 
   function resize(value: number) {
     const next = Math.max(20, Math.min(100, value))
     setWidth(next)
-    try { localStorage.setItem(storageKey, String(next)) } catch { /* Resizing still works for this session. */ }
+    return next
+  }
+  function persist(value: number) {
+    try { localStorage.setItem(storageKey, String(value)) } catch { /* Resizing still works for this session. */ }
   }
 
-  if (failedUrl === url) return <Unavailable name={attachment.name} onRetry={() => { setFailedUrl(null); onRetry() }} />
+  if (failedUrl === url) return <Unavailable name={attachment.name} onRetry={onRetry} />
 
   return (
     <div className="min-w-0 overflow-hidden rounded-lg border bg-muted/30" style={{ width: `${width}%` }}>
@@ -59,13 +62,13 @@ function MistakeImage({ attachment, url, onRetry }: { attachment: MistakeAttachm
           event.currentTarget.setPointerCapture(event.pointerId)
         }}
         onPointerMove={(event) => {
-          if (drag.current) resize(drag.current.width * (1 + (event.clientY - drag.current.y) / drag.current.height))
+          if (drag.current) drag.current.last = resize(drag.current.width * (1 + (event.clientY - drag.current.y) / drag.current.height))
         }}
-        onLostPointerCapture={() => { drag.current = null }}
+        onLostPointerCapture={() => { if (drag.current?.last !== undefined) persist(drag.current.last); drag.current = null }}
         onKeyDown={(event) => {
           if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return
           event.preventDefault()
-          resize(event.key === "Home" ? 20 : event.key === "End" ? 100 : width + (event.key === "ArrowDown" ? 5 : -5))
+          persist(resize(event.key === "Home" ? 20 : event.key === "End" ? 100 : width + (event.key === "ArrowDown" ? 5 : -5)))
         }}
       ><span aria-hidden="true" className="h-1 w-8 rounded-full bg-muted-foreground/50" /></button>
     </div>
@@ -74,24 +77,27 @@ function MistakeImage({ attachment, url, onRetry }: { attachment: MistakeAttachm
 
 export function MistakeAttachments({ attachments }: { attachments?: MistakeAttachment[] }) {
   const pathKey = attachments?.map(({ storagePath }) => storagePath).join("\u0000") ?? ""
-  const [result, setResult] = useState<{ pathKey: string; urls?: Record<string, string>; failed?: boolean }>({ pathKey: "" })
-  const currentResult = result.pathKey === pathKey ? result : undefined
   const [attempt, setAttempt] = useState(0)
+  // Results belong to one request (paths + retry count), so a retry shows loading instead of stale URLs or errors.
+  const requestKey = `${pathKey}\u0001${attempt}`
+  const [result, setResult] = useState<{ requestKey: string; urls?: Record<string, string>; failed?: boolean }>({ requestKey: "" })
+  const currentResult = result.requestKey === requestKey ? result : undefined
   const [loadingStatus, setLoadingStatus] = useState("")
   const retry = () => setAttempt((value) => value + 1)
 
   useEffect(() => {
     let cancelled = false
+    const key = `${pathKey}\u0001${attempt}`
     const paths = pathKey ? pathKey.split("\u0000") : []
     // Populate the empty live region in a later task so its first message can be announced.
     const timer = window.setTimeout(() => setLoadingStatus(paths.length ? `Loading ${count(paths.length, "saved image")}…` : ""), 0)
     if (!paths.length) return () => window.clearTimeout(timer)
     createMistakeAttachmentUrls(paths)
       .then((items) => {
-        if (!cancelled) { window.clearTimeout(timer); setLoadingStatus(""); setResult({ pathKey, urls: Object.fromEntries(items.map((item) => [item.path, item.signedUrl])) }) }
+        if (!cancelled) { window.clearTimeout(timer); setLoadingStatus(""); setResult({ requestKey: key, urls: Object.fromEntries(items.map((item) => [item.path, item.signedUrl])) }) }
       })
       .catch(() => {
-        if (!cancelled) { window.clearTimeout(timer); setLoadingStatus(""); setResult({ pathKey, failed: true }) }
+        if (!cancelled) { window.clearTimeout(timer); setLoadingStatus(""); setResult({ requestKey: key, failed: true }) }
       })
     return () => { cancelled = true; window.clearTimeout(timer) }
   }, [pathKey, attempt])

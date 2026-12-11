@@ -1,6 +1,6 @@
 import { normaliseScalingStudyName, type ScalingReference } from "../lib/scaling"
 import { useMemo, useState, type FormEvent } from "react"
-import { Archive, CalendarClock, CalendarPlus, CircleCheck, Flag, Gauge, Pencil, Plus, Target } from "lucide-react"
+import { Archive, CalendarClock, CalendarPlus, Pencil, Plus } from "lucide-react"
 import { toast } from "sonner"
 import { Badge } from "./ui/badge"
 import { Button } from "./ui/button"
@@ -166,6 +166,7 @@ export function GoalsPage({ data, references, subjects, scopedSubject, onChange,
     onChange((current) => ({ ...update(current), updatedAt: new Date().toISOString() }))
   }
 
+  const [adding,setAdding] = useState(false)
   function addGoal() {
     const validationError = validateGoal(kind, subject, target, deadline)
     setAttempt((count) => count + 1)
@@ -176,6 +177,7 @@ export function GoalsPage({ data, references, subjects, scopedSubject, onChange,
       goals: [...current.goals, { id: crypto.randomUUID(), kind, subject: kind === "atar" ? undefined : subject.trim(), target, deadline, createdAt: timestamp, updatedAt: timestamp }],
     }))
     setError(null)
+    setAdding(false)
     toast.success(`${kind === "atar" ? "" : `${subject.trim()} `}${kindLabel(kind).toLowerCase()} goal added`)
   }
 
@@ -197,8 +199,32 @@ export function GoalsPage({ data, references, subjects, scopedSubject, onChange,
 
   return (
     <WorkspacePage>
-      <PageHeader icon={Target} title="Score goals" description="Set targets with a deadline and track them against what you’ve logged." />
-      {progress.length ? <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">{progress.map(({ goal, progress: item, movement }) => {
+      <PageHeader title="Goals">
+        {progress.length > 0 && <Button aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? "Cancel" : <><Plus />New goal</>}</Button>}
+      </PageHeader>
+      {progress.length ? <StatGrid>
+        <StatTile label="Active goals" value={progress.length} hint={archivedGoals.length ? `${archivedGoals.length} archived` : undefined} />
+        <StatTile tone="success" label="Reached" value={`${reached} / ${progress.length}`} hint={reached === progress.length ? "All targets met" : `${progress.length - reached} still open`} />
+        <StatTile label="Avg. progress" value={averageProgress === null ? "—" : `${averageProgress}%`} hint={averageProgress === null ? "No baselines yet" : "With baselines"} />
+        <StatTile tone={nextDeadline != null && nextDeadline <= 14 ? "warning" : "default"} label="Next deadline" value={nextDeadline == null ? "—" : nextDeadline === 0 ? "Today" : `${nextDeadline}d`} hint={nextDeadline == null ? "No open deadlines" : undefined} />
+      </StatGrid> : null}
+      {(!progress.length || adding) && (
+      <Panel title={progress.length || archivedGoals.length ? "Set a goal" : "Set your first goal"} id="set-goal-heading">
+        <form className="grid gap-4 sm:grid-cols-2 xl:grid-cols-12 xl:items-end" onSubmit={(event) => { event.preventDefault(); addGoal() }}>
+          <p id="goal-evidence" className="col-span-full text-sm text-muted-foreground">{baselineHint(kind)}</p>
+          <Field className={kind === "atar" ? "xl:col-span-3" : "xl:col-span-2"}><FieldLabel htmlFor="goal-kind">Measure</FieldLabel><Select value={kind} onValueChange={(value) => { const next = (value ?? "exam-percentage") as StudyGoalKind; setKind(next); setTarget(next === "study-score" ? 40 : next === "atar" ? 90 : 80); setError(null) }}><SelectTrigger id="goal-kind" className="w-full" aria-describedby="goal-evidence"><SelectValue>{kindLabel(kind)}</SelectValue></SelectTrigger><SelectContent><SelectItem value="exam-percentage">Exam average</SelectItem><SelectItem value="study-score">Raw study score</SelectItem>{!scopedSubject ? <SelectItem value="atar">ATAR</SelectItem> : null}</SelectContent></Select></Field>
+          {kind !== "atar" ? <Field className="xl:col-span-3" data-invalid={error?.field === "subject" || undefined}>
+            <FieldLabel htmlFor="goal-subject">Subject</FieldLabel>
+            {scopedSubject ? <Input id="goal-subject" value={subject} readOnly {...errorProps(error, "subject", "goal-error")} /> : <SubjectCombobox id="goal-subject" subjects={subjects} preferredSubjects={data.subjects} value={subject} onValueChange={(value) => { setSubject(value); setError(null) }} allowCustom required {...errorProps(error, "subject", "goal-error")} />}
+          </Field> : null}
+          <Field className={kind === "atar" ? "xl:col-span-3" : "xl:col-span-2"} data-invalid={error?.field === "target" || undefined}><FieldLabel htmlFor="goal-target">{targetLabel(kind)}</FieldLabel><Input id="goal-target" type="number" min="1" max={kind === "study-score" ? 50 : kind === "atar" ? 99.95 : 100} step={kind === "atar" ? 0.05 : 1} value={Number.isFinite(target) ? target : ""} required onChange={(event) => { setTarget(event.target.valueAsNumber); setError(null) }} {...errorProps(error, "target", "goal-error")} /></Field>
+          <Field className="xl:col-span-3" data-invalid={error?.field === "deadline" || undefined}><FieldLabel htmlFor="goal-deadline">Deadline</FieldLabel><Input id="goal-deadline" type="date" min={localDate(now)} value={deadline} required onChange={(event) => { setDeadline(event.target.value); setError(null) }} {...errorProps(error, "deadline", "goal-error")} /></Field>
+          <Button type="submit" className="w-full xl:col-span-2"><Plus />Add goal</Button>
+          <FieldError key={attempt} id="goal-error" className="col-span-full">{error?.message}</FieldError>
+        </form>
+      </Panel>
+      )}
+      {progress.length ? <div className="grid gap-4 xl:grid-cols-2">{progress.map(({ goal, progress: item, movement }) => {
         const achieved = item.current !== null && item.current >= goal.target
         const expired = !achieved && goal.deadline < localDate(now)
         const digits = goal.kind === "atar" ? 2 : 1
@@ -208,7 +234,7 @@ export function GoalsPage({ data, references, subjects, scopedSubject, onChange,
         // A real gap below display precision reads "<0.1", never "0.0".
         const gap = item.gap === null ? "" : Number(item.gap.toFixed(digits)) === 0 ? `<${(10 ** -digits).toFixed(digits)}` : item.gap.toFixed(digits)
         const status = expired ? "Expired" : achieved ? "Reached" : item.gap === null ? "Needs baseline" : `${gap} to go`
-        return <Card key={goal.id} className="focal-tile gap-4 hover:border-primary/40">
+        return <Card key={goal.id} className="focal-tile gap-4 border-border">
           <CardHeader>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
@@ -243,26 +269,6 @@ export function GoalsPage({ data, references, subjects, scopedSubject, onChange,
           </CardContent>
         </Card>
       })}</div> : null}
-      {progress.length ? <StatGrid>
-        <StatTile icon={Flag} label="Active goals" value={progress.length} hint={archivedGoals.length ? `${archivedGoals.length} archived` : undefined} />
-        <StatTile icon={CircleCheck} tone="success" label="Reached" value={`${reached} / ${progress.length}`} hint={reached === progress.length ? "All targets met" : `${progress.length - reached} still open`} />
-        <StatTile icon={Gauge} label="Avg. progress" value={averageProgress === null ? "—" : `${averageProgress}%`} hint={averageProgress === null ? "No baselines yet" : "With baselines"} />
-        <StatTile icon={CalendarClock} tone={nextDeadline != null && nextDeadline <= 14 ? "warning" : "default"} label="Next deadline" value={nextDeadline == null ? "—" : nextDeadline === 0 ? "Today" : `${nextDeadline}d`} hint={nextDeadline == null ? "No open deadlines" : undefined} />
-      </StatGrid> : null}
-      <Panel icon={Plus} title={progress.length || archivedGoals.length ? "Set a goal" : "Set your first goal"} id="set-goal-heading">
-        <form className="grid gap-4 sm:grid-cols-2 xl:grid-cols-12 xl:items-end" onSubmit={(event) => { event.preventDefault(); addGoal() }}>
-          <p id="goal-evidence" className="col-span-full text-sm text-muted-foreground">{baselineHint(kind)}</p>
-          <Field className={kind === "atar" ? "xl:col-span-3" : "xl:col-span-2"}><FieldLabel htmlFor="goal-kind">Measure</FieldLabel><Select value={kind} onValueChange={(value) => { const next = (value ?? "exam-percentage") as StudyGoalKind; setKind(next); setTarget(next === "study-score" ? 40 : next === "atar" ? 90 : 80); setError(null) }}><SelectTrigger id="goal-kind" className="w-full" aria-describedby="goal-evidence"><SelectValue>{kindLabel(kind)}</SelectValue></SelectTrigger><SelectContent><SelectItem value="exam-percentage">Exam average</SelectItem><SelectItem value="study-score">Raw study score</SelectItem>{!scopedSubject ? <SelectItem value="atar">ATAR</SelectItem> : null}</SelectContent></Select></Field>
-          {kind !== "atar" ? <Field className="xl:col-span-3" data-invalid={error?.field === "subject" || undefined}>
-            <FieldLabel htmlFor="goal-subject">Subject</FieldLabel>
-            {scopedSubject ? <Input id="goal-subject" value={subject} readOnly {...errorProps(error, "subject", "goal-error")} /> : <SubjectCombobox id="goal-subject" subjects={subjects} preferredSubjects={data.subjects} value={subject} onValueChange={(value) => { setSubject(value); setError(null) }} allowCustom required {...errorProps(error, "subject", "goal-error")} />}
-          </Field> : null}
-          <Field className={kind === "atar" ? "xl:col-span-3" : "xl:col-span-2"} data-invalid={error?.field === "target" || undefined}><FieldLabel htmlFor="goal-target">{targetLabel(kind)}</FieldLabel><Input id="goal-target" type="number" min="1" max={kind === "study-score" ? 50 : kind === "atar" ? 99.95 : 100} step={kind === "atar" ? 0.05 : 1} value={Number.isFinite(target) ? target : ""} required onChange={(event) => { setTarget(event.target.valueAsNumber); setError(null) }} {...errorProps(error, "target", "goal-error")} /></Field>
-          <Field className="xl:col-span-3" data-invalid={error?.field === "deadline" || undefined}><FieldLabel htmlFor="goal-deadline">Deadline</FieldLabel><Input id="goal-deadline" type="date" min={localDate(now)} value={deadline} required onChange={(event) => { setDeadline(event.target.value); setError(null) }} {...errorProps(error, "deadline", "goal-error")} /></Field>
-          <Button type="submit" className="w-full xl:col-span-2"><Plus />Add goal</Button>
-          <FieldError key={attempt} id="goal-error" className="col-span-full">{error?.message}</FieldError>
-        </form>
-      </Panel>
       {archivedGoals.length ? <ArchivedItems label="Archived goals" count={archivedGoals.length}>{archivedGoals.map((goal) => <div key={goal.id} className="flex items-center justify-between gap-3 px-4 py-2"><p className="min-w-0 text-sm wrap-anywhere">{goal.subject ? `${goal.subject} · ` : ""}{kindLabel(goal.kind)} · Target {goal.target}{goal.kind === "exam-percentage" ? "%" : ""} by {formatDeadline(goal.deadline)}</p><Button size="sm" variant="ghost" aria-label={`Restore ${goalName(goal)}`} onClick={() => restoreGoal(goal.id)}>Restore</Button></div>)}</ArchivedItems> : null}
       {editingGoal ? <GoalEditSheet key={editingGoal.id} goal={editingGoal} data={data} subjects={subjects} scopedSubject={scopedSubject} onClose={() => setEditingGoal(null)} onSave={saveEditedGoal} /> : null}
     </WorkspacePage>

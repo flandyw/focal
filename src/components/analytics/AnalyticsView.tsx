@@ -1,3 +1,4 @@
+import { Tabs, TabsList, TabsTrigger } from "../ui/tabs"
 import { localDate } from "../../lib/local-date"
 import { toast } from "sonner"
 import { sameStudySubject, studySubjectId, studySubjectOptions } from "../../lib/studySubjects"
@@ -6,13 +7,15 @@ import type { ReactNode } from"react"
 import { motion, AnimatePresence, useReducedMotion } from"framer-motion"
 import { Button } from "../ui/button"
 import { PageHeader } from "../page-header"
-import { Meter, Panel, StatGrid, StatTile } from "../workspace-layout"
+import { Panel, StatGrid, StatTile } from "../workspace-layout"
 import { Input } from "../ui/input"
 import { Label } from "../ui/label"
 import {
+ getAllTimeTrends,
  getAnalyticsData,
  getConsistencyForTimeTrends,
  getStudyPeriodComparison,
+ type AnalyticsDays,
  type AnalyticsRange,
  type ConsistencyDay,
  type SubjectMinutes,
@@ -22,7 +25,7 @@ import {
 import type { Project, StudySession } from"../../lib/types"
 import type { ExamAttempt } from "../../lib/exam-data"
 import { cn, getSessionEffectiveMinutes, getSessionSubjectIds, getSubjectById } from"../../lib/progress-utils"
-import { CalendarCheck, CalendarDays, ChartNoAxesCombined, ChevronLeft, ChevronRight, Clock, Download, Flame, Gauge } from "lucide-react"
+import { CalendarDays, ChevronLeft, ChevronRight, Download } from "lucide-react"
 import { getSubjectColor } from"../../lib/progress-chart-theme"
 import { useTickingNow } from "../../hooks/use-ticking-now"
 import { downloadExamFile } from "../../lib/host"
@@ -95,34 +98,45 @@ function formatHour(hour: number) {
 
 const DAY_MS = 86_400_000
 
-/** The period containing a day: Week is Mon–Sun, Month the calendar month, longer ranges end on the day. */
-function getPickedPeriod(range: AnalyticsRange, day: Date): { end: number; days: number } | null {
- const start = new Date(day)
- start.setHours(0, 0, 0, 0)
- if (range === 7) start.setDate(start.getDate() - ((start.getDay() + 6) % 7))
- else if (range === 30) start.setDate(1)
- else start.setDate(start.getDate() - (range - 1))
+/** A picked day (YYYY-MM-DD). `calendar` snaps Week/Month to Mon–Sun or the calendar month; otherwise the period is the `range` days ending on the day. */
+type PickedDay = { day: string; calendar: boolean }
+
+/**
+ * A picked calendar week or month that contains today runs to `now`, so it stays live. Anything else that would
+ * reach today or later is the live rolling view (null).
+ */
+function getPickedPeriod(range: AnalyticsRange, { day, calendar }: PickedDay, now: number): { end: number; days: number; current: boolean } | null {
+ const start = new Date(`${day}T00:00`)
+ const isCalendar = calendar && (range === 7 || range === 30)
+ if (!isCalendar) start.setDate(start.getDate() - (range - 1))
+ else if (range === 7) start.setDate(start.getDate() - ((start.getDay() + 6) % 7))
+ else start.setDate(1)
  const end = new Date(start)
- if (range === 30) end.setMonth(end.getMonth() + 1, 0)
+ if (isCalendar && range === 30) end.setMonth(end.getMonth() + 1, 0)
  else end.setDate(end.getDate() + range - 1)
  end.setHours(23, 59, 59, 999)
- const now = Date.now()
- if (end.getTime() < now) return { end: end.getTime(), days: Math.round((end.getTime() + 1 - start.getTime()) / DAY_MS) }
- // The current week or month is cut off at today; anything later is just the live view.
- if (range !== 7 && range !== 30 || start.getTime() > now) return null
+ if (end.getTime() < now) return { end: end.getTime(), days: Math.round((end.getTime() + 1 - start.getTime()) / DAY_MS), current: false }
+ if (!isCalendar || start.getTime() > now) return null
  const today = new Date(now)
  today.setHours(0, 0, 0, 0)
- return { end: now, days: Math.round((today.getTime() - start.getTime()) / DAY_MS) + 1 }
+ return { end: now, days: Math.round((today.getTime() - start.getTime()) / DAY_MS) + 1, current: true }
 }
 
-function stepPeriod(range: AnalyticsRange, end: number, direction: -1 | 1) {
- const day = new Date(end)
- if (range === 30) day.setDate(direction < 0 ? 0 : 32)
+/**
+ * The adjacent period keeps the current alignment: from the live view (or a rolling window) it is the whole
+ * `range`-day window before or after, so Previous never overlaps the live window; from a calendar week or month
+ * it is the adjacent calendar week or month.
+ */
+function stepPicked(range: AnalyticsRange, picked: PickedDay | null, today: string, direction: -1 | 1): PickedDay {
+ const day = new Date(`${picked?.day ?? today}T00:00`)
+ if (picked?.calendar && range === 30) day.setMonth(day.getMonth() + direction, 1)
  else day.setDate(day.getDate() + direction * range)
- return getPickedPeriod(range, day)
+ return { day: localDate(day), calendar: picked?.calendar ?? false }
 }
 
-function formatPeriod(range: AnalyticsRange, periodEnd: number) {
+const PERIOD_UNIT: Partial<Record<AnalyticsRange, string>> = { 7: "week", 30: "month" }
+
+function formatPeriod(range: AnalyticsDays, periodEnd: number) {
  if (range === 0) return "All time"
  const start = new Date(periodEnd)
  start.setDate(start.getDate() - (range - 1))
@@ -132,7 +146,7 @@ function formatPeriod(range: AnalyticsRange, periodEnd: number) {
 
 function formatComparison(
  comparison: ReturnType<typeof getStudyPeriodComparison>,
- range: AnalyticsRange,
+ range: AnalyticsDays,
  filterActive: boolean,
 ) {
  const filtered = filterActive ?" · filtered" :""
@@ -164,7 +178,7 @@ function getHighlights(
  }
 }
 
-function exportAnalyticsCsv(points: StudyTimePoint[], range: AnalyticsRange, periodEnd: number) {
+function exportAnalyticsCsv(points: StudyTimePoint[], range: AnalyticsDays, periodEnd: number) {
  const rows = ["date,subject,minutes,hours"]
  for (const point of points) {
  const subject = getSubjectById(point.subjectId)?.name ??"Unassigned"
@@ -193,17 +207,27 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  weeklyReview,
 }: AnalyticsViewProps) {
  const reduceMotion = useReducedMotion() === true
+ const [section, setSection] = useState(attempts.length ? "results" : "habits")
  const [range, setRange] = useState<AnalyticsRange>(30)
- const [picked, setPicked] = useState<{ end: number; days: number } | null>(null)
+ // null is the live rolling view. The period is derived from the ticking clock, so a picked current
+ // week/month keeps growing until it ends, then stays as that complete period.
+ const [picked, setPicked] = useState<PickedDay | null>(null)
  const tickingNow = useTickingNow()
- const periodEnd = picked?.end ?? tickingNow.getTime()
- // A calendar month or partial week has its own length; the analytics helpers accept any day count.
- const periodDays = (picked?.days ?? range) as AnalyticsRange
+ const now = tickingNow.getTime()
+ const today = localDate(tickingNow)
+ const period = picked ? getPickedPeriod(range, picked, now) : null
+ // A pick that can't be shown yet (a future date, or a step that reaches today) is the live view.
+ const pick = (next: PickedDay | null) => setPicked(next && getPickedPeriod(range, next, now) ? next : null)
+ const periodEnd = period?.end ?? now
+ const periodDays: AnalyticsDays = period?.days ?? range
+ const isLive = localDate(new Date(periodEnd)) === today
+ const unit = PERIOD_UNIT[range]
+ const stepUnit = period && picked?.calendar && unit || `${range} days`
  const [selectedSubjects, setSelectedSubjects] = useState<Set<string> | null>(null)
 
  const data = useMemo(
- () => getAnalyticsData(sessions, projects, periodDays, periodEnd),
- [sessions, projects, periodDays, periodEnd],
+ () => getAnalyticsData(sessions, projects, periodDays, periodEnd, today),
+ [sessions, projects, periodDays, periodEnd, today],
  )
 
  const coverageSubjects = useMemo(() => studySubjectOptions(activeSubjects), [activeSubjects])
@@ -262,14 +286,14 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  )
  // Month-to-month trends always look back over full history, independent of the range toggle.
  const monthlyPoints = useMemo(() => {
- const points = getAnalyticsData(sessions, projects, 0, periodEnd).timeTrends
+ const points = getAllTimeTrends(sessions, projects, periodEnd)
  return isFilterActive ? points.filter((p) => activeSet.has(p.subjectId ??"_unassigned")) : points
  }, [sessions, projects, periodEnd, activeSet, isFilterActive])
  const filteredConsistency = useMemo(
  () => isFilterActive
- ? getConsistencyForTimeTrends(data.consistency.days, filteredTimeTrends)
+ ? getConsistencyForTimeTrends(data.consistency.days, filteredTimeTrends, today)
  : data.consistency,
- [data.consistency, filteredTimeTrends, isFilterActive],
+ [data.consistency, filteredTimeTrends, isFilterActive, today],
  )
  const filteredTimeOfDay = useMemo(() => {
  if (!isFilterActive) return data.timeOfDay
@@ -328,12 +352,14 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  [allSubjectIds],
  )
 
- const noHistory = !data.hasData && attempts.length === 0
- if (noHistory && coverageSubjects.length === 0) {
+ // First use: nothing has ever been studied or logged. An empty period or subject selection is different and
+ // keeps its controls so the selection can be changed.
+ const firstUse = !data.hasData && attempts.length === 0
+ if (firstUse && coverageSubjects.length === 0) {
  return (
  <div className="h-full">
  <div className="space-y-8">
- <PageHeader icon={ChartNoAxesCombined} title="Progress" description="Your study time, streaks, and exam results over time." />
+ <PageHeader title="Progress" />
  {weeklyReview}
  <div className="h-72 rounded-lg border"><EmptyAnalytics onNewSession={onNewSession} onLogExam={onLogExam} /></div>
  </div>
@@ -357,8 +383,8 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  >
  {/* Header row */}
  <motion.div variants={staggerItem}>
- <PageHeader icon={ChartNoAxesCombined} title="Progress" description="Your study time, streaks, and exam results over time.">
-<div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+ <PageHeader title="Progress">
+<div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 max-sm:w-full">
  <Button
  type="button"
  size="sm"
@@ -366,33 +392,32 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  onClick={handleExport}
  disabled={filteredTimeTrends.length === 0}
  >
- <Download /> Export study CSV
+ <Download /><span className="max-sm:sr-only">Export study CSV</span>
  </Button>
  {range !== 0 && (
-<div className="flex min-w-0 max-w-full items-center gap-1">
- <Button type="button" size="icon-sm" variant="outline" onClick={() => setPicked(stepPeriod(range, periodEnd, -1))} aria-label="Previous period"><ChevronLeft /></Button>
+<div className="flex min-w-0 max-w-full items-center justify-between gap-1 max-sm:flex-1">
+ <Button type="button" size="icon-sm" variant="outline" onClick={() => pick(stepPicked(range, period && picked, today, -1))} aria-label={`Previous ${stepUnit}`}><ChevronLeft /></Button>
 <span className="min-w-0 px-1 text-center text-xs tabular-nums text-muted-foreground">{formatPeriod(periodDays, periodEnd)}</span>
- <Label className="relative size-7 shrink-0 cursor-pointer justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground" title={range === 7 ? "Pick a week" : range === 30 ? "Pick a month" : "Pick an end date"}>
+ <Label className="relative size-7 shrink-0 cursor-pointer justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-within:bg-muted focus-within:text-foreground focus-within:ring-[3px] focus-within:ring-ring/50" title={`Pick a ${unit ?? "period end date"}`}>
  <CalendarDays className="size-4" />
  <Input
  type="date"
- aria-label={range === 7 ? "Pick a week" : range === 30 ? "Pick a month" : "Pick an end date"}
+ aria-label={range === 7 ? "Show the week containing date" : range === 30 ? "Show the month containing date" : "Show the period ending on date"}
  className="absolute inset-0 size-full cursor-pointer border-0 p-0 opacity-0"
- max={localDate(tickingNow)}
- value={localDate(new Date(periodEnd))}
+ max={today}
+ value={(period && picked?.day) || today}
  onClick={(event) => event.currentTarget.showPicker?.()}
- onChange={(event) => { if (event.target.value) setPicked(getPickedPeriod(range, new Date(`${event.target.value}T00:00`))) }}
+ onChange={(event) => pick(event.target.value ? { day: event.target.value, calendar: true } : null)}
  />
  </Label>
- {picked && <Button type="button" size="xs" variant="ghost" onClick={() => setPicked(null)}>Today</Button>}
- <Button type="button" size="icon-sm" variant="outline" disabled={!picked} onClick={() => setPicked(stepPeriod(range, periodEnd, 1))} aria-label="Next period"><ChevronRight /></Button>
+ {period && <Button type="button" size="xs" variant="ghost" onClick={() => setPicked(null)} title={`Back to the rolling ${range} days ending today`}>Today</Button>}
+ <Button type="button" size="icon-sm" variant="outline" disabled={!period || period.current} onClick={() => pick(stepPicked(range, picked, today, 1))} aria-label={`Next ${stepUnit}`}><ChevronRight /></Button>
  </div>
  )}
  <RangeToggle value={range} onChange={(next) => { setRange(next); setPicked(null) }} reduceMotion={reduceMotion} />
  </div>
  </PageHeader>
  </motion.div>
- {weeklyReview}
  <motion.div variants={staggerItem}>
  <KpiStrip
  totalMinutes={filteredTotalMinutes}
@@ -400,11 +425,11 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  daysStudied={filteredConsistency.stats.totalStudyDays}
  totalDays={filteredConsistency.days.length}
  currentStreak={filteredConsistency.stats.currentStreak}
+ streakLabel={isLive ? "Current streak" : "Streak at period end"}
  longestStreak={filteredConsistency.stats.longestStreak}
  comparison={periodComparison}
  range={periodDays}
  filterActive={isFilterActive}
- spark={filteredConsistency.days.map((day) => day.minutes)}
  />
  </motion.div>
 
@@ -422,30 +447,24 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  </motion.div>
  )}
 
- {coverage.length > 0 && (
- <Panel title="Study coverage" id="study-coverage" flush>
-   <p className="px-4 py-3 text-sm text-muted-foreground sm:px-5">
-     <span className="font-medium text-foreground">{coverage.filter(({ minutes }) => minutes > 0).length} of {coverage.length}</span> subjects studied in this period.
-   </p>
-   <ul className="divide-y border-t">
-     {coverage.map(({ id, name, minutes }) => (
-       <li key={id} className="flex items-baseline justify-between gap-3 px-4 py-2 text-sm sm:px-5">
-         <span className="min-w-0 break-words">{name}</span>
-         <span className="shrink-0 tabular-nums text-muted-foreground">{minutes > 0 ? formatMinutesLong(minutes) : "No study logged"}</span>
-       </li>
-     ))}
-   </ul>
- </Panel>
- )}
-
+ <div className="grid min-w-0 gap-4">
+ {weeklyReview}
+ {!firstUse && <Tabs value={section} onValueChange={setSection}>
+   <TabsList aria-label="Progress charts" className="max-sm:w-full max-sm:[&>button]:flex-1">
+     <TabsTrigger value="results">Exam results</TabsTrigger>
+     <TabsTrigger value="habits">Study habits</TabsTrigger>
+   </TabsList>
+ </Tabs>}
+ </div>
  {/* Chart grid: crossfade on range change, cards stagger on mount */}
- {noHistory ? (
+ {firstUse && coverage.length > 0 && <Panel title="Study coverage" id="study-coverage"><p className="text-sm text-muted-foreground">{coverage.map(({name}) => name).join(" · ")}</p></Panel>}
+ {firstUse ? (
  <div className="h-72 rounded-lg border"><EmptyAnalytics onNewSession={onNewSession} onLogExam={onLogExam} /></div>
  ) : (
  <motion.div variants={staggerItem} className="relative">
  <AnimatePresence mode="wait">
  <motion.div
- key={`${range}-${picked?.end ?? "live"}`}
+ key={`${range}-${period && !period.current ? periodEnd : "live"}`}
  initial={reduceMotion ? false : { opacity: 0 }}
  animate={{ opacity: 1 }}
  exit={{ opacity: 0 }}
@@ -457,13 +476,31 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  animate={reduceMotion ? undefined :"animate"}
  className="grid min-w-0 grid-cols-1 gap-5 min-[900px]:grid-cols-2 [&>div]:min-w-0"
  >
+ {section==="results" ? <>
  <motion.div variants={staggerItem} className="min-[900px]:col-span-2">
  <ExamPerformanceChart attempts={filteredAttempts} range={periodDays} periodEnd={periodEnd} onLogExam={onLogExam} />
  </motion.div>
  <motion.div variants={staggerItem} className="min-[900px]:col-span-2">
  <MonthlyTrends points={monthlyPoints} attempts={filteredAttempts} periodEnd={periodEnd} />
  </motion.div>
- {data.hasData ? <>
+ </> : <>
+ {coverage.length > 0 && (
+ <div className="min-[900px]:col-span-2"><Panel title="Study coverage" id="study-coverage" flush>
+   <p className="px-4 py-3 text-sm text-muted-foreground sm:px-5">
+     <span className="font-medium text-foreground">{coverage.filter(({ minutes }) => minutes > 0).length} of {coverage.length}</span> subjects studied in this period.
+   </p>
+   <ul className="divide-y border-t">
+     {coverage.map(({ id, name, minutes }) => (
+       <li key={id} className="flex items-baseline justify-between gap-3 px-4 py-2 text-sm sm:px-5">
+         <span className="min-w-0 break-words">{name}</span>
+         <span className="shrink-0 tabular-nums text-muted-foreground">{minutes > 0 ? formatMinutesLong(minutes) : "No study logged"}</span>
+       </li>
+     ))}
+   </ul>
+ </Panel></div>
+ )}
+
+ {data.hasData && (filteredConsistency.stats.totalMinutes > 0 || filteredCompletion.length > 0) ? <>
  <motion.div
  variants={staggerItem}
  className="relative min-[900px]:col-span-2"
@@ -498,13 +535,19 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  <ConsistencyHeatmap
  days={filteredConsistency.days}
  stats={filteredConsistency.stats}
+ streakLabel={isLive ? "Current streak" : "Streak at period end"}
  />
  </motion.div>
  </> : <motion.div variants={staggerItem} className="h-full rounded-lg border border-border bg-card p-4 sm:p-5 min-[900px]:col-span-2">
  <h2 className="focal-section-title">Study habits</h2>
+ {data.hasData
+ ? <p className="mt-1 text-sm text-muted-foreground">No study logged {isFilterActive ? "for these subjects " : ""}in this period. Choose another period{subject ? "" : " or subject"} to see time trends, consistency, and your weekly rhythm.</p>
+ : <>
  <p className="mt-1 mb-4 text-sm text-muted-foreground">Complete your first study session to see time trends, consistency, and your weekly rhythm.</p>
  <Button size="sm" onClick={onNewSession}>Start study session</Button>
+ </>}
  </motion.div>}
+ </>}
  </motion.div>
  </motion.div>
  </AnimatePresence>
@@ -530,7 +573,7 @@ function RangeToggle({
  reduceMotion: boolean
 }) {
  return (
-<div role="group" aria-label="Period length" className="flex max-w-full gap-3 border-b border-border">
+<div role="group" aria-label="Period length" className="flex max-w-full gap-3 overflow-x-auto border-b border-border max-sm:basis-full max-sm:justify-between max-sm:gap-1">
  {RANGE_OPTIONS.map((opt) => {
  const isActive = value === opt.value
  return (
@@ -543,7 +586,7 @@ function RangeToggle({
  transition={
  reduceMotion
  ? REDUCED_TRANSITION
- : { type:"spring", stiffness: 520, damping: 34, mass: 0.65 }
+ : { duration: MOTION_DURATION.fast, ease: MOTION_EASE }
  }
  className={cn(
 "border-b-2 border-transparent px-1 py-2 text-xs font-medium whitespace-nowrap transition-colors",
@@ -567,29 +610,29 @@ function KpiStrip({
  daysStudied,
  totalDays,
  currentStreak,
+ streakLabel,
  longestStreak,
  comparison,
  range,
  filterActive,
- spark,
 }: {
  totalMinutes: number
  dailyAverage: number
  daysStudied: number
  totalDays: number
  currentStreak: number
+ streakLabel: string
  longestStreak: number
  comparison: ReturnType<typeof getStudyPeriodComparison>
- range: AnalyticsRange
+ range: AnalyticsDays
  filterActive: boolean
- spark: number[]
 }) {
  return (
  <StatGrid>
- <StatTile icon={Clock} label="Total time" value={formatMinutesShort(totalMinutes)} hint={formatComparison(comparison, range, filterActive)} spark={spark} />
- <StatTile icon={Gauge} label="Daily average" value={formatMinutesLong(dailyAverage)} hint={filterActive ? "Filtered subjects" : "Across every day in range"} />
- <StatTile icon={CalendarCheck} tone="success" label="Days studied" value={`${daysStudied} / ${totalDays}`} hint={<Meter value={daysStudied} max={totalDays} barClassName="bg-success" />} />
- <StatTile icon={Flame} tone={currentStreak ? "warning" : "default"} label="Current streak" value={`${currentStreak}d`} hint={`Best ${longestStreak}d`} />
+ <StatTile label="Total time" value={formatMinutesShort(totalMinutes)} hint={formatComparison(comparison, range, filterActive)} />
+ <StatTile label="Daily average" value={formatMinutesLong(dailyAverage)} hint={filterActive ? "Filtered subjects" : "Including days off"} />
+ <StatTile tone="success" label="Days studied" value={`${daysStudied} / ${totalDays}`} hint="Days with recorded study" />
+ <StatTile tone={currentStreak ? "warning" : "default"} label={streakLabel} value={`${currentStreak}d`} hint={`Best ${longestStreak}d`} />
  </StatGrid>
  )
 }
@@ -697,7 +740,7 @@ function FilterChip({
  transition={
  reduceMotion
  ? REDUCED_TRANSITION
- : { type:"spring", stiffness: 520, damping: 34, mass: 0.65 }
+ : { duration: MOTION_DURATION.fast, ease: MOTION_EASE }
  }
  className={cn(
 "inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-xs border px-2.5 py-1 text-xs font-medium transition-colors pointer-fine:min-h-0",

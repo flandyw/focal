@@ -3,6 +3,7 @@ import { resolve, sep } from "node:path"
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs"
 
 const CURRENT_REPORTS = [
+  { year: 2026, url: "https://vtac.edu.au/files/pdf/reports/scaling-report-26.pdf" },
   { year: 2025, url: "https://vtac.edu.au/files/pdf/reports/scaling-report-25.pdf" },
   { year: 2024, url: "https://vtac.edu.au/files/pdf/reports/scaling-report-24.pdf" },
   { year: 2023, url: "https://vtac.edu.au/files/pdf/reports/scaling-report-23-24.pdf" },

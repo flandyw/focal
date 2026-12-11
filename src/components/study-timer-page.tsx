@@ -859,7 +859,7 @@ export function StudyTimerPage({
     <WorkspacePage>
       <Tabs className="gap-4 sm:gap-5" onValueChange={(value) => onModeChange(value as StudyTimerMode)} value={embedded ? "exam" : mode}>
         <PageHeader title={embedded ? "Timed paper" : "Study timer"}>
-          {!embedded && <TabsList className="h-auto! w-fit shrink-0">
+          {!embedded && <TabsList data-tour="timer" className="h-auto! w-fit shrink-0">
             <TabsTrigger value="focus">Study</TabsTrigger>
             <TabsTrigger value="exam">Timed paper</TabsTrigger>
           </TabsList>}

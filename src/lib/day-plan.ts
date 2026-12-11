@@ -80,10 +80,12 @@ function startOfWeek(date: Date) {
   return shiftDays(date, -((date.getDay() + 6) % 7))
 }
 
+const timeOptions = { hour: "numeric", minute: "2-digit" } as const
+
 function timeOf(iso: string | number) {
   const parsed = new Date(iso)
   if (!Number.isFinite(parsed.getTime())) return undefined
-  return parsed.toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit" })
+  return parsed.toLocaleTimeString("en-AU", timeOptions)
 }
 
 function taskItem(task: StudyTask): DayItem {
@@ -160,12 +162,6 @@ function examItem(entry: TimetableEntry): DayItem {
 
 // Mature cards still need spaced reviews. Carry overdue cards into today while
 // keeping other calendar days on their scheduled dates.
-function isDueOn(mistake: Mistake, date: string, today: string) {
-  if (mistake.suspended) return false
-  const due = localDate(new Date(getMistakeSchedule(mistake).dueAt))
-  return due === date || date === today && due < today
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
@@ -210,32 +206,45 @@ export function sessionBlocks(session: CanonicalStudySession, now = Date.now()):
 /** Count only the blocks touching this local day, including work in an unfinished timer.
  *  Keep fractional minutes until the day's total is rounded, so short blocks add up. */
 export function sessionItem(session: CanonicalStudySession, date: string, now = Date.now()): { item: DayItem; date: string } | null {
-  if (isDeleted(session)) return null
+  const item = projectSession(session, timedBlocks(session, now), dayBounds(date), now)
+  return item ? { date, item } : null
+}
+
+function dayBounds(date: string) {
+  const start = new Date(`${date}T00:00:00`)
+  const first = start.getTime()
+  return { first, last: start.setDate(start.getDate() + 1) }
+}
+
+function timedBlocks(session: CanonicalStudySession, now: number) {
+  return sessionBlocks(session, now).map((block) => ({
+    start: Date.parse(block.start), end: Date.parse(block.end), live: block.live,
+  }))
+}
+
+function projectSession(session: CanonicalStudySession, intervals: ReturnType<typeof timedBlocks>, { first, last }: ReturnType<typeof dayBounds>, now: number, clock?: Intl.DateTimeFormat): DayItem | null {
+  let blocks: { start: number; end: number }[] | undefined
+  for (const block of intervals) {
+    const start = Math.max(first, block.start)
+    const end = Math.min(last, block.end)
+    if (end > start || block.live && end === start && start < last) {
+      blocks ??= []
+      blocks.push({ start, end })
+    }
+  }
+  if (!blocks) return null
   const subjectIds = studySessionSubjects(session)
-  const dayStart = new Date(`${date}T00:00:00`)
-  const dayEnd = new Date(dayStart)
-  dayEnd.setDate(dayEnd.getDate() + 1)
-  const first = dayStart.getTime(), last = dayEnd.getTime()
-  const blocks = sessionBlocks(session, now).flatMap((block) => {
-    const start = Math.max(first, Date.parse(block.start))
-    const end = Math.min(last, Date.parse(block.end))
-    return end > start || block.live && end === start && start < last ? [{ start, end }] : []
-  })
-  if (!blocks.length) return null
   return {
-    date,
-    item: {
-      kind: "session",
-      id: session.id,
-      title: session.title,
-      detail: subjectIds.map(subjectLabel).filter(Boolean).join(" · ") || subjectLabel(session.subject_id ?? undefined),
-      minutes: mergedStudyMilliseconds(blocks) / 60000,
-      startTime: timeOf(blocks[0].start) ?? "",
-      done: session.completed || session.started_at !== null,
-      live: !session.completed && (isRunning(session) || isPaused(session)),
-      paused: isPaused(session),
-      continuable: continuableToday(session, now),
-    },
+    kind: "session",
+    id: session.id,
+    title: session.title,
+    detail: subjectIds.map(subjectLabel).filter(Boolean).join(" · ") || subjectLabel(session.subject_id ?? undefined),
+    minutes: mergedStudyMilliseconds(blocks) / 60000,
+    startTime: clock?.format(blocks[0].start) ?? timeOf(blocks[0].start) ?? "",
+    done: session.completed || session.started_at !== null,
+    live: !session.completed && (isRunning(session) || isPaused(session)),
+    paused: isPaused(session),
+    continuable: continuableToday(session, now),
   }
 }
 
@@ -270,29 +279,40 @@ export function isDayItemDone(item: DayItem) {
 }
 
 export function buildDayPlan(date: string, data: DayPlanSource, timetable: Timetable | null, now = Date.now()): DayPlan {
-  const items: DayItem[] = []
+  return buildDayPlans([date], data, timetable, now)[0]
+}
 
+/** Bucket records once for the requested local dates. A review can appear on both
+ *  its original date and today, and a sitting can span several local days. */
+export function buildDayPlans(dates: string[], data: DayPlanSource, timetable: Timetable | null, now = Date.now()): DayPlan[] {
+  const days = dates.map((date) => ({ date, items: [] as DayItem[], dueMistakes: 0, ...dayBounds(date) }))
+  const byDate = new Map(days.map((day) => [day.date, day]))
   for (const task of data.learning.tasks) {
-    if (task.archivedAt || task.plannedFor !== date) continue
-    items.push(taskItem(task))
+    if (!task.archivedAt) byDate.get(task.plannedFor)?.items.push(taskItem(task))
   }
   for (const record of data.sacRecords) {
-    if (record.scheduledAt.slice(0, 10) !== date) continue
-    items.push(sacItem(record))
+    byDate.get(record.scheduledAt.slice(0, 10))?.items.push(sacItem(record))
   }
   for (const event of data.events ?? []) {
     if (event.deleted_at) continue
-    const days = eventDays(event)
-    if (date < days.first || date > days.last) continue
-    items.push(eventItem(event, date, days))
+    const span = eventDays(event)
+    for (const day of days) {
+      if (day.date >= span.first && day.date <= span.last) day.items.push(eventItem(event, day.date, span))
+    }
   }
+  const clock = data.sessions?.length ? new Intl.DateTimeFormat("en-AU", timeOptions) : undefined
   for (const session of data.sessions ?? []) {
-    const projected = sessionItem(session, date, now)
-    if (projected) items.push(projected.item)
+    const intervals = timedBlocks(session, now)
+    if (!intervals.length) continue
+    for (const day of days) {
+      const item = projectSession(session, intervals, day, now, clock)
+      if (item) day.items.push(item)
+    }
   }
   for (const attempt of data.attempts) {
-    if (localDate(parseISO(attempt.completedAt)) !== date) continue
-    items.push({
+    const day = byDate.get(localDate(parseISO(attempt.completedAt)))
+    if (!day) continue
+    day.items.push({
       kind: "logged-exam",
       id: attempt.id,
       title: attempt.title,
@@ -306,13 +326,24 @@ export function buildDayPlan(date: string, data: DayPlanSource, timetable: Timet
     if (!tracked.has(entry.id)) continue
     const start = localDate(getExamStart(entry))
     const end = localDate(getExamEnd(entry))
-    if (date < start || date > end) continue
-    items.push(examItem(entry))
+    for (const day of days) {
+      if (day.date >= start && day.date <= end) day.items.push(examItem(entry))
+    }
   }
 
-  let dueMistakes = 0
   const today = localDate(new Date(now))
-  for (const mistake of data.mistakes) if (isDueOn(mistake, date, today)) dueMistakes++
+  const current = byDate.get(today)
+  for (const mistake of data.mistakes) {
+    if (mistake.suspended) continue
+    const due = localDate(new Date(mistake.dueAt || getMistakeSchedule(mistake).dueAt))
+    const day = byDate.get(due)
+    if (day) day.dueMistakes++
+    if (current && due < today) current.dueMistakes++
+  }
+  return days.map(({ date, items, dueMistakes }) => finishDay(date, items, dueMistakes))
+}
+
+function finishDay(date: string, items: DayItem[], dueMistakes: number): DayPlan {
   if (dueMistakes) {
     items.push({
       kind: "mistakes",
@@ -362,11 +393,11 @@ export function buildCalendarMonth(month: Date, data: DayPlanSource, timetable: 
   const first = new Date(month.getFullYear(), month.getMonth(), 1)
   const cursor = startOfWeek(first)
   const today = localDate(now)
-  const timestamp = now.getTime()
-  const grid = Array.from({ length: 42 }, (_, index) => {
-    const date = shiftDays(cursor, index)
-    const key = localDate(date)
-    const plan = buildDayPlan(key, data, timetable, timestamp)
+  const dates = Array.from({ length: 42 }, (_, index) => shiftDays(cursor, index))
+  const plans = buildDayPlans(dates.map(localDate), data, timetable, now.getTime())
+  const grid = dates.map((date, index) => {
+    const plan = plans[index]
+    const key = plan.date
     return {
       date: key,
       day: date.getDate(),

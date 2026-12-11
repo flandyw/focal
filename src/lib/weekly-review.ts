@@ -1,5 +1,5 @@
 import type { AppData } from "./exam-data.js"
-import { buildDayPlan } from "./day-plan.js"
+import { buildDayPlans } from "./day-plan.js"
 import type { TaskDraft } from "./learning-workspace.js"
 import { localDate } from "./local-date.js"
 import { subjectWorkspace } from "./subject-workspace.js"
@@ -17,7 +17,7 @@ export function buildWeeklyReview(data: AppData, sessions: CanonicalStudySession
   const inWeek = (date: string) => date >= first && date < last
   const days = Array.from({ length: 7 }, (_, i) => localDate(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)))
   const source = { ...data, sessions }
-  const plans = days.map((day) => buildDayPlan(day, source, null))
+  const plans = buildDayPlans(days, source, null)
   const planned = plans.reduce((sum, plan) => sum + plan.plannedMinutes + plan.completedMinutes, 0)
   const completed = plans.reduce((sum, plan) => sum + plan.completedMinutes, 0)
   const tasks = data.learning.tasks.filter((task) => !task.archivedAt && inWeek(task.plannedFor))
@@ -29,7 +29,7 @@ export function buildWeeklyReview(data: AppData, sessions: CanonicalStudySession
     const scoped = subjectWorkspace(data, subject)
     const ownSessions = sessions.filter((session) => !isDeleted(session) && studySessionSubjects(session).some((id) => sameStudySubject(id, subject)))
     const source = { ...scoped, sessions: ownSessions }
-    return days.every((day) => buildDayPlan(day, source, null).completedCount === 0)
+    return buildDayPlans(days, source, null).every((plan) => plan.completedCount === 0)
   })
   const attemptMap = new Map(data.attempts.map((attempt) => [attempt.id, attempt]))
   const categories = new Map<string, { subject: string; category: string; cards: number }>()

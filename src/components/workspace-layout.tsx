@@ -11,7 +11,7 @@ import { cn } from "../lib/utils"
 export function WorkspacePage({ children, className }: { children: ReactNode; className?: string }) {
   // Fluid by design: the page never caps at a measure. Extra width is spent on
   // more columns (see the 2xl grids in the pages), never on longer lines.
-  return <div className={cn("grid w-full min-w-0 grid-cols-1 gap-6 lg:gap-8", className)}>{children}</div>
+  return <div className={cn("grid w-full min-w-0 grid-cols-1 gap-5 lg:gap-6", className)}>{children}</div>
 }
 
 export function ArchivedItems({ label, count, children, open }: { label: string; count: number; children: ReactNode; open?: boolean }) {
@@ -66,16 +66,16 @@ export function StatTile({ icon: Icon, label, value, hint, delta, spark, tone = 
 }) {
   const Tag = onClick ? motion.button : motion.div
   return (
-    <Tag variants={riseItem} type={onClick ? "button" : undefined} onClick={onClick} className={cn("focal-tile group/tile flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-card p-4 text-left", onClick && "focal-tile-action", className)}>
-      <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+    <Tag variants={riseItem} type={onClick ? "button" : undefined} onClick={onClick} className={cn("focal-tile group/tile flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-card p-4 text-left sm:p-5", onClick && "focal-tile-action", className)}>
+      <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground sm:text-sm">
         {Icon ? <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-md", TONES[tone])}><Icon aria-hidden className="size-3.5" strokeWidth={2} /></span> : null}
-        <span className="truncate">{label}</span>
+        <span className="min-w-0 wrap-anywhere">{label}</span>
       </div>
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <span className="focal-stat-value">{value}</span>
+        <span className="focal-stat-value max-w-full wrap-anywhere">{value}</span>
         {delta}
       </div>
-      {hint ? <div className="truncate text-xs text-muted-foreground">{hint}</div> : null}
+      {hint ? <div className="w-full text-xs text-muted-foreground wrap-anywhere">{hint}</div> : null}
       {spark ? <Sparkline values={spark} className={cn("mt-auto", tone === "success" && "text-success", tone === "warning" && "text-warning", tone === "danger" && "text-destructive")} /> : null}
     </Tag>
   )
@@ -95,13 +95,13 @@ export function Panel({ icon: Icon, title, description, action, children, classN
 }) {
   return (
     <motion.section variants={riseItem} aria-labelledby={id} className={cn("flex min-w-0 flex-col rounded-lg border border-border bg-card", className)}>
-      <header className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border px-4 py-2.5 sm:px-5">
+      <header className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border px-4 py-2.5 sm:px-5">
         <div className="flex min-w-0 items-center gap-2">
           {Icon ? <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.75} /> : null}
-          <h2 id={id} className="truncate text-sm font-semibold">{title}</h2>
+          <h2 id={id} className="truncate text-base font-semibold tracking-tight">{title}</h2>
           {description ? <span className="hidden truncate text-xs text-muted-foreground sm:inline">{description}</span> : null}
         </div>
-        {action ? <div className="flex shrink-0 items-center gap-1">{action}</div> : null}
+        {action ? <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1">{action}</div> : null}
       </header>
       <div className={cn("min-w-0 flex-1", flush ? "" : "p-4 sm:p-5")}>{children}</div>
     </motion.section>
@@ -159,7 +159,7 @@ export function SectionHeading({ id, title, description, action, className }: {
     <div className={cn("flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between", className)}>
       <div className="min-w-0 space-y-1">
         <h2 id={id} className="focal-section-title">{title}</h2>
-        <p className="max-w-[68ch] text-sm text-muted-foreground text-pretty">{description}</p>
+        {description && <p className="max-w-[68ch] text-sm text-muted-foreground text-pretty">{description}</p>}
       </div>
       {action ? <div className="shrink-0">{action}</div> : null}
     </div>

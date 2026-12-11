@@ -282,11 +282,11 @@
 @layer components {
   /* Headings are compact and weighted: hierarchy comes from weight and spacing, not display sizes. */
   .font-heading { font-weight: 600; letter-spacing: -0.015em; }
-  .focal-page-title { font-family: var(--font-heading); font-size: 1.5rem; font-weight: 600; letter-spacing: -0.02em; line-height: 1.25; }
-  .focal-section-title { font-family: var(--font-heading); font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.01em; line-height: 1.3; }
+  .focal-page-title { font-family: var(--font-heading); font-size: clamp(1.625rem, 2.5vw, 2rem); font-weight: 650; letter-spacing: -0.035em; line-height: 1.25; }
+  .focal-section-title { font-family: var(--font-heading); font-size: 1.125rem; font-weight: 630; letter-spacing: -0.022em; line-height: 1.3; }
   .focal-eyebrow { font-size: 0.6875rem; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; }
   .focal-stat-value { font-family: var(--font-heading); font-size: 1.75rem; font-weight: 600; letter-spacing: -0.025em; line-height: 1.1; font-variant-numeric: tabular-nums; }
-  .focal-navigation [data-sidebar="menu-badge"] { background: var(--sidebar-accent); border-radius: 2px; }
+  .focal-navigation [data-sidebar="menu-badge"] { background: var(--card); color: var(--primary); border-radius: var(--radius-sm); top: 50% !important; translate: 0 -50%; right: .625rem; }
 }
 
 /* Shared data-display motion: tiles lift on hover, bars and lines draw in once. */
@@ -336,12 +336,12 @@ button:not(:disabled), [role="tab"], [role="menuitem"] { transition-property: co
 }
 
 /* Surface palettes stay independent of the accent colour. */
-:root[data-surface="paper"] { --background: #ffffff; --foreground: #27272a; --card: #ffffff; --popover: #ffffff; --muted: #f4f4f5; --muted-foreground: #64646d; --border: #e1e1e5; --input: #898993; --sidebar: #f4f4f4; --sidebar-foreground: #48484e; --sidebar-border: #e0e0e4; }
+:root[data-surface="paper"] { --background: #ffffff; --foreground: #182133; --card: #ffffff; --popover: #ffffff; --muted: #f1f4f9; --muted-foreground: #606c81; --border: #e1e6ee; --input: #8793a6; --sidebar: #f6f8fc; --sidebar-foreground: #445168; --sidebar-border: #e3e8f1; --success: #137856; --overlay: #101933; }
 :root[data-surface="sand"] { --background: #f5efe5; --foreground: #342c25; --card: #fffcf6; --popover: #fffcf6; --muted: #eae2d7; --muted-foreground: #736558; --border: #dcd0bf; --input: #93816e; --sidebar: #eae1d2; --sidebar-foreground: #594c3f; --sidebar-border: #d6c9b6; }
 :root[data-surface="forest"] { --background: #edf3ee; --foreground: #25362b; --card: #f8fcf8; --popover: #f8fcf8; --muted: #e0e9e1; --muted-foreground: #5f7263; --border: #ccd9ce; --input: #7b927f; --sidebar: #dfe9e0; --sidebar-foreground: #405a46; --sidebar-border: #c7d7ca; }
 :root[data-surface="slate"] { --background: #f0f3f7; --foreground: #263344; --card: #fafcff; --popover: #fafcff; --muted: #e3e9f1; --muted-foreground: #617083; --border: #cfd8e4; --input: #7d8fa6; --sidebar: #e0e6ee; --sidebar-foreground: #465970; --sidebar-border: #cad4e1; }
 :root[data-surface="rose"] { --background: #faf0f1; --foreground: #3d2d33; --card: #fffbfc; --popover: #fffbfc; --muted: #f0e2e6; --muted-foreground: #7b626c; --border: #e3cfd6; --input: #a0818d; --sidebar: #f0e0e3; --sidebar-foreground: #654a56; --sidebar-border: #e0c9d1; }
-:root.dark[data-surface="paper"] { --background: #191919; --foreground: #e9e9eb; --card: #222222; --popover: #2b2b2b; --muted: #2b2b2b; --muted-foreground: #adadb3; --border: #414145; --input: #7c7c84; --sidebar: #151515; --sidebar-foreground: #c0c0c5; --sidebar-border: #353538; }
+:root.dark[data-surface="paper"] { --background: #12161f; --foreground: #f1f4fc; --card: #1a202d; --popover: #232b3a; --muted: #252e40; --muted-foreground: #acb8ce; --border: #303a4c; --input: #75849e; --sidebar: #161b26; --sidebar-foreground: #bdc8dd; --sidebar-border: #2d3444; --success: #79d4ae; }
 :root.dark[data-surface="sand"] { --background: #211e19; --foreground: #eee6dc; --card: #2b2721; --popover: #353028; --muted: #332e26; --muted-foreground: #bbae9b; --border: #4d4437; --input: #96856e; --sidebar: #1b1814; --sidebar-foreground: #c9bba6; --sidebar-border: #40382d; }
 :root.dark[data-surface="forest"] { --background: #18221c; --foreground: #e0ece3; --card: #202d25; --popover: #29392f; --muted: #2a382e; --muted-foreground: #a4b9a8; --border: #3d5243; --input: #76957e; --sidebar: #131d17; --sidebar-foreground: #b2c7b6; --sidebar-border: #304236; }
 :root.dark[data-surface="slate"] { --background: #191f29; --foreground: #e2e9f3; --card: #222b38; --popover: #2a3545; --muted: #2b3543; --muted-foreground: #a7b5ca; --border: #3e4d63; --input: #798eab; --sidebar: #141a23; --sidebar-foreground: #b9c7dc; --sidebar-border: #303e51; }
@@ -353,21 +353,11 @@ button:not(:disabled), [role="tab"], [role="menuitem"] { transition-property: co
 
 @media (max-width: 1023px) {
   :root:not([data-desktop]) {
-    /* Floating pill: sits just above the home indicator (or 0.5rem off the edge without one). */
-    --mobile-tabbar-gap: max(0.5rem, calc(env(safe-area-inset-bottom) - 0.5rem));
-    --mobile-tabbar: calc(3.5rem + 2px + var(--mobile-tabbar-gap));
+    /* Keep the final row reachable above the home indicator. */
+    --mobile-tabbar-gap: env(safe-area-inset-bottom);
+    --mobile-tabbar: calc(4rem + 1px + var(--mobile-tabbar-gap));
   }
   .mobile-tabbar { padding-bottom: var(--mobile-tabbar-gap); }
-  .mobile-tabbar::before {
-    content: "";
-    position: absolute;
-    inset: auto 0 0;
-    height: calc(var(--mobile-tabbar-gap) - 0.25rem);
-    background: color-mix(in srgb, var(--background) 35%, transparent);
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
-    mask-image: linear-gradient(to top, black, transparent);
-  }
   .mobile-app-header, .mobile-tabbar { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   .mobile-tabbar button { touch-action: manipulation; }
   .mobile-tabbar button:active { opacity: 0.6; scale: 0.94; }
@@ -399,8 +389,8 @@ button:not(:disabled), [role="tab"], [role="menuitem"] { transition-property: co
 /* Landscape phone: the height is what's scarce, so the bars shrink and pages start at the top. */
 @media (max-width: 1023px) and (max-height: 500px) {
   :root:not([data-desktop]) { --mobile-tabbar: calc(2.75rem + 2px + var(--mobile-tabbar-gap)); }
-  .mobile-tabbar > div { max-width: 20rem; padding: 0.125rem; margin-left: auto; }
-  .mobile-tabbar button { height: 2.5rem; }
+  .mobile-tabbar > div { height: 2.75rem; }
+  .mobile-tabbar button { height: 2.75rem; flex-direction: row; gap: .4rem; }
   #main-content:not([data-view="chat"]) { padding-top: 0.25rem; }
 }
 

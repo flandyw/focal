@@ -1,5 +1,5 @@
 import { Fragment, lazy, Suspense, useEffect, useState } from "react"
-import { Sun, ArrowUpRight, Calculator, Menu, BookOpen, CalendarDays, CalendarRange, ChartColumn, ChartNoAxesCombined, ChevronDown, CircleUserRound, GraduationCap, Layers, Library, ListChecks, MessageSquare, Plus, Search, Settings2, Target, Timer, TrendingUp, Users, UsersRound } from "lucide-react"
+import { Sun, ArrowUpRight, Calculator, LayoutGrid, MoreHorizontal, FileText, BookOpen, CalendarDays, CalendarRange, ChartColumn, ChartNoAxesCombined, ChevronDown, CircleUserRound, GraduationCap, Layers, Library, ListChecks, MessageSquare, Plus, Search, Settings2, Target, Timer, TrendingUp, Users, UsersRound } from "lucide-react"
 import { toast } from "sonner"
 import { motion } from "framer-motion"
 import { Button } from "./ui/button"
@@ -42,7 +42,7 @@ import { useAppearance } from "../lib/appearance"
 import { indicatorSpring } from "../lib/progress-motion"
 
 /** One highlight shared by every nav item, so switching pages glides it to the new row. */
-const navHighlight = (active: boolean) => active ? <motion.span aria-hidden layoutId="nav-active" transition={indicatorSpring} className="absolute inset-0 -z-10 rounded-sm bg-sidebar-accent" /> : null
+const navHighlight = (active: boolean) => active ? <motion.span aria-hidden layoutId="nav-active" transition={indicatorSpring} className="absolute inset-0 -z-10 rounded-md bg-sidebar-accent" /> : null
 
 type SessionSync = ReturnType<typeof useStudySessionSync>
 const AppCommandMenu = lazy(() => import("./app-command-menu").then((module) => ({ default: module.AppCommandMenu })))
@@ -50,14 +50,14 @@ const MobileSearch = lazy(() => import("./app-command-menu").then((module) => ({
 
 const NAVIGATION_ICONS = {
   today: Sun, subjects: BookOpen, chat: MessageSquare,
-  calendar: CalendarDays, exams: BookOpen, focus: Timer, mistakes: Layers,
+  calendar: CalendarDays, exams: FileText, focus: Timer, mistakes: Layers,
   timetable: CalendarRange, sacs: GraduationCap, library: Library,
   progress: ChartNoAxesCombined, stoplight: ListChecks, goals: Target,
   predictor: TrendingUp, atar: Calculator, vcaa: ChartColumn, friends: UsersRound,
 }
 
 const MOBILE_TABS = [
-  { id: "today", label: "Today" }, { id: "calendar", label: "Plan" },
+  { id: "today", label: "Today" }, { id: "calendar", label: "Calendar" },
   { id: "exams", label: "Practice" }, { id: "focus", label: "Timer" },
 ] as const
 
@@ -65,19 +65,17 @@ const MOBILE_TABS = [
 export function MobileTabBar({ view, dueMistakes, plannedTasks, onViewChange }: { view: AppView; dueMistakes: number; plannedTasks: number; onViewChange: (view: AppView) => void }) {
   const { openMobile, setOpenMobile } = useSidebar()
   const inTabs = MOBILE_TABS.some((tab) => tab.id === view)
-  // The active tab grows into a labelled pill; the rest stay icon-only with the label kept for screen readers.
-  const tab = (key: string, label: string, Icon: typeof Menu, active: boolean, onClick: () => void, badge = 0, badgeLabel = "due") => (
+  const tab = (key: string, label: string, Icon: typeof MoreHorizontal, active: boolean, onClick: () => void, badge = 0, badgeLabel = "due") => (
     <button key={key} type="button" aria-current={active ? "page" : undefined} onClick={onClick}
-      className={`relative isolate flex h-11 min-w-11 items-center justify-center gap-2 rounded-full text-sm transition-colors duration-200 ${active ? "shrink-0 px-4 font-semibold text-accent-foreground" : "flex-1 text-muted-foreground"}`}>
-      {active ? <motion.span aria-hidden layoutId="mobile-tab-active" transition={indicatorSpring} className="absolute inset-0 -z-10 rounded-full bg-accent" /> : null}
-      <Icon aria-hidden className="size-5 shrink-0" strokeWidth={active ? 2 : 1.5} />
-      {active ? <motion.span initial={{ opacity: 0, x: -4 }} animate={{ opacity: 1, x: 0 }} transition={indicatorSpring} className="whitespace-nowrap">{label}</motion.span> : <span className="sr-only">{label}</span>}
-      {badge > 0 ? <span className={`absolute ${active ? "" : "top-1"} min-w-4 rounded-full bg-primary px-1 text-center text-[0.625rem] leading-4 font-semibold text-primary-foreground ring-2 ${active ? "right-1 -top-1 ring-card" : "left-1/2 ml-1 ring-card"}`}><span aria-hidden>{badge > 99 ? "99+" : badge}</span><span className="sr-only">{badge} {badgeLabel}</span></span> : null}
+      className={cn("relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium", active ? "font-semibold text-primary" : "text-muted-foreground")}>
+      <Icon aria-hidden className="size-5 shrink-0" strokeWidth={active ? 2.3 : 1.75} />
+      <span>{label}</span>
+      {badge > 0 ? <span className="absolute top-1 left-1/2 ml-1.5 min-w-4 rounded-full bg-primary px-1 text-center text-[0.625rem] leading-4 font-semibold text-primary-foreground ring-2 ring-card"><span aria-hidden>{badge > 99 ? "99+" : badge}</span><span className="sr-only">{badge} {badgeLabel}</span></span> : null}
     </button>
   )
   return (
-    <nav aria-label="Main" className="mobile-tabbar pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-[max(1rem,env(safe-area-inset-left))] lg:hidden">
-      <div className="pointer-events-auto flex w-full max-w-sm items-center gap-1 rounded-full border border-border bg-card p-1.5 shadow-lg shadow-black/10 dark:shadow-black/40">
+    <nav aria-label="Main" className="mobile-tabbar fixed inset-x-0 bottom-0 z-30 border-t bg-card px-[max(0.25rem,env(safe-area-inset-left))] lg:hidden">
+      <div className="mx-auto flex h-[4rem] max-w-lg">
       {MOBILE_TABS.map((item) => tab(item.id, item.label, NAVIGATION_ICONS[item.id], !openMobile && view === item.id, () => {
         setOpenMobile(false)
         // Tapping the current tab goes back to its top, as every phone app does.
@@ -85,7 +83,7 @@ export function MobileTabBar({ view, dueMistakes, plannedTasks, onViewChange }: 
         else { buzz(); onViewChange(item.id) }
       },
         item.id === "exams" ? dueMistakes : item.id === "today" ? plannedTasks : 0, item.id === "today" ? "planned" : "due"))}
-      {tab("more", "More", Menu, openMobile || !inTabs, () => { buzz(); setOpenMobile(!openMobile) })}
+      {tab("more", "More", MoreHorizontal, openMobile || !inTabs, () => { buzz(); setOpenMobile(!openMobile) })}
       </div>
     </nav>
   )
@@ -244,7 +242,7 @@ export function AppSidebar({
     action()
   }
 
-  const searchButton = <Button variant="ghost" aria-label="Search anything" onClick={() => run(onSearch)} className="h-8 justify-start gap-2.5 rounded-sm px-2 font-normal text-sidebar-foreground/90 hover:bg-sidebar-accent hover:text-sidebar-foreground/90 group-data-[collapsible=icon]:hidden">
+  const searchButton = <Button variant="ghost" aria-label="Search anything" onClick={() => run(onSearch)} className="h-9 justify-start gap-2.5 rounded-md border-sidebar-border bg-card px-3 font-normal text-sidebar-foreground/90 hover:bg-sidebar-accent hover:text-sidebar-foreground/90 group-data-[collapsible=icon]:hidden">
     <Search className="size-4 shrink-0 opacity-70" strokeWidth={1.5} aria-hidden />
     <span className="flex-1 text-left text-[0.8125rem]">Search</span>
     <kbd className="rounded-xs border border-sidebar-border px-1.5 font-sans text-[0.625rem] text-sidebar-foreground/80" aria-hidden>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
@@ -254,25 +252,25 @@ export function AppSidebar({
     <>
     {isMobile && commandLoaded && <Suspense fallback={null}><MobileSearch open={commandOpen} onOpenChange={onCommandOpenChange} icons={NAVIGATION_ICONS} onViewChange={navigate} onLogExam={() => run(onLogExam)} onLogPastStudy={() => run(onLogPastStudy)} onLogMistake={() => run(onLogMistake)} onStartExam={() => run(onStartExam)} /></Suspense>}
     <Sidebar side={appearance.sidebarSide} collapsible="icon" className="focal-navigation">
-      <SidebarHeader className="gap-2 px-2 pt-3 pb-1">
+      <SidebarHeader className="gap-5 px-4 pt-5 pb-1 group-data-[collapsible=icon]:px-2">
         <div className="flex items-center group-data-[collapsible=icon]:justify-center">
           <Button
             variant="ghost"
-            className="h-8 min-w-0 flex-1 justify-start gap-2 rounded-sm px-2 text-left text-sidebar-primary hover:bg-transparent hover:text-sidebar-primary group-data-[collapsible=icon]:hidden"
+            className="h-9 min-w-0 flex-1 justify-start gap-2.5 rounded-md px-1 text-left text-sidebar-primary hover:bg-transparent hover:text-sidebar-primary group-data-[collapsible=icon]:hidden"
             aria-label="Focal home"
             onClick={() => navigate("today")}
           >
-            <FocalMark className="size-5 shrink-0" />
-            <span className="font-heading text-base text-sidebar-foreground">focal</span>
+            <FocalMark className="size-8! shrink-0" />
+            <span className="font-heading text-[1.375rem] font-bold tracking-tight text-foreground">Focal</span>
           </Button>
           <SidebarTrigger className="shrink-0 text-sidebar-foreground/80" />
         </div>
         <SidebarMenu>
           <SidebarMenuItem>
             <DropdownMenu>
-              <DropdownMenuTrigger render={<SidebarMenuButton tooltip="Add" data-tour="add" className="h-8 gap-2 rounded-sm bg-primary px-2 text-[0.8125rem] font-medium text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground" />}>
+              <DropdownMenuTrigger render={<SidebarMenuButton tooltip="Quick add" data-tour="add" className="h-10 gap-2.5 rounded-md border border-sidebar-border bg-card px-3 font-semibold text-foreground shadow-xs" />}>
                 <Plus aria-hidden />
-                <span className="min-w-0 flex-1 truncate text-left group-data-[collapsible=icon]:hidden">New</span>
+                <span className="min-w-0 flex-1 truncate text-left group-data-[collapsible=icon]:hidden">Quick add</span>
                 <ChevronDown aria-hidden className="size-3! opacity-60 group-data-[collapsible=icon]:hidden" />
               </DropdownMenuTrigger>
               <DropdownMenuContent className="w-52">
@@ -287,14 +285,30 @@ export function AppSidebar({
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
-      <SidebarContent className="gap-2 px-2 pt-1 group-data-[collapsible=icon]:gap-2">
+      <SidebarContent className="gap-4 px-4 pt-1.5 pb-3 group-data-[collapsible=icon]:gap-2 group-data-[collapsible=icon]:overflow-y-auto group-data-[collapsible=icon]:px-2">
         {!isMobile && (commandOpen || commandLoaded) ? <Suspense fallback={searchButton}><AppCommandMenu open={commandOpen} onOpenChange={onCommandOpenChange} onViewChange={navigate} onLogExam={() => run(onLogExam)} onLogPastStudy={() => run(onLogPastStudy)} onLogMistake={() => run(onLogMistake)} onStartExam={() => run(onStartExam)} /></Suspense> : searchButton}
         <Button variant="ghost" aria-label="Search anything" onClick={() => { setOpen(true); onSearch() }} className="hidden h-8 rounded-xs text-sidebar-foreground/90 hover:bg-sidebar-accent group-data-[collapsible=icon]:flex"><Search className="size-4 opacity-70" strokeWidth={1.5} aria-hidden /></Button>
         {NAVIGATION_GROUPS.map((group) => {
           const items = [...group.items].filter((item) => !appearance.hiddenLinks.includes(item.id)).sort((a, b) => (appearance.linkOrder.indexOf(a.id) + 1 || 100) - (appearance.linkOrder.indexOf(b.id) + 1 || 100))
           if (!items.length) return null
+          if (group.label === "Tools") {
+            const active = items.find((item) => item.id === view)
+            return <SidebarMenu key={group.label}><SidebarMenuItem>
+              <DropdownMenu>
+                <DropdownMenuTrigger render={<SidebarMenuButton className="h-9 gap-3 px-3" tooltip="More tools" isActive={!!active} aria-label={active ? `More tools, current page: ${active.label}` : "More tools"} />}>
+                  <LayoutGrid aria-hidden /><span className="flex-1 truncate">{active?.label ?? "More tools"}</span><ChevronDown className="size-3.5! group-data-[collapsible=icon]:hidden" aria-hidden />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-52">
+                  {items.map((item) => {
+                    const Icon = NAVIGATION_ICONS[item.id as keyof typeof NAVIGATION_ICONS]
+                    return <DropdownMenuItem key={item.id} data-tour={`nav-${item.id}`} aria-current={view === item.id ? "page" : undefined} onClick={() => navigate(item.id)}><Icon aria-hidden />{item.label}</DropdownMenuItem>
+                  })}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </SidebarMenuItem></SidebarMenu>
+          }
           return <SidebarGroup className="p-0" key={group.label}>
-          {appearance.sidebarLabels && items.length > 1 ? <SidebarGroupLabel className="h-6 px-2 text-xs font-medium text-sidebar-foreground/60">{group.label}</SidebarGroupLabel> : null}
+          {appearance.sidebarLabels && group.label !== "Workspace" ? <SidebarGroupLabel className="mb-1 h-6 px-3 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted-foreground uppercase group-data-[collapsible=icon]:hidden">{group.label}</SidebarGroupLabel> : null}
           <SidebarGroupContent>
             <SidebarMenu>
               {items.map((item) => {
@@ -306,11 +320,11 @@ export function AppSidebar({
                     aria-current={view === item.id ? "page" : undefined}
                     tooltip={item.label}
                     data-tour={`nav-${item.id}`}
-                    className="relative isolate h-7 gap-2.5 rounded-sm px-2 text-[0.8125rem] data-active:bg-transparent"
+                    className="relative isolate h-9 gap-3 rounded-md px-3 font-medium data-active:bg-transparent data-active:font-semibold"
                     onClick={() => navigate(item.id)}
                   >
                     {navHighlight(view === item.id)}
-                    <Icon aria-hidden className="size-4! opacity-70" strokeWidth={1.5} />
+                    <Icon aria-hidden className="size-[1.125rem]! opacity-90" strokeWidth={1.75} />
                     <span>{item.label}</span>
                   </SidebarMenuButton>
                   {item.id === "mistakes" && dueMistakes > 0 ? (
@@ -325,12 +339,13 @@ export function AppSidebar({
           </SidebarGroupContent>
         </SidebarGroup>})}
       </SidebarContent>
-      <SidebarFooter className="gap-1 border-t border-sidebar-border p-2">
+      <SidebarFooter className="gap-1 border-t border-sidebar-border p-3 group-data-[collapsible=icon]:p-2">
         <SharedSessions sessions={sessions} onControl={onControlSession} />
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton tooltip="Settings" data-tour="settings" className="relative isolate h-8 gap-2.5 rounded-sm px-2 text-[0.8125rem] data-active:bg-transparent" isActive={view === "settings"} aria-current={view === "settings" ? "page" : undefined} onClick={() => navigate("settings")}>
-              {navHighlight(view === "settings")}              <Settings2 aria-hidden className="size-4! opacity-70" strokeWidth={1.5} /><span>Settings</span>
+            <SidebarMenuButton tooltip="Settings" data-tour="settings" className="relative isolate h-9 gap-3 rounded-md px-3 data-active:bg-transparent" isActive={view === "settings"} aria-current={view === "settings" ? "page" : undefined} onClick={() => navigate("settings")}>
+              {navHighlight(view === "settings")}
+              <Settings2 aria-hidden className="size-[1.125rem]! opacity-90" strokeWidth={1.75} /><span>Settings</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>

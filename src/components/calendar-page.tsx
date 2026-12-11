@@ -186,7 +186,7 @@ export function CalendarPage({
 }) {
   const [month, setMonth] = useState(() => new Date())
   const [selected, setSelected] = useState(today)
-  const [weekView, setWeekView] = useState(false)
+  const [weekView, setWeekView] = useState(() => !import.meta.env.VITE_DESKTOP && matchMedia("(max-width: 639px)").matches)
   const [dateJumpOpen, setDateJumpOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [arranging, setArranging] = useState(false)
@@ -361,10 +361,10 @@ export function CalendarPage({
 
   return (
     <WorkspacePage className={cn("gap-5 lg:gap-6", customLayout && "calendar-custom")}>
-      <header data-slot="page-header" className="flex flex-col gap-3 border-b border-border pb-4 lg:flex-row lg:items-end lg:justify-between">
+      <header data-slot="page-header" className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0">
           <p className="text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase compact:hidden">Calendar</p>
-          <div className="mt-1 flex flex-wrap items-center gap-3">
+          <div className="mt-1 flex flex-wrap items-center gap-2">
             <h1 className="focal-page-title" aria-live="polite">{periodLabel}</h1>
             <div className="flex items-center gap-0.5">
               <Button aria-label={`Previous ${period}`} title={`Previous ${period}`} onClick={() => navigatePeriod(-1)} size="icon-sm" variant="ghost"><ChevronLeft /></Button>
@@ -397,14 +397,14 @@ export function CalendarPage({
               <ToggleGroupItem value="week">Week</ToggleGroupItem>
             </ToggleGroup>
           </div>
-          <p className="mt-2 text-sm text-muted-foreground tabular-nums">
+          <p className="mt-2 text-sm text-muted-foreground tabular-nums max-sm:sr-only">
             {summary.minutes ? `${formatMinutes(summary.minutes)} of study logged or planned across ${summary.studyDays} day${summary.studyDays === 1 ? "" : "s"}` : `No study in this ${period}`}
             {summary.assessments ? ` · ${summary.assessments} assessment${summary.assessments === 1 ? "" : "s"}` : ""}
           </p>
         </div>
-        <div data-tour="page-actions" className="flex gap-2 [&>button]:max-sm:h-11 [&>button:not([aria-label])]:max-sm:flex-1">
+        <div data-tour="page-actions" className="flex flex-wrap gap-2 [&>button]:max-sm:h-11 [&>button:not([aria-label])]:max-sm:flex-1">
           {arranging ? <Button onClick={() => setArranging(false)}><Check />Done arranging</Button> : null}
-          <Button onClick={onAutoPlan} title="Schedule prep before upcoming assessments and revision for red, amber and re-check items across your study days and free periods" variant="outline"><CalendarPlus />Auto-plan</Button>
+          <Button onClick={onAutoPlan} title="Schedule prep before upcoming assessments and revision for red, amber and re-check items across your study days and free periods" variant="outline" aria-label="Auto-plan"><CalendarPlus />Auto-plan</Button>
           <Button onClick={() => setEventDialog({ event: null, key: Date.now() })}><Plus />Add event</Button>
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button aria-label="More calendar actions" title="Import, export and arrange" size="icon" variant="outline" className="max-sm:w-11" />}><MoreHorizontal /></DropdownMenuTrigger>
@@ -517,9 +517,9 @@ export function CalendarPage({
         </section>
       ), day: (
         <aside className="calendar-day-pane min-w-0" {...swipe(() => selectDay(shiftDay(selected, -1)), () => selectDay(shiftDay(selected, 1)))}>
-          <Card size="sm" className="data-[size=sm]:[--card-spacing:--spacing(3)] calendar-day-card">
+          <Card size="sm" className="calendar-day-card data-[size=sm]:[--card-spacing:--spacing(4)]">
             <CardHeader className="shrink-0 gap-2 pb-1">
-              <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center justify-between gap-2">
                 <CardTitle>{formatDayTitle(selected)}</CardTitle>
                 <div className="flex shrink-0 items-center gap-0.5">
                   <Button aria-label="Previous day" title="Previous day" onClick={() => selectDay(shiftDay(selected, -1))} size="icon-sm" variant="ghost"><ChevronLeft /></Button>
@@ -529,14 +529,14 @@ export function CalendarPage({
               {plan.totalCount ? <CardDescription className="tabular-nums">
                 {`${plan.completedCount} of ${plan.totalCount} done`}
                 {plan.plannedMinutes ? ` · ${formatMinutes(plan.plannedMinutes)} to go` : ""}
-                {plan.completedMinutes ? ` · ${formatMinutes(plan.completedMinutes)} banked` : ""}
+                {plan.completedMinutes ? ` · ${formatMinutes(plan.completedMinutes)} studied` : ""}
               </CardDescription> : null}
               {plan.totalCount ? <Progress aria-label="Day completed" className="h-1" value={completion} /> : null}
             </CardHeader>
             <CardContent className="grid shrink-0 gap-3" key={selected}>
               {classes.length ? (
                 <DaySection title="Classes" count={classes.length}>
-                  <ul className="min-w-0 divide-y rounded-md border">
+                  <ul className="min-w-0 divide-y">
                     {classes.map((period, index) => {
                       const live = nowTime >= period.startTime && nowTime < period.endTime
                       return (
@@ -552,12 +552,12 @@ export function CalendarPage({
                 </DaySection>
               ) : classTimetable ? null : (
                 <p className="text-xs text-muted-foreground">
-                  <Button variant="link" className="h-auto p-0 text-inherit underline" onClick={onOpenTimetable}>Set up your class timetable</Button> to see classes here and align events to class times.
+                  <Button variant="link" className="h-auto p-0 text-inherit underline" onClick={onOpenTimetable}>Set up your class timetable</Button>
                 </p>
               )}
               {open.length ? (
                 <DaySection title="To do" count={open.length}>
-                  <ul className="min-w-0 divide-y rounded-md border">
+                  <ul className="min-w-0 divide-y">
                     {open.map((item) => <DayItemRow item={item} key={`${item.kind}-${item.id}`} {...rowActions} />)}
                   </ul>
                 </DaySection>
@@ -572,7 +572,7 @@ export function CalendarPage({
               ) : null}
               {overdue.length ? (
                 <DaySection title="Carried over" count={overdue.length}>
-                  <ul className="min-w-0 divide-y rounded-md border">
+                  <ul className="min-w-0 divide-y">
                     {overdue.map((task) => (
                       <li className="flex items-center gap-2 px-2 py-1.5" key={task.id}>
                         <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", KIND_MARK.task)} />
@@ -588,7 +588,7 @@ export function CalendarPage({
               ) : null}
               {banked.length ? (
                 <DaySection muted title="Done" count={banked.length}>
-                  <ul className="min-w-0 divide-y rounded-md border">
+                  <ul className="min-w-0 divide-y">
                     {banked.map((item) => <DayItemRow item={item} key={`${item.kind}-${item.id}`} {...rowActions} />)}
                   </ul>
                 </DaySection>
@@ -668,7 +668,7 @@ const DayCell = memo(function DayCell({ day, active, weekend, inPeriod, lanes, b
         "relative h-auto min-h-18 min-w-0 flex-col items-stretch justify-start gap-1 rounded-none border-0 border-l border-border p-1 text-left font-normal whitespace-normal transition-[background-color,box-shadow] duration-300 ease-[var(--ease-spring)] first:border-l-0 hover:bg-accent/50 focus-visible:z-10 focus-visible:ring-inset @xl:min-h-24",
         weekend && "bg-muted/25",
         !inPeriod && "bg-muted/50 text-muted-foreground",
-        active && "z-10 bg-primary/[0.06] ring-2 ring-primary ring-inset hover:bg-primary/[0.09]",
+        active && "z-10 bg-accent ring-1 ring-primary ring-inset",
       )}
       onClick={(event) => choose(day.date, document.activeElement === event.currentTarget)}
     >
@@ -831,17 +831,17 @@ function DayItemRow({
   const isTask = item.kind === "task"
   const isPlannedTask = isTask && item.status === "planned"
   const meta = [
-    ...(item.kind === "task" ? [item.subject, item.detail] : [item.detail]),
+    ...(item.kind === "task" ? [item.subject, item.detail === "Personal study task" ? undefined : item.detail] : [item.detail]),
     item.minutes ? `${Math.round(item.minutes)} min` : undefined,
     "startTime" in item ? item.startTime : undefined,
   ].filter(Boolean).join(" · ")
 
   return (
-    <li className="@container animate-in px-2 py-1.5 duration-400 ease-[var(--ease-spring)] fade-in-0">
+    <li className="@container py-2">
       <div className={cn("flex items-center gap-2", isTask && "@max-xs:grid @max-xs:grid-cols-[auto_minmax(0,1fr)] @max-xs:gap-y-1")}>
         <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", KIND_MARK[item.kind])} />
         <div className="min-w-0 flex-1">
-          <p className={cn("text-sm font-medium", done && "text-muted-foreground")}>{item.title}</p>
+          <p className={cn("text-sm font-semibold wrap-anywhere", done && "text-muted-foreground")}>{item.title}</p>
           {meta ? <p className="text-xs text-muted-foreground">{meta}</p> : null}
         </div>
           {item.kind === "session" ? (

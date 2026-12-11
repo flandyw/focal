@@ -93,7 +93,7 @@ export function AppCommandMenu({
           onKeyDown={(event) => { if (event.key === "Escape") { onOpenChange(false); input.current?.blur() } }}
           className="min-w-0 flex-1 bg-transparent text-[13px] text-sidebar-accent-foreground outline-none placeholder:text-sidebar-foreground/90"
         />
-        <kbd className="rounded-xs border border-sidebar-border px-1.5 font-sans text-[10px] text-sidebar-foreground/80" aria-hidden>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
+        <kbd className="rounded-xs border border-sidebar-border px-1.5 font-sans text-[0.6875rem] text-sidebar-foreground/80" aria-hidden>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
       </Label>
       {open && rect && (
         <div
@@ -189,7 +189,7 @@ export function MobileSearch({
           <Command className="min-h-0 flex-1 rounded-none! bg-transparent p-0">
             <div className="flex items-center gap-2 border-b border-border px-3 py-2.5">
               <Label className="h-11 min-w-0 flex-1 gap-2 rounded-sm bg-muted px-3 font-normal">
-                <Search className="size-4.5 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-hidden />
+                <Search className="size-4.5 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden />
                 <CommandPrimitive.Input
                   ref={input}
                   aria-label="Search pages and actions"
@@ -216,7 +216,7 @@ export function MobileSearch({
               <CommandGroup heading={<div className={mobileHeadingClass}>Quick actions</div>} className="p-0">
                 {actions.map(({ label, value, keywords, Icon, action }) => (
                   <CommandItem key={label} value={value} keywords={keywords} onSelect={() => run(action)} className={mobileItemClass}>
-                    <Icon className="size-5! text-primary" strokeWidth={1.75} aria-hidden />
+                    <Icon className="size-5! text-primary" strokeWidth={1.5} aria-hidden />
                     {label}
                   </CommandItem>
                 ))}

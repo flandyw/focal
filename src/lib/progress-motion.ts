@@ -14,9 +14,7 @@
 import type { Transition, Variants } from "framer-motion"
 
 /** Primary ease curve — refines material deceleration, no overshoot. */
-export const MOTION_EASE = [0.16, 1, 0.3, 1] as const
-/** Slightly snappier sibling for tighter feedback (tooltips, toggles). */
-export const MOTION_EASE_SNAPPY = [0.22, 1, 0.36, 1] as const
+export const MOTION_EASE = [0.22, 1, 0.36, 1] as const
 
 /** Duration tokens (seconds — framer-motion units). */
 export const MOTION_DURATION = {
@@ -34,7 +32,7 @@ export const TRANSITION = {
   /** For entrance choreography (list stagger). */
   entrance: { duration: MOTION_DURATION.medium, ease: MOTION_EASE } as Transition,
   /** For exit (faster than entrance per design rules). */
-  exit: { duration: MOTION_DURATION.fast, ease: MOTION_EASE_SNAPPY } as Transition,
+  exit: { duration: MOTION_DURATION.fast, ease: MOTION_EASE } as Transition,
 } as const
 
 /** Disabled (no-motion) transitions for prefers-reduced-motion users. */
@@ -81,4 +79,4 @@ export const riseItem: Variants = {
 }
 
 /** Shared-layout glide for active indicators (nav highlight, tab underline). */
-export const indicatorSpring: Transition = { type: "spring", stiffness: 500, damping: 40, mass: 0.8 }
+export const indicatorTransition: Transition = { duration: MOTION_DURATION.fast, ease: MOTION_EASE }

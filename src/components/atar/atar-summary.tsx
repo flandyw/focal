@@ -20,12 +20,12 @@ export function AtarSummary({ model, onTargetChange }: { model: AtarModel; onTar
   ]
 
   return (
-    <section aria-label="Estimated ATAR" className="flex flex-wrap items-end justify-between gap-x-12 gap-y-6 rounded-lg border border-border bg-card p-4 sm:p-5">
+    <section aria-label="Estimated ATAR" className="grid min-w-0 items-center gap-5 rounded-xl border border-border bg-muted/50 p-5 sm:p-7 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,21rem)]">
       <div className="min-w-0">
-        <p className="text-sm text-muted-foreground">Estimated ATAR</p>
+        <p className="font-heading text-base font-medium text-muted-foreground">Estimated ATAR</p>
         {estimate
-          ? <p className="mt-1 text-7xl leading-none font-semibold tracking-tight tabular-nums sm:text-8xl">{estimate.atarLabel}</p>
-          : <p className="mt-2 focal-section-title tracking-tight">No estimate yet</p>}
+          ? <p className="mt-1 font-heading text-primary text-6xl leading-none font-semibold tracking-tight tabular-nums sm:text-7xl">{estimate.atarLabel}</p>
+          : <p className="mt-2 focal-section-title tracking-tight">Build your estimate</p>}
         <p className="mt-3 text-sm text-muted-foreground tabular-nums text-pretty">
           {estimate ? `Aggregate ${estimate.aggregate.toFixed(2)} · ${year} conversion${model.range ? ` · likely ${model.range.low}–${model.range.high}` : ""}` : emptyGuidance}
         </p>
@@ -40,20 +40,20 @@ export function AtarSummary({ model, onTargetChange }: { model: AtarModel; onTar
           </ul>
         )}
       </div>
-      <div className="grid gap-2 sm:justify-items-end sm:text-right">
+      <div className="grid min-w-0 gap-3 rounded-lg border bg-card p-4">
         {estimate && model.target !== null ? (
-          <div className="grid w-full gap-1 sm:w-64" role="img" aria-label={`Estimate ${estimate.atarLabel} against a target of ${model.target.toFixed(2)}`}>
+          <div className="grid w-full gap-1 max-w-full" role="img" aria-label={`Estimate ${estimate.atarLabel} against a target of ${model.target.toFixed(2)}`}>
             {/* A censored estimate ("<30.00") has no number to draw. */}
             {estimate.atar !== null ? <Meter value={estimate.atar} max={model.target} className="h-2" barClassName={model.gap !== null && model.gap <= 0 ? "bg-success" : undefined} /> : null}
             <span className="flex justify-between text-xs text-muted-foreground tabular-nums"><span>{estimate.atarLabel}</span><span>Target {model.target.toFixed(2)}</span></span>
           </div>
         ) : null}
-        <div className="flex flex-wrap items-center gap-3 sm:justify-end">
+        <div className="flex flex-wrap items-center gap-3 justify-between">
           <Label htmlFor="atar-target" className="inline-flex items-center gap-1.5"><Target aria-hidden className="size-4 text-muted-foreground" />Target ATAR</Label>
           <AtarTargetInput key={String(model.target)} id="atar-target" target={model.target} onTargetChange={onTargetChange} />
         </div>
         <p className="max-w-xs text-sm text-muted-foreground tabular-nums text-pretty" aria-live="polite">
-          {model.target === null ? "Set a target to see the gap. It is saved as your ATAR goal."
+          {model.target === null ? "Your target also appears in Goals."
             : model.gap === null ? `Target ${model.target.toFixed(2)}${model.targetAggregate !== null ? ` needs an aggregate of ${model.targetAggregate.toFixed(2)}` : ""}.`
             : model.gap > 0 ? <><span className="font-medium text-foreground">{model.gap.toFixed(2)} below target.</span>{model.aggregateGap !== null ? ` ${model.aggregateGap.toFixed(2)} more aggregate needed (${model.targetAggregate!.toFixed(2)}).` : ""}</>
             : model.gap === 0 ? <span className="font-medium text-foreground">Target reached.</span>

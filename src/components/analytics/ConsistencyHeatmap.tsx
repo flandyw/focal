@@ -5,7 +5,7 @@ import { motion, AnimatePresence, useMotionValue, useReducedMotion } from "frame
 import { format } from "date-fns"
 import { getHeatColor } from "../../lib/progress-chart-theme"
 import { cn } from "../../lib/progress-utils"
-import { REDUCED_TRANSITION, MOTION_DURATION, MOTION_EASE_SNAPPY } from "../../lib/progress-motion"
+import { REDUCED_TRANSITION, MOTION_DURATION, MOTION_EASE } from "../../lib/progress-motion"
 import type { ConsistencyDay, ConsistencyStats } from "../../lib/progress-analytics"
 
 interface ConsistencyHeatmapProps {
@@ -374,7 +374,7 @@ export function ConsistencyHeatmap({ days, stats, streakLabel }: ConsistencyHeat
               transition={
                 reduceMotion
                   ? REDUCED_TRANSITION
-                  : { duration: MOTION_DURATION.instant, ease: MOTION_EASE_SNAPPY }
+                  : { duration: MOTION_DURATION.instant, ease: MOTION_EASE }
               }
               style={{
                 position: "fixed",

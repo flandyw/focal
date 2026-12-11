@@ -2,7 +2,7 @@ import { useId, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 import { useTheme } from "next-themes"
 import { ArrowDown, ArrowUp, Check, Monitor, Moon, RotateCcw, Sun } from "lucide-react"
-import { AccentPicker } from "./accent-picker"
+import { StudyLandscape } from "./study-landscape"
 import { Button } from "./ui/button"
 import { Input } from "./ui/input"
 import { Slider } from "./ui/slider"
@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs"
 import { NAVIGATION_GROUPS } from "../lib/navigation"
 import { ACCENT_THEMES, DEFAULT_ACCENT } from "../lib/accent-theme"
-import { DEFAULT_APPEARANCE, FONT_FAMILIES, SURFACE_THEMES, selectAccent, updateAppearance, useAccent, useAppearance, type Appearance } from "../lib/appearance"
+import { DEFAULT_APPEARANCE, PHONE_LINKS, type PhoneLink, FONT_FAMILIES, SURFACE_THEMES, selectAccent, updateAppearance, useAccent, useAppearance, type Appearance } from "../lib/appearance"
 import { Checkbox } from "./ui/checkbox"
 import { Label } from "./ui/label"
 
@@ -58,6 +58,37 @@ function ColourSetting({ title, description, value, fallback, onChange }: { titl
   </Setting>
 }
 
+function PhoneTabs() {
+  const { phoneTabs } = useAppearance()
+  function change(index: number, id: PhoneLink) {
+    const next = [...phoneTabs]
+    const previous = next.indexOf(id)
+    if (previous >= 0) next[previous] = next[index]
+    next[index] = id
+    updateAppearance({ phoneTabs: next })
+  }
+  return <fieldset className="grid gap-3 border-b py-5">
+    <legend className="float-left font-medium">Phone navigation</legend>
+    <p className="text-sm text-muted-foreground">Choose four shortcuts. Selecting a page already in the bar swaps its position. More stays on the right.</p>
+    <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
+      {phoneTabs.map((id, index) => <label key={index} className="grid min-w-0 gap-1 text-xs text-muted-foreground">Tab {index + 1}
+        <select className="h-11 w-full rounded-md border bg-card px-2 text-sm text-foreground" value={id} onChange={(event) => change(index,event.target.value as PhoneLink)}>
+          {Object.entries(PHONE_LINKS).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
+      </label>)}
+    </div>
+  </fieldset>
+}
+
+const styles = [
+  {name:"Alpine",surface:"paper",accent:"blue",headingFont:"instrument",radius:14},
+  {name:"Grove",surface:"forest",accent:"sage",headingFont:"newsreader",radius:12},
+  {name:"Dune",surface:"sand",accent:"clay",headingFont:"serif",radius:6},
+  {name:"Iris",surface:"slate",accent:"violet",headingFont:"instrument",radius:16},
+  {name:"Bloom",surface:"rose",accent:"rose",headingFont:"newsreader",radius:16},
+  {name:"Ink",surface:"paper",accent:"graphite",headingFont:"mono",radius:3},
+] as const
+
 export function AppearanceSettings() {
   const appearance = useAppearance()
   const accent = useAccent()
@@ -76,43 +107,80 @@ export function AppearanceSettings() {
     } } })
   }
 
+  function applyStyle(style: typeof styles[number]) {
+    selectAccent(style.accent)
+    updateAppearance({ surface:style.surface, sidebarTint:null, headingFont:style.headingFont, radius:style.radius })
+    toast(style.name + " applied", { action: {label:"Undo", onClick: () => {
+      selectAccent(accent)
+      updateAppearance({surface:appearance.surface,headingFont:appearance.headingFont,customAccent:appearance.customAccent,sidebarTint:appearance.sidebarTint,radius:appearance.radius})
+    }} })
+  }
+
   return <div className="min-w-0">
-    <header className="-mt-4 flex flex-wrap items-center justify-between gap-3 border-b pb-4">
-      <p className="max-w-[62ch] text-sm text-muted-foreground">Changes apply instantly and are saved on this device.</p>
-      <Button variant="ghost" size="sm" onClick={reset}><RotateCcw />Reset appearance</Button>
+    <header className="-mt-4 mb-3 flex flex-wrap items-center justify-between gap-1">
+      <p className="text-sm text-muted-foreground">Saved automatically on this device</p>
+      <Button variant="ghost" size="sm" onClick={reset}><RotateCcw />Reset</Button>
     </header>
-
-    <div className="appearance-preview my-6" aria-label="Live appearance preview">
-      <div className="appearance-preview-sidebar" aria-hidden="true"><div className="focal-section-title text-primary">focal.</div><div className="mt-4 rounded-sm bg-sidebar-accent px-2 py-1.5 text-xs text-sidebar-accent-foreground">Your workspace</div><div className="mt-2 px-2 text-xs text-sidebar-foreground">Made for you</div></div>
-      <div className="min-w-0 flex-1 p-5 sm:p-7"><h3 className="font-heading text-xl leading-tight">A space to think.</h3><p className="mt-2 max-w-[42ch] text-sm text-muted-foreground" style={{ lineHeight: appearance.readingSpacing }}>Your notes, your plans, your next idea. Shape a workspace that feels right for the way you study.</p><div className="mt-4 flex flex-wrap items-center gap-3"><span className="rounded-md bg-primary px-3 py-1.5 text-xs text-primary-foreground">Your accent</span><span className="text-xs text-muted-foreground">Live preview</span></div></div>
+    <div className="appearance-preview mb-5" aria-label="Live appearance preview">
+      <div className="appearance-preview-sidebar max-sm:hidden" aria-hidden="true">
+        <strong className="font-heading text-lg">Focal</strong>
+        <div className="mt-3 rounded-md bg-sidebar-accent px-2 py-1.5 text-xs font-semibold text-primary">Today</div>
+        <div className="mt-1 px-2 py-1 text-xs">Calendar</div>
+      </div>
+      <div className="min-w-0 flex-1 p-3 sm:p-4">
+        <div className="relative isolate overflow-hidden rounded-lg bg-primary/[0.075] p-4">
+          <StudyLandscape />
+          <div className="relative"><h3 className="font-heading text-2xl font-semibold tracking-tight">Daily goal</h3>
+            <p className="mt-1 text-sm" style={{lineHeight:appearance.readingSpacing}}>45 min of 1h 30m</p>
+            <div className="mt-3 h-1.5 w-2/5 rounded-full bg-primary/15"><div className="h-full w-1/2 rounded-full bg-primary" /></div>
+          </div>
+        </div>
+        <div className="mt-3 flex items-center justify-between gap-2 text-sm"><span>Revise chemistry</span><span className="rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground">Start timer</span></div>
+      </div>
     </div>
-
     <Tabs value={tab} onValueChange={setTab}>
-      <TabsList className="mb-2 max-w-full justify-start overflow-x-auto" aria-label="Appearance categories">
-        <TabsTrigger value="themes">Themes & colours</TabsTrigger><TabsTrigger value="type">Typography</TabsTrigger><TabsTrigger value="layout">Layout</TabsTrigger><TabsTrigger value="sidebar">Sidebar</TabsTrigger>
+      <TabsList className="w-full max-w-full justify-start overflow-x-auto [&>button]:flex-auto [&>button]:px-2 max-sm:[&>button]:text-xs" aria-label="Appearance categories">
+        <TabsTrigger value="themes">Style</TabsTrigger><TabsTrigger value="type">Text</TabsTrigger><TabsTrigger value="layout">Layout</TabsTrigger><TabsTrigger value="sidebar">Navigation</TabsTrigger>
       </TabsList>
       <TabsContent value="themes">
-        <Setting title="Colour mode" description="Choose a mode or follow your device’s appearance.">
+        <Setting title="Colour mode" description="Use a fixed mode or follow your device">
           <div role="group" aria-label="Colour mode" className="flex flex-wrap gap-1">{[{ value: "light", label: "Light", icon: Sun }, { value: "dark", label: "Dark", icon: Moon }, { value: "system", label: "System", icon: Monitor }].map(({ value, label, icon: Icon }) => <Button key={value} size="sm" variant={theme === value ? "secondary" : "outline"} aria-pressed={theme === value} onClick={() => setTheme(value)}><Icon />{label}</Button>)}</div>
         </Setting>
-        <div className="border-b py-5"><h3 className="text-sm font-medium">Workspace theme</h3><p className="mt-1 text-sm text-muted-foreground">Each palette includes light and dark surfaces. Keep your favourite accent.</p>
-          <div role="group" aria-label="Workspace theme" className="mt-4 grid grid-cols-2 gap-3 xl:grid-cols-3">{SURFACE_THEMES.map((surface) => <Button variant="ghost" key={surface.id} className="appearance-swatch h-auto flex-col items-stretch justify-start font-normal whitespace-normal" aria-pressed={appearance.surface === surface.id} onClick={() => updateAppearance({ surface: surface.id })}>
-            <span className="appearance-swatch-sample" aria-hidden="true" style={{ background: `light-dark(${surface.background}, ${surface.darkBackground})` }}><span style={{ background: `light-dark(${surface.sidebar}, ${surface.darkSidebar})` }} /><span className="min-w-0 flex-1 space-y-2 p-3"><span className="block h-1.5 w-2/3 rounded" style={{ background: accentColour }} /><span className="block h-1 w-full rounded bg-foreground/15" /><span className="block h-1 w-4/5 rounded bg-foreground/15" /></span></span>
-            <span className="mt-2 flex items-center justify-between gap-2 text-sm font-medium">{surface.label}{appearance.surface === surface.id ? <Check className="size-4 text-primary" aria-hidden="true" /> : null}</span><span className="mt-0.5 block text-xs text-muted-foreground">{surface.description}</span>
-          </Button>)}</div>
-        </div>
-        <Setting title="Accent colour" description="For actions, selected items, and focus indicators."><AccentPicker /></Setting>
+        <section className="border-b py-5">
+          <h3 className="text-sm font-semibold">Presets</h3><p className="mt-1 text-sm text-muted-foreground">Colours, headings and corners</p>
+          <div className="mt-3 grid grid-cols-3 gap-3 xl:grid-cols-6">
+            {styles.map((style) => {
+              const surface = SURFACE_THEMES.find((item) => item.id === style.surface)!
+              const colour = ACCENT_THEMES.find((item) => item.id === style.accent)!.swatch
+              const selected = !appearance.customAccent && !appearance.sidebarTint && appearance.surface === style.surface && accent === style.accent && appearance.radius === style.radius && appearance.headingFont === style.headingFont
+              return <button key={style.name} type="button" aria-pressed={selected} className="min-w-0 rounded-lg border p-1.5 text-left transition hover:border-primary focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-primary aria-pressed:ring-1 aria-pressed:ring-primary" onClick={() => applyStyle(style)}>
+                <span aria-hidden className="flex h-14 items-center justify-center gap-2 rounded-md border border-black/5" style={{background:surface.background,color:colour,fontFamily:FONT_FAMILIES.find((font) => font.id===style.headingFont)!.value}}>
+                  <span className="text-2xl font-semibold">Aa</span><span className="size-4 bg-current" style={{borderRadius:style.radius/2}}/>
+                </span>
+                <span className="mt-1.5 flex items-center justify-between px-1 text-xs font-medium">{style.name}{selected && <Check className="size-3 text-primary" />}</span>
+              </button>
+            })}
+          </div>
+        </section>
+        <Setting title="Accent" description="Buttons, highlights and links">
+          <div role="group" aria-label="Accent" className="flex flex-wrap gap-2">{ACCENT_THEMES.map((item) =>
+            <button key={item.id} type="button" aria-label={item.label} title={item.label} aria-pressed={!appearance.customAccent && item.id===accent} className="grid size-9 place-items-center rounded-full text-white outline-offset-2 aria-pressed:outline-2 aria-pressed:outline-primary" style={{background:item.swatch}} onClick={() => selectAccent(item.id)}>{!appearance.customAccent && item.id===accent && <Check className="size-4" />}</button>)}</div>
+        </Setting>
+        <ChoiceSetting title="Daily goal artwork" description="Shown on Today" field="artwork" options={[{value:"landscape",label:"Mountains"},{value:"grid",label:"Dots"},{value:"plain",label:"None"}]} />
+        <Setting title="Background" description="Keeps your accent colour">
+          <div className="grid max-w-full grid-cols-2 gap-2 sm:grid-cols-3">{SURFACE_THEMES.map((surface) => <Button key={surface.id} size="sm" variant={appearance.surface===surface.id?"secondary":"outline"} aria-pressed={appearance.surface===surface.id} onClick={() => updateAppearance({surface:surface.id})}><span className="size-4 rounded-full border" style={{background: "light-dark("+surface.background+", "+surface.darkBackground+")"}}/>{surface.label}</Button>)}</div>
+        </Setting>
         <ColourSetting title="Custom accent" description="Choose any colour. Focal adjusts its contrast for readable text in both modes." value={appearance.customAccent} fallback={accentColour} onChange={(customAccent) => updateAppearance({ customAccent })} />
         <ColourSetting title="Sidebar tint" description="Give the sidebar its own colour, independent of your accent." value={appearance.sidebarTint} fallback="#0b4c37" onChange={(sidebarTint) => updateAppearance({ sidebarTint })} />
       </TabsContent>
       <TabsContent value="type">
-        {([['bodyFont', 'Interface font', 'The font used for navigation, controls, and body text.'], ['headingFont', 'Heading font', 'Choose a separate voice for page titles and headings.']] as const).map(([field, title, description]) => <Setting key={field} title={title} description={description}>
+        {([['bodyFont', 'Interface font', 'The font used for navigation, controls, and body text.'], ['headingFont', 'Heading font', 'Used for page titles and headings.']] as const).map(([field, title, description]) => <Setting key={field} title={title} description={description}>
           <Select items={Object.fromEntries(FONT_FAMILIES.map((font) => [font.id, font.label]))} value={appearance[field]} onValueChange={(value) => { if (value && FONT_FAMILIES.some((font) => font.id === value)) updateAppearance({ [field]: value }) }}>
             <SelectTrigger aria-label={title} className="w-full sm:w-56"><SelectValue /></SelectTrigger><SelectContent>{FONT_FAMILIES.map((font) => <SelectItem key={font.id} value={font.id} style={{ fontFamily: font.value }}>{font.label}</SelectItem>)}</SelectContent>
           </Select>
         </Setting>)}
         <RangeSetting title="Text size" description="Scale the interface, including navigation and controls." field="fontSize" min={14} max={20} unit="px" />
-        <RangeSetting title="Reading line spacing" description="Give mistake explanations and the preview more room to breathe." field="readingSpacing" min={1.4} max={2} step={0.1} unit="×" />
+        <RangeSetting title="Reading line spacing" description="Adjust line height in explanations and the preview." field="readingSpacing" min={1.4} max={2} step={0.1} unit="×" />
         <p className="py-4 text-xs text-muted-foreground">Allo, Instrument Sans, and Newsreader are included. Other fonts use the closest available font on your device. Equations keep their mathematical typeface.</p>
       </TabsContent>
       <TabsContent value="layout">
@@ -123,6 +191,7 @@ export function AppearanceSettings() {
         <Setting title="Saved pane sizes" description="Drag the dividers in Calendar, the mistake library, and editors. Use arrow keys when a divider is focused. Also resets the Calendar layout."><Button variant="outline" size="sm" onClick={() => updateAppearance({ calendarPane: DEFAULT_APPEARANCE.calendarPane, mistakePane: DEFAULT_APPEARANCE.mistakePane, editorPane: DEFAULT_APPEARANCE.editorPane, calendarOrder: DEFAULT_APPEARANCE.calendarOrder, sidebarWidth: DEFAULT_APPEARANCE.sidebarWidth })}><RotateCcw />Reset layout</Button></Setting>
       </TabsContent>
       <TabsContent value="sidebar">
+        <PhoneTabs />
         <ChoiceSetting title="Sidebar position" description="Put navigation on the side that suits you." field="sidebarSide" options={[{ value: "left", label: "Left" }, { value: "right", label: "Right" }]} />
         <RangeSetting title="Sidebar width" description="Drag the sidebar edge to resize it, or use this slider. Collapse it with Ctrl/⌘ B." field="sidebarWidth" min={200} max={400} unit="px" />
         <Setting title="Section labels" description="Show headings above the navigation groups."><Label className="flex items-center gap-2 text-sm"><Checkbox checked={appearance.sidebarLabels} onCheckedChange={(checked) => updateAppearance({ sidebarLabels: checked })} />Show section labels</Label></Setting>
@@ -136,7 +205,7 @@ export function AppearanceSettings() {
             }
             return <fieldset key={group.label} className="mt-5"><legend className="mb-2 text-sm font-medium">{group.label}</legend><div className="divide-y border-y">{ordered.map((item, index) => <div key={item.id} className="flex items-center gap-2 py-2"><Label className="flex min-w-0 flex-1 items-center gap-3 text-sm"><Checkbox checked={!appearance.hiddenLinks.includes(item.id)} onCheckedChange={(checked) => updateAppearance({ hiddenLinks: checked ? appearance.hiddenLinks.filter((id) => id !== item.id) : [...appearance.hiddenLinks, item.id] })} />{item.label}</Label><Button variant="ghost" size="icon-sm" aria-label={`Move ${item.label} up`} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp /></Button><Button variant="ghost" size="icon-sm" aria-label={`Move ${item.label} down`} disabled={index === ordered.length - 1} onClick={() => move(index, 1)}><ArrowDown /></Button></div>)}</div></fieldset>
           })}
-          <Button className="mt-4" variant="outline" size="sm" onClick={() => updateAppearance({ hiddenLinks: [], linkOrder: [], sidebarLabels: true })}>Restore navigation defaults</Button>
+          <Button className="mt-4" variant="outline" size="sm" onClick={() => updateAppearance({ hiddenLinks: [], linkOrder: [], sidebarLabels: true, phoneTabs:DEFAULT_APPEARANCE.phoneTabs })}>Restore navigation defaults</Button>
         </div>
       </TabsContent>
     </Tabs>

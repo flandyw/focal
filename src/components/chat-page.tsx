@@ -98,7 +98,7 @@ export function ChatPage({ userId, subject, onSignIn, onSettings }: { userId?: s
   }} /> : null
 
   return <div className="flex min-h-0 flex-1 overflow-hidden">
-    {!compact && sidebarVisible ? <aside aria-label="Conversations" className="w-60 shrink-0 border-r">{history}</aside> : null}
+    {!compact && sidebarVisible ? <aside aria-label="Conversations" className="w-56 shrink-0 border-r bg-sidebar">{history}</aside> : null}
     {compact ? <Sheet open={historyOpen} onOpenChange={setHistoryOpen}><SheetContent side="left" className="gap-0">
       <SheetHeader><SheetTitle>Chats</SheetTitle><SheetDescription>Conversations saved on this device.</SheetDescription></SheetHeader>
       {history}
@@ -194,16 +194,16 @@ function ChatConversation({ chat, userId, subject, onSignIn, onSettings, catalog
           <MessageScrollerViewport>
             <MessageScrollerContent className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
               {messages.length === 0 ? (
-                <Empty className="min-h-[50dvh] bg-transparent p-4">
+                <Empty className="mx-auto min-h-[52dvh] max-w-2xl gap-5 bg-transparent p-2 sm:p-6">
                   <EmptyHeader>
-                    <EmptyMedia variant="icon"><MessagesSquare /></EmptyMedia>
-                    <EmptyTitle>{!userId ? "Sign in to chat" : !CHAT_ENDPOINT ? "Chat isn’t connected" : !catalog ? catalogError ? "Chat is unavailable" : "Loading chat…" : !catalog.hasKey ? "Add your Gateway key in Settings" : "What would help you study?"}</EmptyTitle>
-                    <EmptyDescription>{!userId ? "Sign in so the assistant can see your study data and help you plan." : !CHAT_ENDPOINT ? "Chat isn’t configured in this desktop build." : !catalog ? catalogError || "Checking your saved key and available models." : !catalog.hasKey ? "Head to Settings → AI to save your Vercel AI Gateway key." : "Check in on your progress, spot what needs work, or plan your next session."}</EmptyDescription>
+                    <EmptyMedia variant="icon" className="size-14 rounded-2xl bg-primary/10 text-primary"><MessagesSquare className="size-7" /></EmptyMedia>
+                    <EmptyTitle className="font-heading text-3xl font-semibold tracking-tight">{!userId ? "Study chat" : !CHAT_ENDPOINT ? "Chat isn’t connected" : !catalog ? catalogError ? "Chat is unavailable" : "Loading chat…" : !catalog.hasKey ? "Add your Gateway key in Settings" : "What would help you study?"}</EmptyTitle>
+                    <EmptyDescription>{!userId ? "Sign in to ask about your marks or plan a study session" : !CHAT_ENDPOINT ? "Chat isn’t configured in this desktop build." : !catalog ? catalogError || "Checking your saved key and available models." : !catalog.hasKey ? "Head to Settings → AI to save your Vercel AI Gateway key." : "Ask about a paper, a topic or your next session"}</EmptyDescription>
                   </EmptyHeader>
-                  {!userId ? <Button onClick={onSignIn}>Open sign-in settings</Button> : catalog && !catalog.hasKey ? <Button onClick={onSettings}>Open AI settings</Button> : available ? <div className="grid w-full max-w-2xl gap-2 sm:grid-cols-3">
+                  {!userId ? <Button onClick={onSignIn}>Sign in to chat</Button> : catalog && !catalog.hasKey ? <Button onClick={onSettings}>Open AI settings</Button> : available ? <div className="grid w-full max-w-md gap-2">
                     {([[Target, "What should I focus on today?"], [TrendingDown, "Where am I losing marks?"], [CalendarDays, "Help me plan my study for this week."]] as const).map(([Icon, prompt]) => (
-                      <Button key={prompt} variant="outline" className="focal-tile focal-tile-action h-auto flex-col items-start gap-3 whitespace-normal p-3 text-left font-normal" onClick={() => send(prompt)}>
-                        <Icon aria-hidden className="text-primary" />{prompt}
+                      <Button key={prompt} variant="outline" className="h-auto justify-start gap-3 whitespace-normal rounded-xl p-4 text-left font-normal" onClick={() => send(prompt)}>
+                        <Icon aria-hidden className="text-primary" />{prompt}<ChevronRight className="ml-auto text-muted-foreground" />
                       </Button>
                     ))}
                   </div> : null}

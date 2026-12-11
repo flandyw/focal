@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { ChartColumn, ExternalLink, FileCheck2, Play } from "lucide-react"
+import { ExternalLink, FileCheck2, Play } from "lucide-react"
 import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from "recharts"
 import { Badge } from "./ui/badge"
 import { Button } from "./ui/button"
@@ -108,7 +108,7 @@ export function VcaaExplorer({ references, attempts, preferredSubjects, studies 
   if (!references.length) {
     return (
       <div className="grid gap-5">
-        <PageHeader icon={ChartColumn} title="VCAA data" description="Official VCAA grade distributions and exam resources for every VCE study." />
+        <PageHeader title="Benchmarks" description="Compare a mark with official VCAA grade distributions" />
         <Card><CardContent className="grid justify-items-center gap-3 py-10 text-center text-sm text-muted-foreground"><p>Couldn’t load the VCAA reference data. Check your connection and try reloading.</p><Button variant="outline" onClick={() => window.location.reload()}>Reload</Button></CardContent></Card>
       </div>
     )
@@ -116,15 +116,11 @@ export function VcaaExplorer({ references, attempts, preferredSubjects, studies 
 
   return (
     <div className="grid gap-5">
-      <PageHeader icon={ChartColumn} title="VCAA data" description="Official VCAA grade distributions and exam resources for every VCE study.">
-        {onOpenLibrary ? <Button variant="outline" onClick={onOpenLibrary}>Open VCAA library</Button> : null}
+      <PageHeader title="Benchmarks" description="Compare a mark with official VCAA grade distributions">
+        {onOpenLibrary ? <Button variant="outline" onClick={onOpenLibrary}>Paper library</Button> : null}
       </PageHeader>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Distribution explorer</CardTitle>
-          <CardDescription>Compare a score with official grade bands from past exams.</CardDescription>
-        </CardHeader>
+      <Card className="min-w-0 border-border bg-card">
         <CardContent className="grid grid-cols-2 items-start gap-4 md:grid-cols-3">
           <div className="col-span-2 grid min-w-0 gap-2 md:col-span-1">
             <Label htmlFor="vcaa-subject">Subject</Label>
@@ -155,6 +151,11 @@ export function VcaaExplorer({ references, attempts, preferredSubjects, studies 
               if (next.trim() !== "" && value >= 0 && value <= 100) setScore(value)
             }} />
             {scoreInvalid ? <FieldError id="vcaa-score-error">Enter a score from 0 to 100. Showing {score.toFixed(1)}%.</FieldError> : null}
+          </div>
+          <div className="col-span-full grid grid-cols-3 gap-3 border-t pt-4 text-xs text-muted-foreground sm:text-sm" aria-live="polite">
+            <div>Latest grade<strong className="mt-1 block font-heading text-2xl text-primary">{latest?.grade ?? "—"}</strong></div>
+            <div>Percentile<strong className="mt-1 block font-heading text-2xl text-foreground">{latest?.percentile == null ? "—" : formatOrdinal(latest.percentile)}</strong></div>
+            <div>A+ cutoff<strong className="mt-1 block font-heading text-2xl text-foreground">{formatPercent(latest?.aPlusCutoffPercentage ?? null)}</strong></div>
           </div>
         </CardContent>
       </Card>
@@ -192,8 +193,6 @@ export function VcaaExplorer({ references, attempts, preferredSubjects, studies 
               <dt className="text-muted-foreground">Years</dt><dd className="text-right font-medium tabular-nums">{insights.length}</dd>
               <dt className="text-muted-foreground">Range</dt><dd className="text-right font-medium tabular-nums">{insights.length ? `${insights[0].year}–${latest?.year}` : "—"}</dd>
               <dt className="text-muted-foreground">Students represented</dt><dd className="text-right font-medium tabular-nums">{cohortTotal ? cohortTotal.toLocaleString("en-AU") : "—"}</dd>
-              <dt className="text-muted-foreground">Latest A+ cutoff</dt><dd className="text-right font-medium tabular-nums">{formatPercent(latest?.aPlusCutoffPercentage ?? null)}</dd>
-              <dt className="text-muted-foreground">Your latest estimate</dt><dd className="text-right">{latest?.grade ? <Badge variant="secondary">{latest.grade} · {latest.percentile === null || latest.percentile === undefined ? "—" : formatOrdinal(latest.percentile)}</Badge> : "—"}</dd>
             </dl>
             {selectedExam ? (
               <div className="grid gap-2 border-t pt-4">

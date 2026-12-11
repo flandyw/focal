@@ -122,6 +122,15 @@ export function ExamLibrary({
   const [session, setSession] = useState("all")
   const [sort, setSort] = useState("newest")
   const [visibleCount, setVisibleCount] = useState(40)
+  const [completedCount, setCompletedCount] = useState(40)
+  const resetPaging = () => { setVisibleCount(40); setCompletedCount(40) }
+  const focusAfterMore = useRef<[string, number] | null>(null)
+  useLayoutEffect(() => {
+    const target = focusAfterMore.current
+    if (!target) return
+    focusAfterMore.current = null
+    libraryRef.current?.querySelectorAll<HTMLElement>(`[data-paper-link="${target[0]}"]`)[target[1]]?.focus()
+  }, [visibleCount, completedCount])
   const resourcesByStudy = useMemo(() => new Map(studies.map((study) => [normaliseComparisonName(study.studyName), study])), [studies])
   const completedUrls = useMemo(() => new Set(exams.filter((exam) => isExamDone(exam.url, { completedExamIds, attempts, exam })).map((exam) => exam.url)), [completedExamIds, exams, attempts])
   const isCompleted = (exam: VcaaExamResource) => completedUrls.has(exam.url)
@@ -135,15 +144,25 @@ export function ExamLibrary({
         (subject === "all" || exam.studyName === subject) &&
         (session === "all" || getVcaaExamProvider(exam) === session) &&
         (completion === "all" || (completion === "completed" ? done : !done)) &&
-        terms.every((term) => `${exam.studyName} ${exam.year ?? ""} ${exam.label} ${getVcaaExamPaper(exam)} ${getVcaaExamProvider(exam)}`.toLowerCase().includes(term))
+        terms.every((term) => `${exam.studyName} ${exam.year ?? ""} ${exam.label} ${getVcaaExamPaper(exam)} ${getVcaaExamProvider(exam)}${getVcaaExamProvider(exam) === "VCAA NHT" ? " Northern Hemisphere" : ""}`.toLowerCase().includes(term))
     }).toSorted((first, second) =>
-      (priorities.get(normaliseComparisonName(first.studyName)) ?? Infinity) - (priorities.get(normaliseComparisonName(second.studyName)) ?? Infinity) ||
       Number(first.year === null) - Number(second.year === null) ||
       (sort === "oldest" ? (first.year ?? 0) - (second.year ?? 0) : (second.year ?? 0) - (first.year ?? 0)) ||
+      (priorities.get(normaliseComparisonName(first.studyName)) ?? Infinity) - (priorities.get(normaliseComparisonName(second.studyName)) ?? Infinity) ||
       paperOrder(first) - paperOrder(second) || first.label.localeCompare(second.label))
   }, [selectedPaperId, completedUrls, completion, exams, preferredSubjects, deferredQuery, subject, sort, session, savedOnly, savedPapers])
 
-  const clearFilters = () => { setQuery(""); setSubject("all"); setCompletion("all"); setSession("all"); setVisibleCount(40) }
+  const clearFilters = () => { setQuery(""); setSubject("all"); setCompletion("all"); setSession("all"); setSort("newest"); resetPaging() }
+  const narrowed = query || completion !== "all" || session !== "all"
+  const backLabel = savedOnly ? "Back to saved papers" : narrowed ? "Back to filtered papers" : subject === "all" ? "Back to all papers" : `Back to ${subject} papers`
+  const showMore = (kind: "pending" | "completed", shown: number, total: number, setShown: (next: number) => void) => total > shown ? <div className="flex flex-wrap items-center justify-center gap-3 px-4 py-3">
+    <p role="status" className="text-xs tabular-nums text-muted-foreground">Showing {shown} of {count(total, kind === "completed" ? "completed paper" : "exam")}</p>
+    <Button variant="outline" onClick={() => {
+      // The final expansion removes this button, so move focus to the first newly shown paper.
+      if (shown + 40 >= total) focusAfterMore.current = [kind, shown]
+      setShown(shown + 40)
+    }}>{kind === "completed" ? "Show more completed papers" : "Show more papers"}</Button>
+  </div> : null
   const hasSavedPapers = exams.some((exam) => savedPapers.has(exam.url))
   const bookmarkButton = (exam: VcaaExamResource) => {
     const saved = savedPapers.has(exam.url)
@@ -169,7 +188,7 @@ export function ExamLibrary({
   }
   const pending = filtered.filter((exam) => !isCompleted(exam))
   const completed = filtered.filter(isCompleted)
-  const completedRows = completed.map((exam) => {
+  const completedRows = <>{completed.slice(0, completedCount).map((exam) => {
     const study = studies.find((item) => item.pageUrl === exam.pageUrl) ?? resourcesByStudy.get(normaliseComparisonName(exam.studyName))
     const companion = getVcaaExamCompanions(exam, study)
     const reference = findVcaaExamReference(exam, references)
@@ -177,7 +196,7 @@ export function ExamLibrary({
     const analysis = attempt ? analyseAttempt(attempt, reference) : null
     const preset = timerPreset(exam, reference)
     return <div key={exam.url} className={`flex min-w-0 flex-wrap items-center gap-2 px-4 py-2 ${selectedPaperId === exam.url ? "bg-primary/5 ring-2 ring-inset ring-primary" : ""}`}>
-      <Button variant="link" className="h-auto min-w-0 flex-1 basis-full justify-start p-0 text-sm text-inherit sm:basis-auto" onClick={() => onSelectPaper(exam.url)}><span className="truncate">{exam.year ?? "Unknown year"} · {getVcaaExamPaper(exam)} · {exam.studyName}{getVcaaExamProvider(exam) === "VCAA NHT" ? " · NHT" : ""}</span></Button>
+      <Button data-paper-link="completed" variant="link" className="h-auto min-w-0 flex-1 basis-full justify-start p-0 text-sm text-inherit sm:basis-auto" onClick={() => onSelectPaper(exam.url)}><span className="truncate">{exam.year ?? "Unknown year"} · {getVcaaExamPaper(exam)} · {exam.studyName}{getVcaaExamProvider(exam) === "VCAA NHT" ? " · NHT" : ""}</span></Button>
       <Badge variant={attempt ? "success" : "secondary"}>{analysis ? `Logged ${analysis.percentage.toFixed(1)}%` : "Done"}</Badge>
       <div className="flex flex-wrap items-center gap-1">
         {bookmarkButton(exam)}
@@ -193,7 +212,7 @@ export function ExamLibrary({
         {selectedPaperId === exam.url && analysis ? <span className="text-muted-foreground">{analysis.grade ? `Est. ${analysis.grade}${analysis.percentile !== null ? ` · ${formatOrdinal(analysis.percentile)} percentile` : ""}` : "No grade-band comparison"}</span> : null}
       </div>
     </div>
-  })
+  })}{showMore("completed", completedCount, completed.length, setCompletedCount)}</>
   const focusSubject = subject === "all" ? firstPreferredSubject(subjects, preferredSubjects) || subjects[0] : subject
   const focusStudy = resourcesByStudy.get(normaliseComparisonName(focusSubject))
   const focusExams = exams.filter((exam) => normaliseComparisonName(exam.studyName) === normaliseComparisonName(focusSubject) && exam.year !== null)
@@ -215,7 +234,7 @@ export function ExamLibrary({
         {!selectedPaperId ? <Button ref={savedFilterRef} variant={savedOnly ? "secondary" : "outline"} aria-pressed={savedOnly} onClick={() => {
           if (!savedOnly) clearFilters()
           setSavedOnly(!savedOnly)
-          setVisibleCount(40)
+          resetPaging()
         }}><span className="inline-flex items-center gap-2"><Bookmark />Saved papers</span></Button> : null}
         {nextExam && nextPreset && !selectedPaperId && !savedOnly ? <Button onClick={() => onStart(nextPreset)}><Play />Start next paper</Button> : null}
       </PageHeader>
@@ -225,8 +244,7 @@ export function ExamLibrary({
         <StatTile icon={Target} label="Latest five years" value={recentExams.length ? `${recentCompleted} / ${recentExams.length}` : "—"} hint={focusSubject ? `${focusSubject} papers done` : "Choose a subject"} />
         <StatTile icon={ListFilter} label="Showing" value={filtered.length} hint={filtered.length === exams.length ? "No filters applied" : "Matching your filters"} />
       </StatGrid> : null}
-      {selectedPaperId ? <Button variant="outline" className="justify-self-start" onClick={onClosePaper}>{savedOnly ? "Back to saved papers" : "Back to all papers"}</Button> : null}
-      {selectedPaperId && !filtered.length ? <p role="status">Paper not found in the current library.</p> : null}
+      {selectedPaperId ? <Button variant="outline" className="justify-self-start" onClick={onClosePaper}>{backLabel}</Button> : null}
       <Alert>
         <Search />
         <AlertTitle>Double-check the current study design before sitting an older paper</AlertTitle>
@@ -269,62 +287,48 @@ export function ExamLibrary({
       ) : null}
 
       {savedOnly && !selectedPaperId ? <p className="text-sm text-muted-foreground">Saved on this device</p> : null}
-      <div className="flex flex-wrap gap-3">
-        <SubjectCombobox subjects={subjects} preferredSubjects={preferredSubjects} value={subject} onValueChange={(value) => { setSubject(value || "all"); setVisibleCount(40) }} includeAll className="w-full sm:w-72" placeholder="Search subjects" />
-        <Input type="search" className="w-full sm:max-w-sm" value={query} onChange={(event) => { setQuery(event.target.value); setVisibleCount(40) }} placeholder="Search subject, year or paper" aria-label="Search exam library" />
-        <Select value={completion} onValueChange={(value) => { setCompletion((value ?? "all") as CompletionFilter); setVisibleCount(40) }}>
+      {!selectedPaperId ? <div className="flex flex-wrap gap-3">
+        <SubjectCombobox subjects={subjects} preferredSubjects={preferredSubjects} value={subject} onValueChange={(value) => { setSubject(value || "all"); resetPaging() }} includeAll className="w-full sm:w-72" placeholder="Search subjects" />
+        <Input type="search" className="w-full sm:max-w-sm" value={query} onChange={(event) => { setQuery(event.target.value); resetPaging() }} placeholder="Search subject, year or paper" aria-label="Search exam library" />
+        <Select value={completion} onValueChange={(value) => { setCompletion((value ?? "all") as CompletionFilter); resetPaging() }}>
           <SelectTrigger className="w-full sm:w-44" aria-label="Filter by completion"><SelectValue>{completion === "todo" ? "Not completed" : completion === "completed" ? "Completed" : "All papers"}</SelectValue></SelectTrigger>
           <SelectContent><SelectItem value="all">All papers</SelectItem><SelectItem value="todo">Not completed</SelectItem><SelectItem value="completed">Completed</SelectItem></SelectContent>
         </Select>
-        <Select value={session} onValueChange={(value) => { setSession(value ?? "all"); setVisibleCount(40) }}>
+        <Select value={session} onValueChange={(value) => { setSession(value ?? "all"); resetPaging() }}>
           <SelectTrigger className="w-full sm:w-44" aria-label="Filter by exam session"><SelectValue>{session === "VCAA" ? "Standard VCAA" : session === "VCAA NHT" ? "NHT" : "All sessions"}</SelectValue></SelectTrigger>
           <SelectContent><SelectItem value="all">All sessions</SelectItem><SelectItem value="VCAA">Standard VCAA</SelectItem><SelectItem value="VCAA NHT">NHT</SelectItem></SelectContent>
         </Select>
-        <Select value={sort} onValueChange={(value) => { setSort(value ?? "newest"); setVisibleCount(40) }}>
+        <Select value={sort} onValueChange={(value) => { setSort(value ?? "newest"); resetPaging() }}>
           <SelectTrigger className="w-full sm:w-44" aria-label="Sort papers by year"><SelectValue>{sort === "oldest" ? "Oldest first" : "Newest first"}</SelectValue></SelectTrigger>
           <SelectContent><SelectItem value="newest">Newest first</SelectItem><SelectItem value="oldest">Oldest first</SelectItem></SelectContent>
         </Select>
-        {query || completion !== "all" || subject !== "all" || session !== "all" ? <Button variant="ghost" onClick={clearFilters}>Clear filters</Button> : null}
+        {narrowed || subject !== "all" || sort !== "newest" ? <Button variant="ghost" onClick={clearFilters}>Clear filters</Button> : null}
         <span role="status" className="self-center text-sm tabular-nums text-muted-foreground">{count(filtered.length, "exam")} · {formatReferenceFreshness(generatedAt)}</span>
-      </div>
+      </div> : null}
       <div className="grid gap-4 lg:grid-cols-2">
         {pending.slice(0, visibleCount).map((exam) => {
           const study = studies.find((item) => item.pageUrl === exam.pageUrl) ?? resourcesByStudy.get(normaliseComparisonName(exam.studyName))
           const reference = findVcaaExamReference(exam, references)
           const companion = getVcaaExamCompanions(exam, study)
-          const loggedAttempt = findVcaaExamAttempt(exam, attempts)
-          const manuallyCompleted = completedExamIds.includes(exam.url)
-          const completed = Boolean(loggedAttempt) || manuallyCompleted
           const preset = timerPreset(exam, reference)
-          const analysis = loggedAttempt ? analyseAttempt(loggedAttempt, reference) : null
           const provider = getVcaaExamProvider(exam)
           return (
-          <Card key={exam.url} className={`${selectedPaperId === exam.url ? "ring-2 ring-primary" : ""} focal-tile min-w-0 gap-4 hover:border-primary/40 [contain-intrinsic-size:auto_14rem] [content-visibility:auto] ${completed ? "bg-muted/20" : ""}`}>
+          <Card key={exam.url} className={`${selectedPaperId === exam.url ? "ring-2 ring-primary" : ""} focal-tile min-w-0 gap-4 hover:border-primary/40 [contain-intrinsic-size:auto_14rem] [content-visibility:auto]`}>
             <CardHeader>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-xs font-medium text-muted-foreground tabular-nums">{exam.year ?? "Unknown year"}{provider === "VCAA NHT" ? " · Northern Hemisphere" : ""}</p>
-                  <CardTitle className="mt-0.5 text-pretty"><Button variant="link" className="h-auto p-0 text-base text-inherit" onClick={() => onSelectPaper(exam.url)}>{getVcaaExamPaper(exam)}</Button></CardTitle>
+                  <CardTitle className="mt-0.5 text-pretty"><Button data-paper-link="pending" variant="link" className="h-auto p-0 text-base text-inherit" onClick={() => onSelectPaper(exam.url)}>{getVcaaExamPaper(exam)}</Button></CardTitle>
                   <CardDescription className="truncate">{exam.studyName}</CardDescription>
                 </div>
-                {completed ? <Badge className="shrink-0" variant={loggedAttempt ? "success" : "secondary"}><Check />{loggedAttempt ? "Logged" : "Done"}</Badge> : null}
                 {bookmarkButton(exam)}
               </div>
             </CardHeader>
             <CardContent className="grid gap-4">
-              {analysis && loggedAttempt ? (
-                <div className="flex items-center justify-between gap-3 rounded-lg border bg-card px-3 py-2.5">
-                  <div className="flex min-w-0 items-baseline gap-3">
-                    <span className="focal-stat-value tabular-nums">{analysis.percentage.toFixed(1)}%</span>
-                    <span className="min-w-0 truncate text-xs text-muted-foreground">{analysis.grade ? `Est. ${analysis.grade}${analysis.percentile !== null ? ` · ${formatOrdinal(analysis.percentile)} percentile` : ""}` : "No grade-band comparison"}</span>
-                  </div>
-                  {reference ? <Button size="sm" variant="ghost" className="shrink-0" onClick={() => onCompare(loggedAttempt)}><BarChart3 />Compare</Button> : null}
-                </div>
-              ) : null}
               <div className="flex flex-wrap items-center gap-2 max-sm:[&>*]:flex-1">
-                {preset ? <Button variant={completed ? "outline" : "default"} onClick={() => onStart(preset)}><Play />{loggedAttempt ? "Sit again" : "Start timed"}</Button> : null}
+                {preset ? <Button onClick={() => onStart(preset)}><Play />Start timed</Button> : null}
                 <Button nativeButton={false} variant="outline" render={<a href={exam.url} target="_blank" rel="noreferrer" />}><ExternalLink />Open paper</Button>
-                {!loggedAttempt ? <Button variant="ghost" className="sm:ml-auto" aria-pressed={manuallyCompleted} aria-label={`${manuallyCompleted ? "Mark not done" : "Mark done"}: ${exam.studyName} ${exam.year ?? ""} ${getVcaaExamPaper(exam)}`} onClick={() => onToggleCompleted(exam.url)}><Check />{manuallyCompleted ? "Undo done" : "Mark done"}</Button> : null}
+                <Button variant="ghost" className="sm:ml-auto" aria-label={`Mark done: ${exam.studyName} ${exam.year ?? ""} ${getVcaaExamPaper(exam)}`} onClick={() => onToggleCompleted(exam.url)}><Check />Mark done</Button>
               </div>
               {/* Supporting documents are secondary: quiet links, so the paper and the timer stay the obvious next step. */}
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t pt-3 text-xs">
@@ -336,9 +340,11 @@ export function ExamLibrary({
           </Card>
         )})}
       </div>
-      {pending.length > visibleCount ? <div className="flex flex-wrap items-center justify-center gap-3"><p role="status" className="text-xs tabular-nums text-muted-foreground">Showing {visibleCount} of {count(pending.length, "exam")}</p><Button variant="outline" onClick={() => setVisibleCount(visibleCount + 40)}>Show more papers</Button></div> : null}
+      {showMore("pending", visibleCount, pending.length, setVisibleCount)}
       {completed.length ? completion === "completed" || (savedOnly && !selectedPaperId) ? <div className="divide-y rounded-lg border bg-card">{completedRows}</div> : <ArchivedItems label="Completed papers" count={completed.length} open={selectedPaperId && completed.some((exam) => exam.url === selectedPaperId) ? true : undefined}>{completedRows}</ArchivedItems> : null}
-      {!filtered.length ? savedOnly && !selectedPaperId && !hasSavedPapers
+      {!filtered.length ? selectedPaperId
+        ? <Empty role="status" className="min-h-48 border"><EmptyHeader><EmptyMedia variant="icon"><Library /></EmptyMedia><EmptyTitle>Paper unavailable</EmptyTitle><EmptyDescription>This paper isn’t in the current library. Use the back button above to return to the list.</EmptyDescription></EmptyHeader></Empty>
+        : savedOnly && !hasSavedPapers
         ? <Empty className="min-h-48 border"><EmptyHeader><EmptyMedia variant="icon"><Bookmark /></EmptyMedia><EmptyTitle>No saved papers yet</EmptyTitle><EmptyDescription>Use the bookmark on any paper to keep it here for later.</EmptyDescription></EmptyHeader><Button ref={emptyActionRef} variant="outline" onClick={() => { setSavedOnly(false); savedFilterRef.current?.focus() }}>Browse all papers</Button></Empty>
         : <Empty className="min-h-48 border"><EmptyHeader><EmptyMedia variant="icon"><Search /></EmptyMedia><EmptyTitle>No matching VCAA exams</EmptyTitle><EmptyDescription>{deferredQuery.trim() ? `Nothing matched “${deferredQuery.trim()}”${subject === "all" ? "" : ` in ${subject}`}.` : "Try a different subject or completion filter."}</EmptyDescription></EmptyHeader><Button ref={emptyActionRef} variant="outline" onClick={clearFilters}>Clear filters</Button></Empty> : null}
     </div>

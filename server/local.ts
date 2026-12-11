@@ -2,14 +2,17 @@
 
 import { mkdir } from "node:fs/promises"
 import { join } from "node:path"
+
 import { createChatGPTService } from "./chatgpt"
 import { handleMistakesPdf } from "./mistakes-pdf"
+import { withHeaders } from "./request.js"
 
 const DEFAULT_PORT = 41_731
 const ALLOWED_ORIGINS = [
   // Only developer launches should trust the Vite dev-server origin.
   ...(process.env.FOCAL_CHATGPT_MANAGED !== "1" || process.env.FOCAL_CHATGPT_DEV === "1"
-    ? ["http://localhost:1420"] : []),
+    ? ["http://localhost:1420"]
+    : []),
   "http://tauri.localhost",
   "https://tauri.localhost",
   "tauri://localhost",
@@ -38,12 +41,14 @@ const server = Bun.serve({
     if (pathname === "/api/mistakes-pdf") {
       const origin = request.headers.get("origin")
       if (!origin || !ALLOWED_ORIGINS.includes(origin)) return new Response("Forbidden", { status: 403 })
-      const cors = { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "content-type", "Access-Control-Allow-Methods": "POST, OPTIONS", Vary: "Origin" }
+      const cors = {
+        "Access-Control-Allow-Origin": origin,
+        "Access-Control-Allow-Headers": "content-type",
+        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        Vary: "Origin",
+      }
       if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors })
-      const response = await handleMistakesPdf(request)
-      const headers = new Headers(response.headers)
-      for (const [key, value] of Object.entries(cors)) headers.set(key, value)
-      return new Response(response.body, { status: response.status, headers })
+      return withHeaders(await handleMistakesPdf(request), cors)
     }
     return new Response("Not found", { status: 404 })
   },

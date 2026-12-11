@@ -1,10 +1,12 @@
 import { buildMistakeImportPrompt } from "./mistake-json"
 import { getCachedVcaaExams, getVcaaExamPaper, getVcaaExamCompanions, type VcaaStudyResources } from "./vcaa-resources"
 import { normaliseComparisonName } from "./exam-data"
+import { sameStudySubject } from "./studySubjects"
 
 export function buildPracticePaperPrompt(subject: string, kind: "exam" | "sac", paper: string, minutes: number, weakAreas: string[], studies: VcaaStudyResources[], template: string, areaOfStudy = "") {
-  const matching = studies.filter((study) => normaliseComparisonName(study.studyName) === normaliseComparisonName(subject))
-  const exams = getCachedVcaaExams(matching).filter((exam) => kind === "sac" || paper === "Exam" || [paper, "Exam"].includes(getVcaaExamPaper(exam)))
+  const matching = studies.filter((study) => sameStudySubject(study.studyName, subject) || normaliseComparisonName(study.studyName) === normaliseComparisonName(subject))
+  const paperKey = normaliseComparisonName(paper)
+  const exams = getCachedVcaaExams(matching).filter((exam) => kind === "sac" || paperKey === "exam" || [paperKey, "exam"].includes(normaliseComparisonName(getVcaaExamPaper(exam))))
     .toSorted((a, b) => (b.year ?? 0) - (a.year ?? 0)).slice(0, 4)
   const references = [...new Map([...exams, ...exams.flatMap((exam) => {
     const companions = getVcaaExamCompanions(exam, matching.find((study) => study.pageUrl === exam.pageUrl))

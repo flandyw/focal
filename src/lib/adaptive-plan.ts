@@ -1,5 +1,5 @@
 import { classPeriodsOn, subjectNameFor } from "./class-timetable.js"
-import { buildDayPlan, type DayPlanSource } from "./day-plan.js"
+import { buildDayPlans, type DayPlanSource } from "./day-plan.js"
 import { materialiseTask, type StudyTask } from "./learning-workspace.js"
 import { localDate } from "./local-date.js"
 import { isCompletedSac } from "./sac.js"
@@ -103,14 +103,14 @@ export function planAdaptive(source: AdaptivePlanSource, timetable: Timetable | 
   for (const task of learning.tasks) if (owned(task) && !movable.has(task.sourceId!)) movable.set(task.sourceId!, task)
   const fixed = { ...learning, tasks: learning.tasks.filter((task) => !owned(task)) }
 
-  const days = Array.from({ length: HORIZON_DAYS }, (_, offset) => {
-    const date = addDays(now, offset)
+  const dates = Array.from({ length: HORIZON_DAYS }, (_, offset) => addDays(now, offset))
+  const days = buildDayPlans(dates, { ...source, learning: fixed, mistakes: [], events: [] }, null, now.getTime()).map((plan) => {
+    const date = plan.date
     const weekday = new Date(`${date}T12:00:00`).getDay()
     const free = classPeriodsOn(date, source.classTimetable)
       .filter((period) => FREE_PERIOD.test(period.subject) || FREE_PERIOD.test(period.period))
       .reduce((total, period) => total + Math.max(0, minutesOf(period.endTime) - minutesOf(period.startTime)), 0)
     const capacity = (learning.preferences.studyDays.includes(weekday) ? learning.preferences.dailyMinutes : 0) + free
-    const plan = buildDayPlan(date, { ...source, learning: fixed }, timetable, now.getTime())
     return { date, capacity, used: plan.plannedMinutes + plan.completedMinutes, subjects: new Map<string, number>() }
   }).filter((day) => day.capacity > 0)
 

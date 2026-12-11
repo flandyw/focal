@@ -170,7 +170,7 @@ export function ExamPicker({
               {groupedUpcoming.length > 0 ? (
                 <section aria-labelledby="section-upcoming">
                   <header className="mb-2 flex items-center justify-between gap-3">
-                    <h3 id="section-upcoming" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    <h3 id="section-upcoming" className="text-xs font-semibold text-muted-foreground">
                       Upcoming
                     </h3>
                   </header>
@@ -180,7 +180,7 @@ export function ExamPicker({
               {groupedPast.length > 0 ? (
                 <section aria-labelledby="section-past">
                   <header className="mb-2 flex items-center justify-between gap-3">
-                    <h3 id="section-past" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    <h3 id="section-past" className="text-xs font-semibold text-muted-foreground">
                       Past
                     </h3>
                   </header>

@@ -3,11 +3,6 @@ import {
   ArrowDownRight,
   ArrowRight,
   BookOpenCheck,
-  FileText,
-  Layers,
-  Percent,
-  Sparkles,
-  Trophy,
   CalendarCheck2,
   FileDown,
   FilePlus2,
@@ -15,8 +10,7 @@ import {
   Plus,
   Target,
   type LucideIcon,
-  X,
-} from "lucide-react"
+  X} from "lucide-react"
 import { toast } from "sonner"
 import { Badge } from "./ui/badge"
 import { Button } from "./ui/button"
@@ -344,19 +338,18 @@ function StatRow({ data }: { data: AppData }) {
   const total = data.mistakes.length
   const completion = total ? (mature / total) * 100 : 0
 
-  const marks = useMemo(() => data.attempts.filter((attempt) => attempt.rawMax > 0).toSorted((a, b) => a.completedAt.localeCompare(b.completedAt)).slice(-16).map((attempt) => (attempt.rawScore / attempt.rawMax) * 100), [data.attempts])
   const split = stats.exam1Average !== null || stats.exam2Average !== null
     ? `Exam 1 ${stats.exam1Average === null ? "—" : `${stats.exam1Average.toFixed(1)}%`} · Exam 2 ${stats.exam2Average === null ? "—" : `${stats.exam2Average.toFixed(1)}%`}`
     : stats.count < 2 ? "Difficulty-adjusted planning estimate" : stats.trend === "flat" ? "Stable across your recent attempts" : "Against your earlier half"
 
   return (
-    <StatGrid className="max-md:gap-2 max-md:[&>.focal-tile]:gap-1.5 max-md:[&>.focal-tile]:p-3 max-md:[&_.focal-tile>svg]:hidden">
-      <StatTile icon={Percent} label="VCAA-aligned average" value={stats.count === 0 ? "—" : `${stats.average.toFixed(1)}%`}
+    <StatGrid className="max-md:[&>.focal-tile]:gap-1.5 max-md:[&>.focal-tile]:p-3 max-md:[&_.focal-tile>svg]:hidden">
+      <StatTile label="VCAA-aligned average" value={stats.count === 0 ? "—" : `${stats.average.toFixed(1)}%`}
         delta={stats.count >= 2 && stats.trend !== "flat" ? <span title={stats.trend === "up" ? "Improving vs your earlier half" : "Dropping vs your earlier half"}><Delta value={Number(stats.trendDiff.toFixed(1))} suffix=" pts" /></span> : null}
-        hint={split} spark={marks} className="max-md:order-first" />
-      <StatTile icon={FileText} label="Practice exams" value={stats.count} hint={stats.count === 0 ? "Log your first paper to begin" : `${count(stats.subjects, "subject")}${stats.lastDate ? ` · last ${formatDate(stats.lastDate)}` : ""}`} className="md:order-first" />
-      <StatTile icon={Trophy} tone="success" label="Best mark" value={`${stats.best.toFixed(1)}%`} hint="Highest result" />
-      <StatTile icon={Layers} tone={due ? "warning" : "default"} label="Mistakes due" value={total === 0 ? "—" : due}
+        hint={split} className="max-md:order-first" />
+      <StatTile label="Practice exams" value={stats.count} hint={stats.count === 0 ? "Log your first paper to begin" : `${count(stats.subjects, "subject")}${stats.lastDate ? ` · last ${formatDate(stats.lastDate)}` : ""}`} className="md:order-first" />
+      <StatTile tone="success" label="Best mark" value={`${stats.best.toFixed(1)}%`} hint="Highest result" />
+      <StatTile tone={due ? "warning" : "default"} label="Mistakes due" value={total === 0 ? "—" : due}
         hint={<span className="flex items-center gap-2"><Meter value={completion} className="min-w-8 flex-1" /><span className="shrink-0 tabular-nums">{total === 0 ? "none logged" : `${mature}/${total} mature`}</span></span>} />
     </StatGrid>
   )
@@ -447,7 +440,7 @@ function SubjectBreakdown({ data, references }: { data: AppData; references: Ass
                   <dt className="text-xs text-muted-foreground">Overall</dt>
                   <dd className="text-sm font-semibold tabular-nums">{entry.average.toFixed(1)}%</dd>
                   {entry.linkedCount > 0 ? (
-                    <Badge variant="outline" className="mt-1 text-[10px] uppercase tracking-wide">
+                    <Badge variant="outline" className="mt-1 text-[0.6875rem] ">
                       Est.
                     </Badge>
                   ) : null}
@@ -509,7 +502,7 @@ function RecentExams({
                     {reference && analysis.grade ? (
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Badge variant="secondary">{analysis.grade}</Badge>
-                        <Badge variant="outline" className="text-[10px] uppercase tracking-wide">
+                        <Badge variant="outline" className="text-[0.6875rem] ">
                           Est.
                         </Badge>
                         <span className="text-xs text-muted-foreground tabular-nums">
@@ -583,7 +576,7 @@ export type ExamsPageProps = {
 export function ExamsPage(props: ExamsPageProps) {
   const [generatorOpen, setGeneratorOpen] = useState(false)
   const generator = <>
-    <Button variant="outline" onClick={() => setGeneratorOpen(true)}><Sparkles />Generate practice paper</Button>
+    <Button variant="outline" onClick={() => setGeneratorOpen(true)}><FilePlus2 />Generate practice paper</Button>
     {generatorOpen ? <PracticePaperDialog data={props.data} studies={props.studies} initialSubject={props.scopedSubject} onOpenChange={setGeneratorOpen} onSave={props.onImportMistakes} /> : null}
   </>
   const {
@@ -630,7 +623,7 @@ export function ExamsPage(props: ExamsPageProps) {
   if (data.attempts.length === 0) {
     return (
       <WorkspacePage>
-        <PageHeader icon={BookOpenCheck} title="Practice" description="Track results and choose what to revise.">
+        <PageHeader title="Practice">
           {generator}
           <Button onClick={onLogExam}>
             <Plus />
@@ -664,7 +657,7 @@ export function ExamsPage(props: ExamsPageProps) {
 
   return (
     <WorkspacePage>
-      <PageHeader icon={BookOpenCheck} title="Practice" description="Track results and choose what to revise.">
+      <PageHeader title="Practice">
         {generator}
         <Button variant="outline" onClick={exportReport}>
           <FileDown />

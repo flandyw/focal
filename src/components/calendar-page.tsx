@@ -363,7 +363,7 @@ export function CalendarPage({
     <WorkspacePage className={cn("gap-5 lg:gap-6", customLayout && "calendar-custom")}>
       <header data-slot="page-header" className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0">
-          <p className="text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase compact:hidden">Calendar</p>
+          <p className="text-[0.6875rem] font-medium text-muted-foreground compact:hidden">Calendar</p>
           <div className="mt-1 flex flex-wrap items-center gap-2">
             <h1 className="focal-page-title" aria-live="polite">{periodLabel}</h1>
             <div className="flex items-center gap-0.5">
@@ -461,7 +461,7 @@ export function CalendarPage({
 
       <CalendarModules arranging={arranging} weekView={weekView} modules={{ month: (
         <section aria-label={periodLabel} className="@container min-w-0 overflow-hidden rounded-lg border border-border bg-card">
-          <div className={cn(grid, "border-b border-border bg-muted/40 text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase")}>
+          <div className={cn(grid, "border-b border-border bg-muted/40 text-[0.6875rem] font-medium text-muted-foreground ")}>
             {weekdayLabels().map((label) => <div className="py-2 text-center @xl:px-2 @xl:text-left" key={label}>{label}</div>)}
             {grid === WEEK_GRID_TOTALS ? <div className="hidden px-2 py-2 text-right @xl:block">Week</div> : null}
           </div>

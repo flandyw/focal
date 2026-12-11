@@ -1,5 +1,5 @@
 import { memo, useMemo, type ComponentProps } from "react"
-import { BookOpen, CalendarDays, ChartColumn, ChartPie, Clock, GraduationCap, Grid3x3, TrendingUp, Trophy } from "lucide-react"
+import { ChartColumn } from "lucide-react"
 import { format, subDays } from "date-fns"
 import { Bar, BarChart, CartesianGrid, Line, LineChart, Pie, PieChart, Scatter, ScatterChart, XAxis, YAxis, ZAxis } from "recharts"
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "./ui/chart"
@@ -117,7 +117,7 @@ export const FriendsInsights = memo(function FriendsInsights({ rows: unsorted, d
       </div>
 
       {studiedEver || examRows.length || rows.some((row) => row.total >= 60_000) ? <div className="grid min-w-0 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-        <Panel icon={TrendingUp} title="Cumulative study" description={`Running total, ${spanLabel}`}>
+        <Panel title="Cumulative study" description={`Running total, ${spanLabel}`}>
           {studiedInSpan ? <ChartContainer config={{}} className={chartClass} aria-label={`Running total of study time for each person over the ${spanLabel}`}>
             <LineChart accessibilityLayer data={data.cumulative} margin={margin}>
               <CartesianGrid vertical={false} />
@@ -129,7 +129,7 @@ export const FriendsInsights = memo(function FriendsInsights({ rows: unsorted, d
           </ChartContainer> : <Empty />}
         </Panel>
 
-        <Panel icon={ChartColumn} title="Weekly hours · 12 weeks" description="Each bar is the 7 days ending on its date">
+        <Panel title="Weekly hours · 12 weeks" description="Each bar is the 7 days ending on its date">
           {studiedEver ? <ChartContainer config={{}} className={chartClass} aria-label="Study time per week for each person over twelve weeks">
             <BarChart accessibilityLayer data={data.weekly} margin={margin}>
               <CartesianGrid vertical={false} />
@@ -141,7 +141,7 @@ export const FriendsInsights = memo(function FriendsInsights({ rows: unsorted, d
           </ChartContainer> : <Empty>No study in the last 12 weeks.</Empty>}
         </Panel>
 
-        <Panel icon={ChartPie} title="Share of study time" description={period}>
+        <Panel title="Share of study time" description={period}>
           {share.length ? <div className="flex h-full flex-wrap items-center gap-x-6 gap-y-4">
             <div className="relative mx-auto size-44 shrink-0">
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
@@ -166,7 +166,7 @@ export const FriendsInsights = memo(function FriendsInsights({ rows: unsorted, d
           </div> : <Empty />}
         </Panel>
 
-        <Panel icon={CalendarDays} title="Weekday rhythm · 12 weeks" description="Average study on each weekday">
+        <Panel title="Weekday rhythm · 12 weeks" description="Average study on each weekday">
           {studiedEver ? <ChartContainer config={{}} className={chartClass} aria-label="Average study time per weekday: you against your friends' average">
             <BarChart accessibilityLayer data={data.weekdays} margin={margin}>
               <CartesianGrid vertical={false} />
@@ -183,7 +183,7 @@ export const FriendsInsights = memo(function FriendsInsights({ rows: unsorted, d
           </p> : null}
         </Panel>
 
-        <Panel icon={Clock} title="Today by hour" description="Minutes studied in each hour">
+        <Panel title="Today by hour" description="Minutes studied in each hour">
           {rows.some((row) => row.blocks?.length) ? <ChartContainer config={{}} className={chartClass} aria-label="Minutes each person studied in each hour of today">
             <BarChart accessibilityLayer data={data.hourly} margin={margin}>
               <CartesianGrid vertical={false} />
@@ -195,7 +195,7 @@ export const FriendsInsights = memo(function FriendsInsights({ rows: unsorted, d
           </ChartContainer> : <Empty>No one has studied yet today.</Empty>}
         </Panel>
 
-        <Panel icon={BookOpen} title="Subject mix · 30 days">
+        <Panel title="Subject mix · 30 days">
           {data.subjects.length ? <div className="grid gap-2.5">
             {rows.map((row) => {
               const entries = Object.entries(row.subjects ?? {}).filter(([, ms]) => ms > 0).sort((a, b) => b[1] - a[1])
@@ -216,7 +216,7 @@ export const FriendsInsights = memo(function FriendsInsights({ rows: unsorted, d
           </div> : <Empty>No shared subject time in the last 30 days.</Empty>}
         </Panel>
 
-        <Panel icon={GraduationCap} title="Exam scores" description="Recent papers from people who share results">
+        <Panel title="Exam scores" description="Recent papers from people who share results">
           {examRows.length ? <ChartContainer config={{}} className={chartClass} aria-label="Recent exam scores by date for each person who shares results">
             <ScatterChart accessibilityLayer margin={margin}>
               <CartesianGrid vertical={false} />
@@ -236,7 +236,7 @@ export const FriendsInsights = memo(function FriendsInsights({ rows: unsorted, d
           </ChartContainer> : <Empty>No shared exam results yet.</Empty>}
         </Panel>
 
-        <Panel icon={Grid3x3} title="Consistency" description={`Each square is a day, ${spanLabel}`} className="2xl:col-span-2">
+        <Panel title="Consistency" description={`Each square is a day, ${spanLabel}`} className="2xl:col-span-2">
           <div className="grid gap-1.5">
             {records.map(({ row }) => {
               const active = row.days.slice(0, span).filter((ms) => ms >= 60_000).length
@@ -255,7 +255,7 @@ export const FriendsInsights = memo(function FriendsInsights({ rows: unsorted, d
           </div>
         </Panel>
 
-        <Panel flush icon={Trophy} title="Records" description={`Totals are for ${period}; streaks and best days cover 12 weeks`} className="md:col-span-2 2xl:col-span-3">
+        <Panel flush title="Records" description={`Totals are for ${period}; streaks and best days cover 12 weeks`} className="md:col-span-2 2xl:col-span-3">
           <Table>
             <TableHeader><TableRow>
               <TableHead>Person</TableHead><TableHead className="text-right">Study time</TableHead>{comparable ? <TableHead className="text-right">vs previous {days} days</TableHead> : null}<TableHead className="text-right">Daily average</TableHead><TableHead className="text-right">Active days</TableHead><TableHead className="text-right">Streak</TableHead><TableHead className="text-right">Longest streak</TableHead><TableHead className="text-right">Best day</TableHead><TableHead className="text-right">Exam average</TableHead><TableHead className="text-right">All time</TableHead>

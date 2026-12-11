@@ -8,7 +8,6 @@ import {
   BellOff,
   Check,
   Coffee,
-  Smartphone,
   Pause,
   Play,
   Plus,
@@ -69,12 +68,9 @@ import {
   type PomodoroDurations,
 } from "../lib/study-timer"
 import type { ExamTimerModeProps } from "./exam-timer-mode"
-import { EclairHome } from "./eclair-home"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible"
 
 export type StudyTimerMode = "focus" | "exam"
-
-const ECLAIR_KEY = "focal:eclair-launcher:v1"
 
 const ExamTimerMode = lazy(() =>
   import("./exam-timer-mode").then((module) => ({ default: module.ExamTimerMode })),
@@ -145,14 +141,11 @@ function blockSummary(block: FocusBlock) {
   return `${formatClock(block.startedAt)} – ${formatClock(block.endedAt)} · ${duration}`
 }
 
-function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, sessions, onControlSession, plannedActions, onTimedPaper, eclair, setEclair, examActive = false }: {
+function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, sessions, onControlSession, plannedActions, examActive = false }: {
   subjects: string[]
   preferredSubjects: string[]
   plannedActions?: Pick<ReturnType<typeof useStudySessionSync>, "plan" | "edit" | "remove" | "log" | "merge" | "undoContinue">
   examActive?: boolean
-  onTimedPaper: () => void
-  eclair: boolean
-  setEclair: (on: boolean) => void
   onSessionChange?: FocusSessionSink
   /** Subject and intent handed over from a day plan, if any. */
   preset?: { subject?: string; intent: string }
@@ -333,7 +326,7 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
   }
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== " " || event.repeat || eclair || sessionBusy || !(event.target instanceof HTMLElement) || event.target.closest("input, textarea, select, button, a, [role='combobox'], [role='slider'], [contenteditable='true']") || document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')) return
+      if (event.key !== " " || event.repeat || sessionBusy || !(event.target instanceof HTMLElement) || event.target.closest("input, textarea, select, button, a, [role='combobox'], [role='slider'], [contenteditable='true']") || document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')) return
       event.preventDefault()
       toggleTimer()
     }
@@ -631,27 +624,6 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
         </AlertDialogContent>
       </AlertDialog>
 
-      {eclair ? <EclairHome
-        display={readout} mode={displayMode} status={statusLabel} running={state.running}
-        seconds={countdown ? Math.abs(remainingSeconds) : isFreeStudy || state.studyOvertime ? state.overtimeSeconds : state.secondsLeft}
-        totalSeconds={countdown ? (pastPlan ? null : planSeconds) : isFreeStudy || state.studyOvertime ? null : state.totalSeconds}
-        onBreak={onBreak} free={isFreeStudy} busy={sessionBusy} shared={!!sharedSession}
-        finishLabel={finishLabel} canFinish={canFinish}
-        locked={state.running || state.overtimeSeconds > 0 || state.secondsLeft < state.totalSeconds}
-        subject={subject} intent={intent} subjects={[...new Set([...preferredSubjects, ...subjects])]}
-        settings={{ ...settings, notificationsEnabled }} focusSeconds={recordSeconds} blocks={recordCount} planBlocked={blockedPlan}
-        continueLabel={offerContinue ? continueLabel : undefined}
-        onContinue={offerContinue ? () => void startPlan(offerContinue, "resume") : undefined}
-        plans={planned.map((session) => ({ id: session.id, title: session.title || "Study",
-          detail: new Date(studySessionPlan(session).blocks[0]?.start ?? now).toLocaleString("en-AU", { weekday: "short", hour: "numeric", minute: "2-digit" }),
-          start: () => void startPlan(session) }))}
-        actions={{
-          toggle: actions.toggle, reset: requestReset, finish: actions.finishStudy, skipBreak: actions.skipBreak,
-          addTime: actions.addTime, selectMode: actions.selectMode, preset: applyPreset, setting: updateSettings,
-          notifications: () => void toggleNotifications(), subject: setSubject, intent: setIntent,
-          paper: () => { setEclair(false); onTimedPaper() }, exit: () => setEclair(false),
-        }}
-      /> : null}
       {editingPlan && plannedActions ? <StudySessionDialog key={editingPlan.id}
         session={(sessions ?? []).find((session) => session.id === editingPlan.id) ?? editingPlan}
         subjects={preferredSubjects} allowConvert={false} creating={creatingPlan} onCreate={copyPlan}
@@ -883,30 +855,19 @@ export function StudyTimerPage({
   /** The desktop app owns the study timer, so only timed papers are offered. */
   embedded?: boolean
 }) {
-  const [eclair, setEclairState] = useState(() => {
-    try { return localStorage.getItem(ECLAIR_KEY) === "1" } catch { return false }
-  })
-  function setEclair(on: boolean) {
-    setEclairState(on)
-    try { localStorage.setItem(ECLAIR_KEY, on ? "1" : "0") } catch { /* the launcher still works without storage */ }
-  }
   return (
     <WorkspacePage>
       <Tabs className="gap-4 sm:gap-5" onValueChange={(value) => onModeChange(value as StudyTimerMode)} value={embedded ? "exam" : mode}>
         <PageHeader title={embedded ? "Timed paper" : "Study timer"}>
-          {!embedded && <div className="flex w-full shrink-0 flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-start sm:gap-3">
-            <TabsList className="h-auto! w-fit shrink-0">
-              <TabsTrigger value="focus">Study</TabsTrigger>
-              <TabsTrigger value="exam">Timed paper</TabsTrigger>
-            </TabsList>
-            <span aria-hidden className="hidden h-5 w-px bg-border sm:block" />
-            <Button aria-label="Launcher" className="ml-auto text-muted-foreground hover:text-foreground max-sm:px-2 sm:ml-0" onClick={() => { onModeChange("focus"); setEclair(true) }} title="Open the full-screen study launcher" variant="ghost"><Smartphone /><span className="max-[360px]:sr-only">Launcher</span></Button>
-          </div>}
+          {!embedded && <TabsList className="h-auto! w-fit shrink-0">
+            <TabsTrigger value="focus">Study</TabsTrigger>
+            <TabsTrigger value="exam">Timed paper</TabsTrigger>
+          </TabsList>}
         </PageHeader>
 
         {!embedded && <TabsContent className="mt-0" value="focus">
           {company}
-          <FocusBlocks preferredSubjects={preferredSubjects} subjects={subjects} onSessionChange={onFocusSessionChange} preset={focusPreset} sessions={sessions} onControlSession={onControlSession} plannedActions={plannedActions} examActive={!!exam.activeSession} onTimedPaper={() => onModeChange("exam")} eclair={eclair} setEclair={setEclair} />
+          <FocusBlocks preferredSubjects={preferredSubjects} subjects={subjects} onSessionChange={onFocusSessionChange} preset={focusPreset} sessions={sessions} onControlSession={onControlSession} plannedActions={plannedActions} examActive={!!exam.activeSession} />
           {plannedActions && sessions ? <div className="mt-6 lg:mt-8"><DayTimeline actions={plannedActions} classTimetable={classTimetable} events={events} onStartFocus={onStartFocus} sessions={sessions} subjects={preferredSubjects} /></div> : null}
         </TabsContent>}
         <TabsContent className="mt-0" value="exam">

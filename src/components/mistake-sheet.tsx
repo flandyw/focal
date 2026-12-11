@@ -4,7 +4,7 @@ import { count } from "../lib/utils"
 import { useChatGPT } from "../lib/chatgpt-client"
 import { AI_ENABLED } from "../lib/host"
 import { ChatGPTConnection } from "./chatgpt-connection"
-import { ArrowLeft, ChevronDown, Images, Pencil, Sparkles, X } from "lucide-react"
+import { ArrowLeft, ChevronDown, Images, Pencil, ScanText, X } from "lucide-react"
 import { MistakeAttachments } from "./mistake-attachments"
 import type { CurriculumArea } from "../lib/learning-workspace"
 import { SubjectCombobox } from "./subject-combobox"
@@ -476,7 +476,7 @@ export function MistakeSheet({
                   {!initialMistake ? (
                     <div className="grid grid-cols-2 gap-2 rounded-lg bg-muted p-1">
                       <Button type="button" size="sm" variant={importMode === "single" ? "secondary" : "ghost"} disabled={analysing || batchDrafts.length > 0} onClick={() => { setImportMode("single"); setBatchDrafts([]); setActiveBatchIndex(null); setProgress(null); setError(null) }}>
-                        <Sparkles />One mistake
+                        <ScanText />One mistake
                       </Button>
                       <Button type="button" size="sm" variant={importMode === "batch" ? "secondary" : "ghost"} disabled={analysing || batchDrafts.length > 0 || questionImages.length > 0} onClick={() => { setImportMode("batch"); setBatchDrafts([]); setActiveBatchIndex(null); setProgress(null); setError(null) }}>
                         <Images />Separate questions
@@ -502,7 +502,7 @@ export function MistakeSheet({
                       }}
                     />
                     <Button type="button" variant="secondary" disabled={!images.length || analysing || batchDrafts.length > 0 || !auth.isAuthenticated} onClick={() => void analyse()}>
-                      <Sparkles />{analysing ? "Analysing…" : importMode === "batch" ? `Import ${images.length > 1 ? `${images.length} ` : ""}questions` : "Fill with AI"}
+                      <ScanText />{analysing ? "Analysing…" : importMode === "batch" ? `Import ${images.length > 1 ? `${images.length} ` : ""}questions` : "Fill with AI"}
                     </Button>
                   </div>
                   <FieldDescription>{importMode === "batch" ? "Optionally choose a shared exam, then add 2–10 images. Each image becomes a separate mistake in the same order; each can be up to 3 MB and the batch up to 15 MB." : "Optionally choose an exam, then upload one or more related images totalling up to 3 MB. Matching VCAA attempts also include the official exam PDF for context."}</FieldDescription>

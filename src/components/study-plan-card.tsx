@@ -1,6 +1,6 @@
 import { createChatGPTProvider, useChatGPT } from "../lib/chatgpt-client"
 import { useEffect, useState } from "react"
-import { Sparkles } from "lucide-react"
+import { CalendarPlus } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "./ui/button"
@@ -133,7 +133,7 @@ export function StudyPlanCard({
             </Select>
           </Field>
           <Button disabled={busy || !request.trim() || !auth.isAuthenticated} onClick={() => void requestPlan()}>
-            <Sparkles className={busy ? "animate-pulse" : ""} />{busy ? "Planning…" : "Plan it"}
+            <CalendarPlus className={busy ? "animate-pulse" : ""} />{busy ? "Planning…" : "Plan it"}
           </Button>
         </div>
 
@@ -160,7 +160,7 @@ export function StudyPlanCard({
                 }}
                 size="sm"
               >
-                <Sparkles />{plan.startNow && canStartNow ? "Apply and start" : "Apply to timer"}
+                <CalendarPlus />{plan.startNow && canStartNow ? "Apply and start" : "Apply to timer"}
               </Button>
               <Button onClick={() => setPlan(null)} size="sm" variant="outline">Discard</Button>
             </div>

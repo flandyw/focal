@@ -47,7 +47,7 @@ export function SubjectCompletionChart({ data }: SubjectCompletionChartProps) {
               </div>
               <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted/50">
                 <div
-                  className="h-full rounded-full transition-[width] duration-200 motion-reduce:transition-none"
+                  className="h-full rounded-full transition-colors duration-200 motion-reduce:transition-none"
                   style={{
                     width: `${item.rate}%`,
                     backgroundColor: color,

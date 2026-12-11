@@ -30,7 +30,7 @@ export function AtarStudiesCard({ model, studies, subjects, unscaledSubjects, on
     <Card className="min-w-0">
       <CardHeader>
         <CardTitle>Studies</CardTitle>
-        <CardDescription>Use Focal to estimate from practice results, or Manual to enter your own study score. Lock in final scores for completed subjects so every estimate uses them. +1 point shows how much one extra study score point would add to your aggregate.</CardDescription>
+        <CardDescription>Choose Manual to try a score. Lock final results to keep them across scenarios. The +1 column shows what one extra raw point adds.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
         {unscaledSubjects.map((subject) => <p key={subject} className="text-xs text-destructive">{subject}: no published scaling data in any year. Choose a matching study with Add study to include it.</p>)}

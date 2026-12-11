@@ -1,6 +1,11 @@
+import { useAppearance } from "../lib/appearance"
+
 // A single, theme-tinted horizon for the study goal. The left edge
 // dissolves into the surface, leaving room for text even on a narrow phone.
 export function StudyLandscape() {
+  const { artwork } = useAppearance()
+  if (artwork === "plain") return null
+  if (artwork === "grid") return <div aria-hidden className="pointer-events-none absolute inset-0 opacity-40 [mask-image:linear-gradient(to_right,transparent_20%,black)]" style={{ backgroundImage: "radial-gradient(var(--primary) 1.3px, transparent 1.5px)", backgroundSize: "15px 15px" }} />
   return (
     <svg aria-hidden viewBox="0 0 720 200" preserveAspectRatio="xMaxYMax slice"
       className="pointer-events-none absolute bottom-0 right-0 h-full max-w-[calc(100%_-_7rem)] w-[62%] text-primary [mask-image:linear-gradient(to_right,transparent,#000_48%)] sm:w-[68%] sm:max-w-[37rem] sm:[mask-image:linear-gradient(to_right,transparent,#000_35%)]">

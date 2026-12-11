@@ -31,9 +31,9 @@ export function TimerReadout({
 }) {
   return (
     <div className="grid min-w-0 grid-cols-1 justify-items-center gap-5 text-center">
-      <div className="@container relative flex aspect-square w-full max-w-[min(20rem,36svh)] flex-col items-center justify-center gap-2 rounded-full bg-primary/[0.035]">
+      <div className="@container relative flex aspect-square w-full max-w-[min(20rem,36svh)] flex-col items-center justify-center gap-2 rounded-full">
         {!countUp && <svg role="progressbar" aria-label={`${mode} progress`} aria-valuenow={Math.round(progress)} viewBox="0 0 100 100" fill="none" strokeWidth="2.5" className="absolute inset-0 size-full -rotate-90">
-          <circle cx="50" cy="50" r="48" stroke="currentColor" className="text-primary/15" />
+          <circle cx="50" cy="50" r="48" stroke="currentColor" className="text-muted" />
           <circle cx="50" cy="50" r="48" pathLength="100" stroke="currentColor" strokeLinecap="round" strokeDasharray="100" strokeDashoffset={100 - progress} className={overtime ? "text-destructive" : "text-primary"} />
         </svg>}
         <Badge variant={overtime ? "destructive" : "secondary"}>{mode}</Badge>

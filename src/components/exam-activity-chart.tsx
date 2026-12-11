@@ -59,7 +59,7 @@ export function ExamActivityChart({ attempts }: { attempts: ExamAttempt[] }) {
             aria-label={`Exam activity calendar. ${summary} Longest streak: ${activity.longestStreak} day${activity.longestStreak === 1 ? "" : "s"}.`}
           >
             <div
-              className="mb-2 ml-8 grid gap-1 text-[10px] leading-none text-muted-foreground"
+              className="mb-2 ml-8 grid gap-1 text-[0.6875rem] leading-none text-muted-foreground"
               style={{ gridTemplateColumns: `repeat(${activity.weeks.length}, 0.75rem)` }}
               aria-hidden
             >
@@ -74,7 +74,7 @@ export function ExamActivityChart({ attempts }: { attempts: ExamAttempt[] }) {
               ))}
             </div>
             <div className="flex gap-2">
-              <div className="grid w-6 grid-rows-7 gap-1 text-[10px] leading-3 text-muted-foreground" aria-hidden>
+              <div className="grid w-6 grid-rows-7 gap-1 text-[0.6875rem] leading-3 text-muted-foreground" aria-hidden>
                 <span />
                 <span>Mon</span>
                 <span />

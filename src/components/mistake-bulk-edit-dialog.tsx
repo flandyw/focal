@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react"
 import { count } from "../lib/utils"
-import { Sparkles } from "lucide-react"
+import { PencilLine } from "lucide-react"
 import { toast } from "sonner"
 
 import type { ExamAttempt, Mistake } from "../lib/exam-data"
@@ -149,7 +149,7 @@ export function MistakeBulkEditDialog({ mistakes, current, selected, attempts, o
         <DialogFooter>
           <Button type="button" variant="outline" disabled={running} onClick={requestClose}>Cancel</Button>
           {edits === null ? (
-            <Button type="button" disabled={!!blocked} aria-describedby={blocked ? "mistake-bulk-blocked" : undefined} onClick={() => void run()}><Sparkles />Preview edits for {count(targets.length, "mistake")}</Button>
+            <Button type="button" disabled={!!blocked} aria-describedby={blocked ? "mistake-bulk-blocked" : undefined} onClick={() => void run()}><PencilLine />Preview edits for {count(targets.length, "mistake")}</Button>
           ) : (
             <>
               <Button type="button" variant="outline" disabled={running} onClick={() => { setEdits(null); setFailure(null) }}>Change instruction</Button>

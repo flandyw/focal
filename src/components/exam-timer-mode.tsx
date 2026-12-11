@@ -105,7 +105,7 @@ function ExamTimeline({ readingMinutes, writingMinutes, clock, endsAt }: {
       {segments.map((segment) => (
         <div key={segment.key} className="grid min-w-32 gap-1.5" style={{ flexGrow: segment.length, flexBasis: 0 }}>
           <div className="h-2 overflow-hidden rounded-full bg-muted">
-            <div className={cn("h-full rounded-full transition-[width] duration-1000 ease-linear", segment.active ? overtime ? "bg-destructive" : "bg-primary" : "bg-primary/40")} style={{ width: `${segment.fill * 100}%` }} />
+            <div className={cn("h-full rounded-full transition-colors duration-1000 ease-linear", segment.active ? overtime ? "bg-destructive" : "bg-primary" : "bg-primary/40")} style={{ width: `${segment.fill * 100}%` }} />
           </div>
           <div className="flex justify-between gap-2 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
             <span className={cn(segment.active && "font-medium text-foreground")}>{segment.label}</span>

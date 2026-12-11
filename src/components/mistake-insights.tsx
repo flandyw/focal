@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { RefreshCw, Sparkles } from "lucide-react"
+import { RefreshCw, NotebookPen } from "lucide-react"
 import { toast } from "sonner"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./ui/accordion"
 import { Button } from "./ui/button"
@@ -70,7 +70,7 @@ export function MistakeInsights({ data, priorityCategory, onSave }: { data: AppD
             <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
               {progress ? <p role="status" aria-live="polite" className="text-sm text-muted-foreground tabular-nums">{formatChatGPTProgress(progress)}</p> : null}
               <Button className="max-sm:w-full sm:ml-auto" variant={insights ? "outline" : "default"} onClick={() => void runAnalysis()} disabled={!data.mistakes.length || running || generatingQuestions}>
-                {insights ? <RefreshCw /> : <Sparkles />}{running ? "Analysing…" : insights ? "Refresh" : "Analyse mistakes"}
+                {insights ? <RefreshCw /> : <NotebookPen />}{running ? "Analysing…" : insights ? "Refresh" : "Analyse mistakes"}
               </Button>
             </div>
             {(priorityCategory || insights) ? (
@@ -94,7 +94,7 @@ export function MistakeInsights({ data, priorityCategory, onSave }: { data: AppD
           <div className="rounded-lg bg-muted/40 p-3 text-sm"><span className="font-medium">Next step: </span>{insights.nextStep}</div>
           <div className="flex flex-wrap items-center gap-3">
             <Button variant="outline" onClick={() => void generateQuestions()} disabled={running || generatingQuestions}>
-              <Sparkles />{generatingQuestions ? "Generating…" : insights.practiceQuestions ? "Regenerate practice questions" : "Generate practice questions"}
+              <NotebookPen />{generatingQuestions ? "Generating…" : insights.practiceQuestions ? "Regenerate practice questions" : "Generate practice questions"}
             </Button>
             {insights.questionsGeneratedAt ? <span className="text-xs text-muted-foreground">Questions updated {new Date(insights.questionsGeneratedAt).toLocaleString("en-AU", { dateStyle: "medium", timeStyle: "short" })}</span> : null}
           </div>

@@ -1,5 +1,5 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react"
-import { ChevronLeft, ChevronRight, Shuffle, Sparkles } from "lucide-react"
+import { ChevronLeft, ChevronRight, Shuffle, CopyPlus } from "lucide-react"
 import { toast } from "sonner"
 
 import { MarkdownPreview } from "./markdown-preview"
@@ -94,13 +94,13 @@ export function MistakeAlternativeDeck({ mistakes, allMistakes, attempts, deck, 
     return (
       <Empty className="min-h-96 border">
         <EmptyHeader>
-          <EmptyMedia variant="icon"><Sparkles /></EmptyMedia>
+          <EmptyMedia variant="icon"><CopyPlus /></EmptyMedia>
           <EmptyTitle>Create an alternative deck</EmptyTitle>
           <EmptyDescription>ChatGPT will turn each mistake card into a fresh question that tests the same skill, with a separate worked answer.</EmptyDescription>
         </EmptyHeader>
         {generationProgress && generating ? <p role="status" aria-live="polite" className="text-sm text-muted-foreground tabular-nums">{formatChatGPTProgress(generationProgress)}</p> : null}
         <Button onClick={() => void generateDeck()} disabled={!mistakes.length || generating}>
-          <Sparkles />{generating ? "Generating deck…" : `Generate ${mistakes.length} alternative ${mistakes.length === 1 ? "card" : "cards"}`}
+          <CopyPlus />{generating ? "Generating deck…" : `Generate ${mistakes.length} alternative ${mistakes.length === 1 ? "card" : "cards"}`}
         </Button>
         <p className="max-w-lg text-center text-xs text-muted-foreground">AI requests use your ChatGPT plan and only run when you choose to generate.</p>
       </Empty>
@@ -121,7 +121,7 @@ export function MistakeAlternativeDeck({ mistakes, allMistakes, attempts, deck, 
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={shuffle} disabled={order.length < 2}><Shuffle />Shuffle</Button>
             <Button size="sm" variant="outline" onClick={() => void generateDeck()} disabled={generating}>
-              <Sparkles />{generating ? "Generating…" : staleCount || missingCount ? "Update deck" : "Regenerate"}
+              <CopyPlus />{generating ? "Generating…" : staleCount || missingCount ? "Update deck" : "Regenerate"}
             </Button>
           </div>
         </div>
@@ -145,13 +145,13 @@ export function MistakeAlternativeDeck({ mistakes, allMistakes, attempts, deck, 
         </CardHeader>
         <CardContent className="grid min-h-80 content-start gap-6">
           <section className="min-w-0">
-            <p className="mb-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">Question</p>
+            <p className="mb-3 text-xs font-medium text-muted-foreground ">Question</p>
             <MarkdownPreview unframed>{current.question}</MarkdownPreview>
           </section>
           {revealed ? <Separator /> : null}
           <section id={answerId} hidden={!revealed} className="min-w-0">
             {revealed ? <>
-              <p className="mb-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">Worked answer</p>
+              <p className="mb-3 text-xs font-medium text-muted-foreground ">Worked answer</p>
               <MarkdownPreview unframed>{current.answer}</MarkdownPreview>
             </> : null}
           </section>

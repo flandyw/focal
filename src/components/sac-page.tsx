@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react"
-import { CalendarClock, CircleCheck, Clock3, GraduationCap, MoreHorizontal, Pencil, Percent, Play, Plus, Trash2, Trophy } from "lucide-react"
+import { CalendarClock, CircleCheck, Clock3, MoreHorizontal, Pencil, Play, Plus, Trash2 } from "lucide-react"
 import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from "recharts"
 import { SacSheet } from "./sac-sheet"
 import { SacTimer } from "./sac-timer"
@@ -62,13 +62,12 @@ function daysUntil(value: string) {
 
 function SacStatsRow({ records, today }: { records: SacRecord[]; today: string }) {
   const stats = useMemo(() => computeSacStats(records, today), [records, today])
-  const results = useMemo(() => records.filter(isCompletedSac).toSorted((a, b) => (a.completedAt ?? a.scheduledAt).localeCompare(b.completedAt ?? b.scheduledAt)).map((record) => sacPercentage(record)!), [records])
   return (
     <StatGrid>
-      <StatTile icon={CircleCheck} tone="success" label="Completed SACs" value={stats.completed} hint={`${stats.upcoming} upcoming · ${stats.total} tracked`} />
-      <StatTile icon={Percent} label="Weighted average" value={stats.average === null ? "—" : `${stats.average.toFixed(1)}%`} delta={stats.trend !== null && Math.abs(stats.trend) >= 0.5 ? <Delta value={Number(stats.trend.toFixed(1))} suffix=" pp" /> : null} hint={stats.trend === null ? "Weighted by SAC weighting" : "First result to latest"} spark={results} />
-      <StatTile icon={Trophy} label="Best result" value={stats.best === null ? "—" : `${stats.best.toFixed(1)}%`} hint="Strongest completed assessment" />
-      <StatTile icon={Clock3} label="Timed work" value={stats.totalTimedSeconds ? formatDuration(stats.totalTimedSeconds) : "—"} hint="Recorded by the SAC timer" />
+      <StatTile tone="success" label="Completed SACs" value={stats.completed} hint={`${stats.upcoming} upcoming · ${stats.total} tracked`} />
+      <StatTile label="Weighted average" value={stats.average === null ? "—" : `${stats.average.toFixed(1)}%`} delta={stats.trend !== null && Math.abs(stats.trend) >= 0.5 ? <Delta value={Number(stats.trend.toFixed(1))} suffix=" pp" /> : null} hint={stats.trend === null ? "Weighted by SAC weighting" : "First result to latest"} />
+      <StatTile label="Best result" value={stats.best === null ? "—" : `${stats.best.toFixed(1)}%`} hint="Strongest completed assessment" />
+      <StatTile label="Timed work" value={stats.totalTimedSeconds ? formatDuration(stats.totalTimedSeconds) : "—"} hint="Recorded by the SAC timer" />
     </StatGrid>
   )
 }
@@ -234,22 +233,45 @@ export function SacPage({ openTimerRequest = 0, scopedSubject, records, subjects
 
   return (
     <div className="grid gap-5">
-      <PageHeader icon={GraduationCap} title="SACs" description="Plan upcoming school assessments, time your practice, and track your results.">
+      <PageHeader title="Assessments">
         <Button variant="outline" onClick={() => startTimer()}><Clock3 />Start timer</Button>
-        <Button onClick={() => { setEditing(null); setSheetOpen(true) }}><Plus />Plan or log SAC</Button>
+        <Button onClick={() => { setEditing(null); setSheetOpen(true) }}><Plus />Add SAC</Button>
       </PageHeader>
       <Tabs value={tab} onValueChange={(value) => setTab(value as typeof tab)}>
-        <TabsList>
+        <TabsList className="max-sm:w-full max-sm:[&>button]:flex-1">
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="timer" className="gap-1.5">Timer{activeTimer ? <span aria-hidden className={activeTimer.pausedAt ? "size-1.5 rounded-full bg-muted-foreground" : "size-1.5 rounded-full bg-primary"} /> : null}</TabsTrigger>
           <TabsTrigger value="mark-target">Mark target</TabsTrigger>
         </TabsList>
         <TabsContent value="overview" className="mt-4 grid gap-5">
           {records.length ? <>
+            {upcoming.length > 0 && <section className="overflow-hidden rounded-xl border bg-card">
+              <h2 className="focal-section-title px-5 pt-5 pb-3">Coming up</h2>
+              <ol className="divide-y">{upcoming.slice(0,6).map((record,index) => {
+                const remaining = daysUntil(record.scheduledAt)
+                const date = new Date(record.scheduledAt.slice(0,10) + "T12:00:00")
+                return <li key={record.id} className="flex flex-wrap items-center gap-3 px-4 py-4 first:bg-muted/50 sm:gap-5 sm:px-5">
+                  <time dateTime={record.scheduledAt} title={formatDate(record.scheduledAt)} className="grid w-12 shrink-0 place-items-center rounded-lg border bg-card py-1 text-xs font-medium ">
+                    {date.toLocaleDateString("en-AU",{month:"short"})}<strong className="text-xl leading-tight">{date.getDate()}</strong>
+                  </time>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="font-semibold wrap-anywhere">{record.title}</h3>
+                    <p className="text-sm text-muted-foreground">{record.subject} · {record.durationMinutes} min · Unit {record.unit}</p>
+                    <p className="text-xs text-muted-foreground">{[record.provider,record.sacNumber && "SAC "+record.sacNumber,record.areaOfStudy].filter(Boolean).join(" · ")}</p>
+                    {record.notes && <p className="line-clamp-2 text-xs wrap-anywhere" title={record.notes}>{record.notes}</p>}
+                  </div>
+                  <Badge variant={remaining<=7?"secondary":"outline"}>{remaining===0?"Today":remaining===1?"Tomorrow":remaining+" days"}</Badge>
+                  <div className="flex gap-2 max-sm:w-full max-sm:pl-[3.75rem]">
+                    <Button variant={index===0?"default":"outline"} size="sm" onClick={() => startTimer(record)}><Play />Start timer</Button>
+                    <Button variant="ghost" size="sm" onClick={() => {setEditing(record);setSheetOpen(true)}}><Pencil />Edit</Button>
+                  </div>
+                </li>
+              })}</ol>
+              {upcoming.length>6 && <a href="#all-sacs-title" className="block p-4 text-sm text-primary">See all assessments</a>}
+            </section>}
             <SacStatsRow records={records} today={today} />
-            {awaiting.length ? <Card><CardHeader><CardTitle>Awaiting results <span className="text-muted-foreground tabular-nums">{awaiting.length}</span></CardTitle><CardDescription>These dates have passed. Pop your mark in here once you get it back, or open Details to add the weighting and notes.</CardDescription></CardHeader><CardContent><ul className="divide-y rounded-lg border">{awaiting.map((record) => <AwaitingSacRow key={record.id} record={record} onSave={onSave} onEdit={() => { setEditing(record); setSheetOpen(true) }} />)}</ul></CardContent></Card> : null}
-            {upcoming.length ? <Card><CardHeader><CardTitle>Upcoming SACs</CardTitle>{upcoming.length > 6 ? <CardDescription>Next 6 of {upcoming.length}. The rest are listed under All SACs.</CardDescription> : null}</CardHeader><CardContent><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{upcoming.slice(0, 6).map((record) => { const remaining = daysUntil(record.scheduledAt); const meta = `${record.subject} · ${record.provider}${record.sacNumber ? ` · SAC ${record.sacNumber}` : ""} · Unit ${record.unit}`; return <div key={record.id} className="focal-tile grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-lg border p-4 hover:border-primary/40"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate font-medium">{record.title}</p><p className="truncate text-sm text-muted-foreground" title={meta}>{meta}</p></div><Badge className="shrink-0 tabular-nums" variant={remaining <= 7 ? "secondary" : "outline"}>{remaining === 0 ? "Today" : remaining === 1 ? "Tomorrow" : `${remaining} days`}</Badge></div><p className="text-xs text-muted-foreground tabular-nums">{formatDate(record.scheduledAt)} · {record.durationMinutes} min{record.areaOfStudy ? ` · ${record.areaOfStudy}` : ""}</p>{record.notes ? <p className="line-clamp-2 text-sm whitespace-pre-line text-muted-foreground" title={record.notes}>{record.notes}</p> : null}<div className="mt-auto flex gap-2 [&>*]:flex-1"><Button variant="outline" size="sm" onClick={() => startTimer(record)}><Play />Start timer</Button><Button variant="ghost" size="sm" onClick={() => { setEditing(record); setSheetOpen(true) }}><Pencil />Edit</Button></div></div> })}</div></CardContent></Card> : null}
-            <div className="grid gap-5 lg:grid-cols-3"><div className="min-w-0 lg:col-span-2"><SacTrend records={records} /></div><Card><CardHeader><CardTitle>Subjects</CardTitle></CardHeader><CardContent><ul className="grid gap-4">{subjectStats.map((entry) => <li key={entry.subject} className="grid gap-1.5"><div className="flex items-baseline justify-between gap-3"><p className="truncate text-sm font-medium">{entry.subject}</p><span className="text-sm font-semibold tabular-nums">{entry.average === null ? "—" : `${entry.average.toFixed(1)}%`}</span></div><Meter value={entry.average ?? 0} /><p className="text-xs text-muted-foreground">{entry.completed} completed · {entry.upcoming} upcoming</p></li>)}</ul></CardContent></Card></div>
+            {awaiting.length ? <Card><CardHeader><CardTitle>Awaiting results <span className="text-muted-foreground tabular-nums">{awaiting.length}</span></CardTitle><CardDescription>Enter a mark or open Details to add weighting and notes.</CardDescription></CardHeader><CardContent><ul className="divide-y rounded-lg border">{awaiting.map((record) => <AwaitingSacRow key={record.id} record={record} onSave={onSave} onEdit={() => { setEditing(record); setSheetOpen(true) }} />)}</ul></CardContent></Card> : null}
+            {records.some(isCompletedSac) && (<div className="grid gap-5 lg:grid-cols-3"><div className="min-w-0 lg:col-span-2"><SacTrend records={records} /></div><Card><CardHeader><CardTitle>Subjects</CardTitle></CardHeader><CardContent><ul className="grid gap-4">{subjectStats.map((entry) => <li key={entry.subject} className="grid gap-1.5"><div className="flex items-baseline justify-between gap-3"><p className="truncate text-sm font-medium">{entry.subject}</p><span className="text-sm font-semibold tabular-nums">{entry.average === null ? "—" : `${entry.average.toFixed(1)}%`}</span></div><Meter value={entry.average ?? 0} /><p className="text-xs text-muted-foreground">{entry.completed} completed · {entry.upcoming} upcoming</p></li>)}</ul></CardContent></Card></div>)}
             <section aria-labelledby="all-sacs-title" className="grid gap-4">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
@@ -299,7 +321,7 @@ export function SacPage({ openTimerRequest = 0, scopedSubject, records, subjects
                 <Button variant="outline" size="sm" onClick={() => setStatusFilter("all")}>Show all SACs</Button>
               </div>}
             </section>
-          </> : <Empty className="min-h-[24rem] border"><EmptyHeader><EmptyMedia variant="icon"><CalendarClock /></EmptyMedia><EmptyTitle>{scopedSubject ? `No ${scopedSubject} SACs yet` : "Track your first SAC"}</EmptyTitle><EmptyDescription>Add an upcoming SAC or log a completed one to start building your subject stats.</EmptyDescription></EmptyHeader><EmptyContent><div className="flex flex-wrap justify-center gap-2"><Button variant="outline" onClick={() => startTimer()}><Clock3 />Start timer</Button><Button onClick={() => setSheetOpen(true)}><Plus />Plan or log SAC</Button></div></EmptyContent></Empty>}
+          </> : <Empty className="min-h-[24rem] border"><EmptyHeader><EmptyMedia variant="icon"><CalendarClock /></EmptyMedia><EmptyTitle>{scopedSubject ? `No ${scopedSubject} SACs yet` : "Track your first SAC"}</EmptyTitle><EmptyDescription>Add an upcoming SAC or log a completed one to start building your subject stats.</EmptyDescription></EmptyHeader><EmptyContent><div className="flex flex-wrap justify-center gap-2"><Button variant="outline" onClick={() => startTimer()}><Clock3 />Start timer</Button><Button onClick={() => setSheetOpen(true)}><Plus />Add SAC</Button></div></EmptyContent></Empty>}
         </TabsContent>
         <TabsContent value="timer" className="mt-4"><SacTimer key={timerRecord?.id ?? "manual"} records={records} subjects={allSubjects} preferredSubjects={preferredSubjects} scopedSubject={scopedSubject} initialRecord={timerRecord} activeSession={activeTimer} onSessionChange={onTimerChange} onSave={(record) => { save(record); setTimerRecord(null); setTab("overview") }} /></TabsContent>
         <TabsContent value="mark-target" className="mt-4"><SacMarkTarget records={records} pending={[...upcoming, ...awaiting]} /></TabsContent>

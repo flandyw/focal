@@ -25,65 +25,47 @@ export function ArchivedItems({ label, count, children, open }: { label: string;
 
 /** Stat tiles sit on one grid everywhere: 2 columns on phones, then as many as fit. */
 export function StatGrid({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("grid grid-cols-2 gap-3 md:grid-cols-4", className)}>{children}</div>
+  return <div className={cn("grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-4 [&>.focal-tile]:rounded-none [&>.focal-tile]:border-0 [&>.focal-tile]:shadow-none [&>.focal-tile]:focus-visible:ring-inset", className)}>{children}</div>
 }
 
-const TONES = { default: "text-primary bg-primary/10", success: "text-success bg-success/10", warning: "text-warning bg-warning/10", danger: "text-destructive bg-destructive/10" } as const
-
-/** Inline trend line; decorative, so the tile's text carries the meaning. */
-function Sparkline({ values, className }: { values: number[]; className?: string }) {
-  if (values.length < 2) return null
-  const min = Math.min(...values), span = Math.max(...values) - min || 1
-  const points = values.map((value, index) => `${(index / (values.length - 1)) * 100},${27 - ((value - min) / span) * 24}`).join(" ")
-  return (
-    <svg aria-hidden viewBox="0 0 100 30" preserveAspectRatio="none" className={cn("h-8 w-full text-primary", className)}>
-      <polygon points={`0,30 ${points} 100,30`} fill="currentColor" opacity="0.08" />
-      <polyline points={points} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" pathLength={1} className="focal-draw" />
-    </svg>
-  )
-}
+const TONES = { default: "", success: "text-success", warning: "text-warning", danger: "text-destructive" } as const
 
 /** Change against the previous period: an arrow and sign as well as colour. */
 export function Delta({ value, suffix = "" }: { value: number | null | undefined; suffix?: string }) {
   if (value == null || !Number.isFinite(value)) return null
   return (
-    <span className={cn("inline-flex items-center gap-0.5 rounded-sm px-1 py-0.5 text-xs font-medium tabular-nums", value === 0 ? "bg-muted text-muted-foreground" : value > 0 ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive")}>
+    <span className={cn("inline-flex items-center gap-0.5 rounded-sm px-1 py-0.5 text-xs font-medium tabular-nums", value === 0 ? "bg-muted text-muted-foreground" : value > 0 ? "text-success" : "text-destructive")}>
       <span aria-hidden>{value === 0 ? "–" : value > 0 ? "▲" : "▼"}</span><span className="sr-only">{value === 0 ? "no change " : value > 0 ? "up " : "down "}</span>{Math.abs(value).toFixed(Number.isInteger(value) ? 0 : 1)}{suffix}
     </span>
   )
 }
 
-export function StatTile({ icon: Icon, label, value, hint, delta, spark, tone = "default", onClick, className }: {
-  icon?: ComponentType<{ className?: string; strokeWidth?: number }>
+export function StatTile({ label, value, hint, delta, tone = "default", onClick, className }: {
   label: string
   value: ReactNode
   hint?: ReactNode
   delta?: ReactNode
-  spark?: number[]
   tone?: keyof typeof TONES
   onClick?: () => void
   className?: string
 }) {
   const Tag = onClick ? motion.button : motion.div
   return (
-    <Tag variants={riseItem} type={onClick ? "button" : undefined} onClick={onClick} className={cn("focal-tile group/tile flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-card p-4 text-left sm:p-5", onClick && "focal-tile-action", className)}>
+    <Tag variants={riseItem} type={onClick ? "button" : undefined} onClick={onClick} className={cn("focal-tile group/tile flex min-w-0 flex-col gap-1.5 rounded-lg border border-border bg-card p-4 text-left sm:p-5", onClick && "focal-tile-action", className)}>
       <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground sm:text-sm">
-        {Icon ? <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-md", TONES[tone])}><Icon aria-hidden className="size-3.5" strokeWidth={2} /></span> : null}
         <span className="min-w-0 wrap-anywhere">{label}</span>
       </div>
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <span className="focal-stat-value max-w-full wrap-anywhere">{value}</span>
+        <span className={cn("focal-stat-value max-w-full wrap-anywhere", TONES[tone])}>{value}</span>
         {delta}
       </div>
       {hint ? <div className="w-full text-xs text-muted-foreground wrap-anywhere">{hint}</div> : null}
-      {spark ? <Sparkline values={spark} className={cn("mt-auto", tone === "success" && "text-success", tone === "warning" && "text-warning", tone === "danger" && "text-destructive")} /> : null}
     </Tag>
   )
 }
 
 /** The one section container: a titled card with a fixed header row and fixed padding. */
-export function Panel({ icon: Icon, title, description, action, children, className, flush, id }: {
-  icon?: ComponentType<{ className?: string; strokeWidth?: number }>
+export function Panel({ title, description, action, children, className, flush, id }: {
   title: ReactNode
   description?: ReactNode
   action?: ReactNode
@@ -97,8 +79,7 @@ export function Panel({ icon: Icon, title, description, action, children, classN
     <motion.section variants={riseItem} aria-labelledby={id} className={cn("flex min-w-0 flex-col rounded-lg border border-border bg-card", className)}>
       <header className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border px-4 py-2.5 sm:px-5">
         <div className="flex min-w-0 items-center gap-2">
-          {Icon ? <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.75} /> : null}
-          <h2 id={id} className="truncate text-base font-semibold tracking-tight">{title}</h2>
+          <h2 id={id} className="truncate text-base font-semibold">{title}</h2>
           {description ? <span className="hidden truncate text-xs text-muted-foreground sm:inline">{description}</span> : null}
         </div>
         {action ? <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1">{action}</div> : null}
@@ -140,7 +121,7 @@ export function EmptyState({ icon: Icon, title, description, action, className }
 }) {
   return (
     <div className={cn("flex flex-col items-center gap-2 px-4 py-8 text-center", className)}>
-      <span className="flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary"><Icon aria-hidden className="size-5" strokeWidth={1.75} /></span>
+      <span className="flex size-8 items-center justify-center text-muted-foreground"><Icon aria-hidden className="size-5" strokeWidth={1.5} /></span>
       <p className="text-sm font-semibold">{title}</p>
       {description ? <p className="max-w-[44ch] text-sm text-muted-foreground">{description}</p> : null}
       {action ? <div className="mt-2 flex flex-wrap justify-center gap-2">{action}</div> : null}

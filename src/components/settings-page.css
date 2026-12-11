@@ -5,12 +5,6 @@
 .appearance-preview-sidebar { width: 9rem; flex-shrink: 0; padding: 1.25rem; border-right: 1px solid var(--sidebar-border); background: var(--sidebar); color: var(--sidebar-foreground); }
 [data-sidebar-side="right"] .appearance-preview { flex-direction: row-reverse; }
 [data-sidebar-side="right"] .appearance-preview-sidebar { border-right: 0; border-left: 1px solid var(--sidebar-border); }
-.appearance-swatch { min-width: 0; padding: .65rem; text-align: left; border: 1px solid var(--border); border-radius: var(--radius); }
-.appearance-swatch:hover { background: var(--muted); }
-.appearance-swatch[aria-pressed="true"] { border-color: var(--primary); background: var(--accent); }
-.appearance-swatch-sample { display: flex; height: 4rem; overflow: hidden; border: 1px solid #00000018; border-radius: calc(var(--radius) / 2); }
-.appearance-swatch-sample > :first-child { width: 25%; }
 @media (max-width: 639px) {
   .appearance-control { width: 100%; }
-  .appearance-preview-sidebar { width: 6.75rem; padding: 1rem .5rem; }
 }

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react"
 import { toast } from "sonner"
-import { Calculator, Save } from "lucide-react"
+import { Save } from "lucide-react"
 import { Button } from "./ui/button"
 import { Input } from "./ui/input"
 import { Label } from "./ui/label"
@@ -110,7 +110,7 @@ export function AtarEstimator({
 
   return (
     <div className="grid gap-5">
-      <PageHeader icon={Calculator} title="ATAR" description="Combine your Unit 3/4 study scores into an estimated ATAR using VTAC rules.">
+      <PageHeader title="ATAR calculator">
         <Select value={String(year)} onValueChange={(value) => setYear(Number(value))}>
           <SelectTrigger className="w-32" aria-label="VTAC report year"><SelectValue>{year} VTAC</SelectValue></SelectTrigger>
           <SelectContent>{years.map((item) => <SelectItem key={item} value={String(item)}>{item} VTAC</SelectItem>)}</SelectContent>

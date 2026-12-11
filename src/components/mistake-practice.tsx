@@ -18,9 +18,12 @@ export function MistakePractice({ mistakes, onClose }: { mistakes: Mistake[]; on
   function go(next: number) { setIndex(next); setRevealed(false) }
   return <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
     <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl" onKeyDown={(event) => {
-      if (finished || !card || (event.target as HTMLElement).closest("input, textarea, select")) return
+      if (finished || !card || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.nativeEvent.isComposing) return
+      // Shortcuts apply on the dialog itself or its buttons; links, fields, sliders and focused scrollable content keep their own keys.
+      const target = event.target as HTMLElement
+      if (target !== event.currentTarget && (!target.closest("button") || target.closest("a, input, textarea, select, [role=combobox], [role=slider], [role=separator], [contenteditable]:not([contenteditable=false])"))) return
       if (event.key === " ") {
-        if ((event.target as HTMLElement).closest("button, a")) return
+        if (target !== event.currentTarget) return
         event.preventDefault(); setRevealed(!revealed)
       }
       else if (event.key === "ArrowLeft") { event.preventDefault(); if (index > 0) go(index - 1) }
@@ -50,12 +53,12 @@ export function MistakePractice({ mistakes, onClose }: { mistakes: Mistake[]; on
         ) : (
           <div className="min-h-20"><MarkdownPreview>{card.questionText?.trim() || card.question}</MarkdownPreview><MistakeAttachments attachments={card.attachments} /></div>
         )}
-        <Button variant="secondary" aria-expanded={revealed} onClick={() => setRevealed(!revealed)}>{revealed ? "Hide answer" : "Reveal answer"}</Button>
+        <Button variant="secondary" aria-expanded={revealed} aria-keyshortcuts="Space" onClick={() => setRevealed(!revealed)}>{revealed ? "Hide answer" : "Reveal answer"}</Button>
         {revealed ? <div className="grid gap-5 rounded-xl border bg-muted/30 p-5">
           <section><h4 className="mb-2 font-semibold">What went wrong</h4><MarkdownPreview>{card.explanation}</MarkdownPreview></section>
           <section><h4 className="mb-2 font-semibold">A better approach</h4><MarkdownPreview>{card.correction}</MarkdownPreview></section>
         </div> : null}
-        <div className="flex justify-between gap-2"><Button variant="outline" disabled={index === 0} onClick={() => go(index - 1)}><ArrowLeft />Previous</Button><Button onClick={() => index === cards.length - 1 ? setFinished(true) : go(index + 1)}>{index === cards.length - 1 ? "Finish practice" : "Next card"}<ArrowRight /></Button></div>
+        <div className="flex justify-between gap-2"><Button variant="outline" disabled={index === 0} aria-keyshortcuts="ArrowLeft" onClick={() => go(index - 1)}><ArrowLeft />Previous</Button><Button aria-keyshortcuts="ArrowRight" onClick={() => index === cards.length - 1 ? setFinished(true) : go(index + 1)}>{index === cards.length - 1 ? "Finish practice" : "Next card"}<ArrowRight /></Button></div>
       </div> : <Button onClick={onClose}>Back to library</Button>}
     </DialogContent>
   </Dialog>

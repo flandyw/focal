@@ -182,8 +182,8 @@ export function buildAtarHistory(input: Omit<Parameters<typeof buildAtarModel>[0
     return Number.isFinite(timestamp) && item.aggregate !== null ? [{ timestamp, atar: Number.isFinite(atar) ? atar : null, aggregate: item.aggregate, kind: "saved", label: item.atarLabel, name: item.name }] : []
   })
   const current = buildAtarModel(input)
-  const subjects = new Set(current.rows.flatMap((item) => item.source === "focal" && item.prediction ? item.prediction.evidence.map((evidence) => evidence.attempt.subject) : []))
-  const dates = [...new Set(input.data.attempts.filter((attempt) => subjects.has(attempt.subject)).map((attempt) => attempt.completedAt))].toSorted()
+  // Only dates of attempts that count as evidence; excluded attempts would plot as flat "re-estimates".
+  const dates = [...new Set(current.rows.flatMap((item) => item.source === "focal" && item.prediction ? item.prediction.evidence.map((evidence) => evidence.attempt.completedAt) : []))].toSorted()
   // shortcut: one full model per practice date (O(dates × rows)); fine for a student's paper count.
   const practice = dates.flatMap((date): AtarHistoryPoint[] => {
     const estimate = buildAtarModel({ ...input, target: null, data: { ...input.data, attempts: input.data.attempts.filter((attempt) => attempt.completedAt <= date) } }).estimate

@@ -2,7 +2,10 @@ import { localDate } from "./local-date.js"
 import type { Project, StudySession } from "./types"
 import { getSessionSubjectIds, getSessionEffectiveMinutes } from "./progress-utils.js"
 
+/** The period-length choices; 0 means all time. */
 export type AnalyticsRange = 7 | 30 | 90 | 365 | 0
+/** An actual period length in days (a calendar month or partial period may be any length); 0 means all time. */
+export type AnalyticsDays = number
 
 export interface StudyTimePoint {
   date: string
@@ -90,7 +93,7 @@ function getSessionAnalyticsStart(session: StudySession): number {
   return Date.parse(session.schedule.blocks[0]?.start ?? "")
 }
 
-function getRangeCutoff(range: AnalyticsRange, periodEnd = Date.now()): number {
+function getRangeCutoff(range: AnalyticsDays, periodEnd = Date.now()): number {
   if (range === 0) return 0
   const start = new Date(periodEnd)
   start.setHours(0, 0, 0, 0)
@@ -108,7 +111,7 @@ function splitMinutesAcrossSubjects(minutes: number, subjectIds: string[]): numb
 export function getStudyPeriodComparison(
   sessions: StudySession[],
   projects: Project[],
-  range: AnalyticsRange,
+  range: AnalyticsDays,
   subjectIds?: ReadonlySet<string>,
   now = Date.now(),
 ): StudyPeriodComparison | null {
@@ -166,7 +169,8 @@ function getTimeTrends(completed: SessionAnalytics[]): StudyTimePoint[] {
 
     if (subjectIds.length > 0) {
       subjectIds.forEach((subjectId, index) => {
-        subjectMap.set(subjectId, (subjectMap.get(subjectId) ?? 0) + shares[index])
+        // A short session split across many subjects can leave some with a zero share.
+        if (shares[index] > 0) subjectMap.set(subjectId, (subjectMap.get(subjectId) ?? 0) + shares[index])
       })
     } else {
       subjectMap.set("_unassigned", (subjectMap.get("_unassigned") ?? 0) + minutes)
@@ -213,8 +217,9 @@ function getSubjectBreakdown(completed: SessionAnalytics[]): SubjectMinutes[] {
 
 function getConsistencyData(
   completed: SessionAnalytics[],
-  range: AnalyticsRange,
-  periodEnd = Date.now(),
+  range: AnalyticsDays,
+  periodEnd: number,
+  today: string,
 ): { days: ConsistencyDay[]; stats: ConsistencyStats } {
   const minutesByDay = new Map<string, number>()
 
@@ -243,13 +248,14 @@ function getConsistencyData(
     current.setDate(current.getDate() + 1)
   }
 
-  const stats = computeStreaks(days)
+  const stats = computeStreaks(days, today)
   return { days, stats }
 }
 
 export function getConsistencyForTimeTrends(
   days: ConsistencyDay[],
   points: StudyTimePoint[],
+  today: string,
 ): { days: ConsistencyDay[]; stats: ConsistencyStats } {
   const minutesByDay = new Map<string, number>()
   for (const point of points) {
@@ -259,7 +265,7 @@ export function getConsistencyForTimeTrends(
     const minutes = minutesByDay.get(day.date) ?? 0
     return { ...day, minutes, level: getHeatLevel(minutes) }
   })
-  return { days: filteredDays, stats: computeStreaks(filteredDays) }
+  return { days: filteredDays, stats: computeStreaks(filteredDays, today) }
 }
 
 function getHeatLevel(minutes: number): 0 | 1 | 2 | 3 | 4 {
@@ -270,7 +276,8 @@ function getHeatLevel(minutes: number): 0 | 1 | 2 | 3 | 4 {
   return 4
 }
 
-function computeStreaks(days: ConsistencyDay[]): ConsistencyStats {
+/** `currentStreak` is the run ending on the last day shown; only when that day is today may it still be empty. */
+function computeStreaks(days: ConsistencyDay[], today: string): ConsistencyStats {
   let longestStreak = 0
   let streak = 0
   let totalStudyDays = 0
@@ -287,9 +294,8 @@ function computeStreaks(days: ConsistencyDay[]): ConsistencyStats {
     }
   }
 
-  const todayStr = localDate(new Date())
   let currentIndex = days.length - 1
-  if (days[currentIndex]?.date === todayStr && days[currentIndex].minutes === 0) {
+  if (days[currentIndex]?.date === today && days[currentIndex].minutes === 0) {
     currentIndex--
   }
   let currentStreak = 0
@@ -367,6 +373,7 @@ function getStudyEfficiency(completed: SessionAnalytics[]): EfficiencyPoint[] {
     const subjects = subjectIds.length > 0 ? subjectIds : ["_unassigned"]
 
     subjects.forEach((subjectId, index) => {
+      if (shares[index] <= 0) return
       const data = subjectData.get(subjectId) ?? { totalMinutes: 0, totalConfidence: 0, count: 0 }
       data.totalMinutes += shares[index]
       data.totalConfidence += confidence
@@ -386,13 +393,7 @@ function getStudyEfficiency(completed: SessionAnalytics[]): EfficiencyPoint[] {
     .sort((a, b) => b.minutes - a.minutes)
 }
 
-export function getAnalyticsData(
-  sessions: StudySession[],
-  projects: Project[],
-  range: AnalyticsRange,
-  periodEnd = Date.now(),
-): AnalyticsData {
-  const cutoff = getRangeCutoff(range, periodEnd)
+function getSessionsInRange(sessions: StudySession[], projects: Project[], cutoff: number, periodEnd: number): SessionAnalytics[] {
   const projectsById = new Map(projects.map((project) => [project.id, project]))
   const inRange: SessionAnalytics[] = []
   for (const session of sessions) {
@@ -402,10 +403,26 @@ export function getAnalyticsData(
     const minutes = session.execution.state === "completed" ? getSessionEffectiveMinutes(session) : 0
     inRange.push({ session, start, minutes, subjectIds, shares: splitMinutesAcrossSubjects(minutes, subjectIds) })
   }
+  return inRange
+}
+
+/** All-time daily study points up to `periodEnd`, without the rest of the analytics pipeline. */
+export function getAllTimeTrends(sessions: StudySession[], projects: Project[], periodEnd: number): StudyTimePoint[] {
+  return getTimeTrends(getSessionsInRange(sessions, projects, 0, periodEnd).filter(({ session }) => session.execution.state === "completed"))
+}
+
+export function getAnalyticsData(
+  sessions: StudySession[],
+  projects: Project[],
+  range: AnalyticsDays,
+  periodEnd = Date.now(),
+  today = localDate(new Date()),
+): AnalyticsData {
+  const inRange = getSessionsInRange(sessions, projects, getRangeCutoff(range, periodEnd), periodEnd)
   const completed = inRange.filter(({ session }) => session.execution.state === "completed")
   const timeTrends = getTimeTrends(completed)
   const subjectBreakdown = getSubjectBreakdown(completed)
-  const consistency = getConsistencyData(completed, range, periodEnd)
+  const consistency = getConsistencyData(completed, range, periodEnd, today)
   const timeOfDayBySubject = getTimeOfDayBySubject(completed)
   const timeOfDay = aggregateTimeOfDay(timeOfDayBySubject)
   const subjectCompletion = getSubjectCompletion(inRange)

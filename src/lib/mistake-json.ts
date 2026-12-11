@@ -162,7 +162,9 @@ function parseExam(value: unknown, timestamp: string): ExamAttempt {
   const examYear = coerceNumber(value.examYear, "examYear", 0)
   if (!Number.isInteger(examYear) || examYear < 1990 || examYear > 2100) throw new Error(`Exam: "examYear" must be a year such as 2025.`)
   const completedAt = coerceOptionalString(value.completedAt, "completedAt", 0) || timestamp.slice(0, 10)
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(completedAt) || Number.isNaN(Date.parse(completedAt))) throw new Error(`Exam: "completedAt" must be a date in YYYY-MM-DD form.`)
+  const completedTime = Date.parse(completedAt)
+  // Date.parse rolls 2025-02-30 over to March, so require the calendar date to round-trip.
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(completedAt) || Number.isNaN(completedTime) || new Date(completedTime).toISOString().slice(0, 10) !== completedAt) throw new Error(`Exam: "completedAt" must be a date in YYYY-MM-DD form.`)
   const rawScore = coerceNumber(value.rawScore, "rawScore", 0)
   const rawMax = coerceNumber(value.rawMax, "rawMax", 0)
   const scoreError = validateAttempt({ rawScore, rawMax })
@@ -209,6 +211,7 @@ export function parseMistakeImport(text: string, timestamp = new Date().toISOStr
   const exam = isRecord(parsed) && parsed.exam !== undefined && parsed.exam !== null ? parseExam(parsed.exam, timestamp) : null
 
   let items: unknown[]
+  if (exam && isRecord(parsed) && parsed.mistakes !== undefined && !Array.isArray(parsed.mistakes)) throw new Error('"mistakes" must be an array of mistake objects. Use [] to log only the exam.')
   if (Array.isArray(parsed)) items = parsed
   else if (isRecord(parsed) && Array.isArray(parsed.mistakes)) items = parsed.mistakes
   else if (exam) items = []
@@ -284,9 +287,12 @@ export function parseMistakeRoundTrip(text: string, mistakes: Mistake[]) {
   if (!list) throw new Error('Expected the exported object with a "mistakes" array.')
   const known = new Set(mistakes.map((mistake) => mistake.id))
   const edits: MistakeEdit[] = []
+  const seen = new Set<string>()
   let unmatched = 0
   for (const item of list) {
     if (!isRecord(item) || typeof item.id !== "string" || !known.has(item.id)) { unmatched += 1; continue }
+    if (seen.has(item.id)) throw new Error(`Mistake ${item.id} appears more than once. Keep one record per id, then review again.`)
+    seen.add(item.id)
     const edit: MistakeEdit = { id: item.id }
     for (const field of MISTAKE_EDIT_FIELDS) {
       const value = item[field]

@@ -523,8 +523,8 @@ export function MistakesPage({ onSaveLearning, initialStatus, skillId, workspace
   const [activeId, setActiveId] = useState<string | null>(null)
   const isWorkspace = useMinWidth(WORKSPACE_MIN_WIDTH)
   const [practice, setPractice] = useState<Mistake[] | null>(null)
-  const [exportOpen, setExportOpen] = useState(false)
-  const [exportFormat, setExportFormat] = useState<ExportFormat>("pdf")
+  // Each entry point sets its own format, so a JSON round-trip export never leaks into a later PDF export.
+  const [exportFormat, setExportFormat] = useState<ExportFormat | null>(null)
   const [importOpen, setImportOpen] = useState(false)
   const [roundTripTarget, setRoundTripTarget] = useState<{ mistakeId?: string } | null>(null)
   const roundTripMistakes = roundTripTarget?.mistakeId === undefined ? data.mistakes : data.mistakes.filter((mistake) => mistake.id === roundTripTarget.mistakeId)
@@ -691,7 +691,7 @@ export function MistakesPage({ onSaveLearning, initialStatus, skillId, workspace
             {AI_ENABLED ? <><DropdownMenuItem onClick={() => void autofillEmptyFields()} disabled={!autofillCandidates.length || autofilling}><Sparkles />Autofill empty fields{autofillCandidates.length ? ` (${autofillCandidates.length})` : ""}</DropdownMenuItem>
             <DropdownMenuItem onClick={() => setBulkEditOpen(true)} disabled={!data.mistakes.length}><Sparkles />Bulk edit with ChatGPT…</DropdownMenuItem>
             <DropdownMenuItem onClick={() => setMergeOpen(true)} disabled={!hasMergeableFields}><Merge />Merge fields</DropdownMenuItem></> : null}
-            <DropdownMenuItem onClick={() => { setExportFormat("pdf"); setExportOpen(true) }} disabled={!data.mistakes.length}><FileDown />Export…</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setExportFormat("pdf")} disabled={!data.mistakes.length}><FileDown />Export…</DropdownMenuItem>
             <DropdownMenuItem onClick={() => setRoundTripTarget({})} disabled={!data.mistakes.length}><FileUp />Re-import edited JSON…</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -855,7 +855,7 @@ export function MistakesPage({ onSaveLearning, initialStatus, skillId, workspace
               <span className="text-muted-foreground tabular-nums" role="status">{browsedMistakes.length} {browsedMistakes.length === 1 ? "mistake" : "mistakes"}{browsedMistakes.length !== visibleMistakes.length ? ` of ${visibleMistakes.length}` : ""}{shownMistakes.length < browsedMistakes.length ? ` · ${currentPage * pageSize + 1}–${currentPage * pageSize + shownMistakes.length}` : ""}</span>
               <div className="flex flex-wrap items-center gap-3"><Label className="flex items-center gap-2"><Checkbox disabled={!browsedMistakes.length} checked={browsedMistakes.length > 0 && selectedMistakes.length === browsedMistakes.length} indeterminate={selectedMistakes.length > 0 && selectedMistakes.length < browsedMistakes.length} onCheckedChange={(checked) => setSelected(checked ? new Set(browsedMistakes.map((mistake) => mistake.id)) : new Set())} />Select all {count(browsedMistakes.length, "result")}</Label><Button size="sm" variant="outline" disabled={!browsedMistakes.length} onClick={() => setPractice(worksheetMistakes)}><Play />{selectedMistakes.length ? `Practise selected (${selectedMistakes.length})` : "Practise"}</Button></div>
             </div>
-            {selectedMistakes.length ? <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-muted p-3" aria-label="Selected card actions"><span className="mr-auto text-sm font-medium tabular-nums">{selectedMistakes.length} selected</span><Button size="sm" variant="outline" disabled={selectedMistakes.every((mistake) => mistake.suspended)} onClick={() => { onSetSuspended(selectedMistakes.map((mistake) => mistake.id), true); setSelected(new Set()) }}>Pause reviews</Button><Button size="sm" variant="outline" disabled={selectedMistakes.every((mistake) => !mistake.suspended)} onClick={() => { onSetSuspended(selectedMistakes.map((mistake) => mistake.id), false); setSelected(new Set()) }}>Resume reviews</Button>{AI_ENABLED ? <Button size="sm" variant="outline" onClick={() => setBulkEditOpen(true)}><Sparkles />Edit with ChatGPT</Button> : null}<Button size="sm" variant="outline" onClick={() => setExportOpen(true)}><FileDown />Export selected</Button><Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}><X />Clear selection</Button></div> : null}
+            {selectedMistakes.length ? <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-muted p-3" aria-label="Selected card actions"><span className="mr-auto text-sm font-medium tabular-nums">{selectedMistakes.length} selected</span><Button size="sm" variant="outline" disabled={selectedMistakes.every((mistake) => mistake.suspended)} onClick={() => { onSetSuspended(selectedMistakes.map((mistake) => mistake.id), true); setSelected(new Set()) }}>Pause reviews</Button><Button size="sm" variant="outline" disabled={selectedMistakes.every((mistake) => !mistake.suspended)} onClick={() => { onSetSuspended(selectedMistakes.map((mistake) => mistake.id), false); setSelected(new Set()) }}>Resume reviews</Button>{AI_ENABLED ? <Button size="sm" variant="outline" onClick={() => setBulkEditOpen(true)}><Sparkles />Edit with ChatGPT</Button> : null}<Button size="sm" variant="outline" onClick={() => setExportFormat("pdf")}><FileDown />Export selected</Button><Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}><X />Clear selection</Button></div> : null}
             <WorkspaceSplit id="mistakes" primary={
               <section ref={results} className="grid min-w-0 scroll-mt-16 gap-3" aria-label="Mistake results">
                 <ol className="grid min-w-0 divide-y overflow-hidden rounded-xl border bg-card">
@@ -886,12 +886,12 @@ export function MistakesPage({ onSaveLearning, initialStatus, skillId, workspace
           onSaveMistakes={onImportMistakes}
         />
       ) : null}
-      {exportOpen ? <MistakeExportDialog initialFormat={exportFormat} mistakes={data.mistakes} current={worksheetMistakes} attempts={data.attempts} onOpenChange={setExportOpen} /> : null}
+      {exportFormat ? <MistakeExportDialog initialFormat={exportFormat} mistakes={data.mistakes} current={browsedMistakes} selected={selectedMistakes} attempts={data.attempts} onOpenChange={(open) => { if (!open) setExportFormat(null) }} /> : null}
       {roundTripTarget ? <MistakeRoundTripDialog mistakes={roundTripMistakes} singleMistake={roundTripTarget.mistakeId !== undefined} onExport={() => {
         if (roundTripTarget.mistakeId !== undefined) {
           void exportMistakes("json", roundTripMistakes, data.attempts).then((downloaded) => { if (downloaded) toast.success("Export downloaded") }).catch((error) => toast.error(error instanceof Error ? error.message : "Could not export mistake."))
         } else {
-          setRoundTripTarget(null); setExportFormat("json"); setExportOpen(true)
+          setRoundTripTarget(null); setExportFormat("json")
         }
       }} onOpenChange={(open) => { if (!open) setRoundTripTarget(null) }} onApply={(edits) => { onApplyEdits(edits); toast.success(`Updated ${edits.length} ${edits.length === 1 ? "mistake" : "mistakes"}`) }} /> : null}
       {bulkEditOpen ? <MistakeBulkEditDialog mistakes={data.mistakes} current={browsedMistakes} selected={selectedMistakes} attempts={data.attempts} onOpenChange={setBulkEditOpen} onApply={onApplyEdits} /> : null}

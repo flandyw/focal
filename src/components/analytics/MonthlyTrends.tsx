@@ -58,7 +58,8 @@ export function MonthlyTrends({ points, attempts, periodEnd }: {
     const rows = keys.map((key) => {
       const [year, month] = key.split("-").map(Number)
       // The last month only counts days up to the period end.
-      const days = key === keys[MONTHS - 1] ? end.getDate() : new Date(year, month, 0).getDate()
+      const monthDays = new Date(year, month, 0).getDate()
+      const days = key === keys[MONTHS - 1] ? end.getDate() : monthDays
       const monthPoints = points.filter((point) => point.date.startsWith(key))
       const bySubject: Record<string, number> = {}
       for (const point of monthPoints) {
@@ -72,6 +73,7 @@ export function MonthlyTrends({ points, attempts, periodEnd }: {
       const top = Object.entries(bySubject).sort((a, b) => b[1] - a[1])[0]?.[0]
       return {
         key, label: monthLabel(key), minutes, days, studyDays,
+        totalAt: days < monthDays ? end.toLocaleDateString("en-AU", { day: "numeric", month: "long", year: "numeric" }) : `End of ${monthLabel(key, true)}`,
         ...Object.fromEntries(Object.entries(bySubject).map(([k, m]) => [k, m / 60])),
         consistency: Math.round(studyDays / days * 100),
         perDay: studyDays ? minutes / studyDays / 60 : 0,
@@ -82,9 +84,10 @@ export function MonthlyTrends({ points, attempts, periodEnd }: {
         top: top ? subjects.find((subject) => subject.key === top)!.id : null,
       }
     })
-    // Hide empty months before any activity, but keep at least half a year for context.
+    // Hide empty months before any activity, but keep at least half a year for context. Study from before the
+    // window still carries into the running total, so it alone keeps the last half year visible.
     const first = rows.findIndex((row) => row.minutes > 0 || row.papers > 0)
-    return { months: rows.slice(first < 0 ? MONTHS : Math.min(first, MONTHS - 6)), subjects, config }
+    return { months: rows.slice(first < 0 ? (before > 0 ? MONTHS - 6 : MONTHS) : Math.min(first, MONTHS - 6)), subjects, config }
   }, [points, attempts, periodEnd])
 
   if (!months.length) return null
@@ -170,7 +173,7 @@ export function MonthlyTrends({ points, attempts, periodEnd }: {
               <CartesianGrid vertical={false} />
               <XAxis dataKey="label" {...axis} interval={0} />
               <YAxis tickFormatter={(h) => `${h}h`} {...axis} />
-              <ChartTooltip content={<ChartTooltipContent labelFormatter={(_, payload) => `End of ${monthLabel(payload[0]?.payload.key, true)}`} formatter={(value, _, item) => <Row label="Total" value={`${formatHours(Math.round(Number(value) * 60))} (+${formatHours(item.payload.minutes)})`} />} />} />
+              <ChartTooltip content={<ChartTooltipContent labelFormatter={(_, payload) => payload[0]?.payload.totalAt} formatter={(value, _, item) => <Row label="Total" value={`${formatHours(Math.round(Number(value) * 60))} (+${formatHours(item.payload.minutes)})`} />} />} />
               <Area dataKey="cumulative" stroke="var(--color-cumulative)" fill="var(--color-cumulative)" fillOpacity={0.12} strokeWidth={2} isAnimationActive={false} />
             </AreaChart>
           </ChartContainer>

@@ -45,10 +45,10 @@ export function MistakeRoundTripDialog({ mistakes, singleMistake = false, onExpo
   function exportJson() { if ((text.trim() || loading) && !singleMistake) setConfirming("export"); else onExport() }
 
   function review() {
+    setFailure(null)
     try {
       setResult(parseMistakeRoundTrip(text, mistakes))
       setSkipped(new Set())
-      setFailure(null)
       setError(null)
     } catch (reviewError) {
       setResult(null)
@@ -81,16 +81,16 @@ export function MistakeRoundTripDialog({ mistakes, singleMistake = false, onExpo
               <input ref={fileInput} hidden type="file" accept=".json,application/json,.txt" aria-label="JSON file" onChange={(event) => {
                   const file = event.target.files?.[0]
                   if (!file) return
-                  // Only the latest read or paste wins; a slow older file must not overwrite it.
+                  // Only the latest read or paste wins; a failed read keeps the current text editable; a slow older file must not overwrite it.
                   const request = ++reads.current
                   // Drop the old preview now so it can't be applied while the new file loads.
-                  setResult(null); setError(null); setLoading(true)
+                  setResult(null); setError(null); setFailure(null); setLoading(true)
                   void file.text().then((content) => { if (request === reads.current) { setText(content); setLoading(false) } }, () => { if (request === reads.current) { setError("Could not read that file. Try again or paste its contents."); setLoading(false) } })
                   event.target.value = ""
                 }} />
             </div>
             <Textarea id="mistake-roundtrip-json" rows={6} className="font-mono text-xs" spellCheck={false} placeholder='{"mistakes":[{"id":"…","correction":"…"}]}'
-              value={text} onChange={(event) => { reads.current++; setText(event.target.value); setResult(null); setError(null); setLoading(false) }} aria-invalid={error ? true : undefined} aria-describedby={error ? "mistake-roundtrip-json-error" : undefined} />
+              value={text} onChange={(event) => { reads.current++; setText(event.target.value); setResult(null); setError(null); setFailure(null); setLoading(false) }} aria-invalid={error ? true : undefined} aria-describedby={error ? "mistake-roundtrip-json-error" : undefined} />
             <p role="status" className="sr-only">{loading ? "Loading file…" : ""}</p>
             {error ? <FieldError id="mistake-roundtrip-json-error">{error}</FieldError> : <FieldDescription>Only question label, question text, what went wrong, improved response and topic are replaced. Blank fields are ignored.</FieldDescription>}
           </Field>

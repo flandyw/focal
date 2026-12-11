@@ -7,7 +7,7 @@ import type { ReactNode } from"react"
 import { motion, AnimatePresence, useReducedMotion } from"framer-motion"
 import { Button } from "../ui/button"
 import { PageHeader } from "../page-header"
-import { Meter, Panel, StatGrid, StatTile } from "../workspace-layout"
+import { Panel, StatGrid, StatTile } from "../workspace-layout"
 import { Input } from "../ui/input"
 import { Label } from "../ui/label"
 import {
@@ -25,7 +25,7 @@ import {
 import type { Project, StudySession } from"../../lib/types"
 import type { ExamAttempt } from "../../lib/exam-data"
 import { cn, getSessionEffectiveMinutes, getSessionSubjectIds, getSubjectById } from"../../lib/progress-utils"
-import { CalendarCheck, CalendarDays, ChartNoAxesCombined, ChevronLeft, ChevronRight, Clock, Download, Flame, Gauge } from "lucide-react"
+import { CalendarDays, ChevronLeft, ChevronRight, Download } from "lucide-react"
 import { getSubjectColor } from"../../lib/progress-chart-theme"
 import { useTickingNow } from "../../hooks/use-ticking-now"
 import { downloadExamFile } from "../../lib/host"
@@ -359,7 +359,7 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  return (
  <div className="h-full">
  <div className="space-y-8">
- <PageHeader icon={ChartNoAxesCombined} title="Progress" description="Study habits and exam results." />
+ <PageHeader title="Progress" />
  {weeklyReview}
  <div className="h-72 rounded-lg border"><EmptyAnalytics onNewSession={onNewSession} onLogExam={onLogExam} /></div>
  </div>
@@ -383,7 +383,7 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  >
  {/* Header row */}
  <motion.div variants={staggerItem}>
- <PageHeader icon={ChartNoAxesCombined} title="Progress" description="Study habits and exam results.">
+ <PageHeader title="Progress">
 <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 max-sm:w-full">
  <Button
  type="button"
@@ -430,7 +430,6 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  comparison={periodComparison}
  range={periodDays}
  filterActive={isFilterActive}
- spark={filteredConsistency.days.map((day) => day.minutes)}
  />
  </motion.div>
 
@@ -587,7 +586,7 @@ function RangeToggle({
  transition={
  reduceMotion
  ? REDUCED_TRANSITION
- : { type:"spring", stiffness: 520, damping: 34, mass: 0.65 }
+ : { duration: MOTION_DURATION.fast, ease: MOTION_EASE }
  }
  className={cn(
 "border-b-2 border-transparent px-1 py-2 text-xs font-medium whitespace-nowrap transition-colors",
@@ -616,7 +615,6 @@ function KpiStrip({
  comparison,
  range,
  filterActive,
- spark,
 }: {
  totalMinutes: number
  dailyAverage: number
@@ -628,14 +626,13 @@ function KpiStrip({
  comparison: ReturnType<typeof getStudyPeriodComparison>
  range: AnalyticsDays
  filterActive: boolean
- spark: number[]
 }) {
  return (
  <StatGrid>
- <StatTile icon={Clock} label="Total time" value={formatMinutesShort(totalMinutes)} hint={formatComparison(comparison, range, filterActive)} spark={spark} />
- <StatTile icon={Gauge} label="Daily average" value={formatMinutesLong(dailyAverage)} hint={filterActive ? "Filtered subjects" : "Including days off"} />
- <StatTile icon={CalendarCheck} tone="success" label="Days studied" value={`${daysStudied} / ${totalDays}`} hint={<Meter value={daysStudied} max={totalDays} barClassName="bg-success" />} />
- <StatTile icon={Flame} tone={currentStreak ? "warning" : "default"} label={streakLabel} value={`${currentStreak}d`} hint={`Best ${longestStreak}d`} />
+ <StatTile label="Total time" value={formatMinutesShort(totalMinutes)} hint={formatComparison(comparison, range, filterActive)} />
+ <StatTile label="Daily average" value={formatMinutesLong(dailyAverage)} hint={filterActive ? "Filtered subjects" : "Including days off"} />
+ <StatTile tone="success" label="Days studied" value={`${daysStudied} / ${totalDays}`} hint="Days with recorded study" />
+ <StatTile tone={currentStreak ? "warning" : "default"} label={streakLabel} value={`${currentStreak}d`} hint={`Best ${longestStreak}d`} />
  </StatGrid>
  )
 }
@@ -743,7 +740,7 @@ function FilterChip({
  transition={
  reduceMotion
  ? REDUCED_TRANSITION
- : { type:"spring", stiffness: 520, damping: 34, mass: 0.65 }
+ : { duration: MOTION_DURATION.fast, ease: MOTION_EASE }
  }
  className={cn(
 "inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-xs border px-2.5 py-1 text-xs font-medium transition-colors pointer-fine:min-h-0",

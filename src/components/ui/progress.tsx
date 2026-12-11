@@ -40,7 +40,7 @@ function ProgressIndicator({
 }: ProgressPrimitive.Indicator.Props) {
   return (
     <ProgressPrimitive.Indicator
-      className={cn("h-full bg-primary transition-[width] duration-300 motion-reduce:transition-none", className)}
+      className={cn("h-full bg-primary transition-colors duration-300 motion-reduce:transition-none", className)}
       {...props}
     />
   )

@@ -1,6 +1,5 @@
-import { StudyLandscape } from "./study-landscape"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { CalendarClock, Check, Clock, Copy, Flame, HeartHandshake, Link2, LogIn, Pencil, Plus, Radio, Settings2, Sigma, Trash2, Trophy, UserPlus, UsersRound } from "lucide-react"
+import { Check, Copy, Flame, HeartHandshake, Link2, LogIn, Pencil, Plus, Settings2, Trash2, UserPlus } from "lucide-react"
 import { differenceInCalendarDays, format, formatDistanceToNow, subDays } from "date-fns"
 import { toast } from "sonner"
 import { Button } from "./ui/button"
@@ -352,16 +351,19 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
   if (!signedIn) {
     return (
       <WorkspacePage>
-        <PageHeader icon={UsersRound} title="Friends" />
-        <section className="relative isolate overflow-hidden rounded-xl bg-primary/10 p-6 sm:p-10">
-          <div className="pointer-events-none absolute inset-0 max-md:opacity-35"><StudyLandscape /></div>
-          <div className="relative max-w-sm">
+        <PageHeader title="Friends" />
+        <section className="rounded-xl border bg-card p-6 sm:p-8">
+          <div className="max-w-lg">
             <h2 className="font-heading text-3xl font-semibold tracking-tight">Study together</h2>
-            <p className="my-4 max-w-[28ch] text-sm leading-relaxed">See who’s studying, join a session and send a cheer.</p>
+            <p className="my-4 max-w-md text-sm leading-relaxed">See who’s studying and join a session</p>
             <Button onClick={onSignIn}><LogIn />Sign in to add friends</Button>
           </div>
         </section>
-        <div className="grid gap-3 sm:grid-cols-3">{([[Radio,"Live sessions","Start a timer with a friend."],[UsersRound,"Study groups","Keep track of your classmates."],[Trophy,"Leaderboard","Compare study time over a day or week."]] as const).map(([Icon,title,body]) => <div key={title} className="rounded-xl border p-5"><Icon className="mb-4 size-5 text-primary"/><h3 className="font-semibold">{title}</h3><p className="mt-1 text-sm text-muted-foreground">{body}</p></div>)}</div>
+        <dl className="divide-y">{[
+          ["Live sessions","Start a timer with a friend"],
+          ["Study groups","Keep track of your classmates"],
+          ["Leaderboard","Compare daily or weekly study time"],
+        ].map(([title,body]) => <div key={title} className="grid gap-1 px-2 py-4 text-sm sm:grid-cols-[12rem_1fr]"><dt className="font-medium">{title}</dt><dd className="text-muted-foreground">{body}</dd></div>)}</dl>
       </WorkspacePage>
     )
   }
@@ -402,7 +404,6 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
     : `you lead by ${duration((me.score - board[1].score) * 60_000)}`
 
   const days = PERIOD_DAYS[period]
-  const sparkDays = Math.max(14, days)
   const others = board.filter(({ person }) => person.status !== "me")
   const mine = me?.stats.period[period] ?? 0
   // The period just before this one; twelve weeks is all the history there is, so it has none.
@@ -413,7 +414,7 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
 
   return (
     <WorkspacePage>
-      <PageHeader icon={UsersRound} title="Friends" description="See who’s studying, keep each other going.">
+      <PageHeader title="Friends">
         <Button variant="outline" onClick={() => setDialog("profile")}><Settings2 />Profile & sharing</Button>
         <Button onClick={() => setDialog("add")}><UserPlus />Add friend</Button>
       </PageHeader>
@@ -423,7 +424,7 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
         <Button variant="outline" size="sm" onClick={() => void load()}>Try again</Button>
       </div> : null}
 
-      {requests.length ? <Panel flush id="friend-requests" icon={UserPlus} title={`Requests${incoming ? ` · ${incoming} to answer` : ""}`}>
+      {requests.length ? <Panel flush id="friend-requests" title={`Requests${incoming ? ` · ${incoming} to answer` : ""}`}>
         <ul className="divide-y">
           {requests.map((person) => <li key={person.user_id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm sm:px-5">
             <PersonAvatar person={person} />
@@ -452,22 +453,22 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
           </div>
         </div>
         {loading ? <StatGrid className={TILE_GRID}>{[0, 1, 2, 3, 4, 5].map((index) => <Skeleton key={index} className="h-28 motion-reduce:animate-none" />)}</StatGrid> : me ? <StatGrid className={TILE_GRID}>
-          <StatTile icon={Radio} tone={studying.length ? "success" : "default"} label="Studying now" value={<>{studying.length}<span className="text-base font-medium text-muted-foreground"> / {board.length}</span></>} hint={studying.map(({ person }) => person.status === "me" ? "You" : personName(person)).join(", ") || "No one right now"} />
-          <StatTile icon={Trophy} label={`Your rank · ${PERIOD_LABEL[period].toLowerCase()}`} value={<>#{me.rank}<span className="text-base font-medium text-muted-foreground"> of {board.length}</span></>} hint={standing ? standing[0].toUpperCase() + standing.slice(1) : "Add a friend to compete"} />
-          <StatTile icon={Clock} label="Your study time" value={duration(mine)} delta={period !== "today" && previous >= 60_000 ? <Delta value={Math.round((mine - previous) / previous * 100)} suffix="%" /> : undefined}
+          <StatTile tone={studying.length ? "success" : "default"} label="Studying now" value={<>{studying.length}<span className="text-base font-medium text-muted-foreground"> / {board.length}</span></>} hint={studying.map(({ person }) => person.status === "me" ? "You" : personName(person)).join(", ") || "No one right now"} />
+          <StatTile label={`Your rank · ${PERIOD_LABEL[period].toLowerCase()}`} value={<>#{me.rank}<span className="text-base font-medium text-muted-foreground"> of {board.length}</span></>} hint={standing ? standing[0].toUpperCase() + standing.slice(1) : "Add a friend to compete"} />
+          <StatTile label="Your study time" value={duration(mine)} delta={period !== "today" && previous >= 60_000 ? <Delta value={Math.round((mine - previous) / previous * 100)} suffix="%" /> : undefined}
             hint={period === "today" ? `Yesterday: ${duration(previous)}` : period === "quarter" ? `${duration(mine / days)} a day on average` : `Before that: ${duration(previous)}`}
-            spark={mine ? Array.from({ length: sparkDays }, (_, index) => me.stats.day(sparkDays - 1 - index)) : undefined} onClick={() => setSelectedId(me.person.user_id)} />
-          <StatTile icon={UsersRound} label="Friends’ average" value={others.length ? duration(friendsAverage) : "—"} hint={!others.length ? "Add a friend to compare" : Math.abs(mine - friendsAverage) < 60_000 ? "You’re level with it" : `You’re ${duration(Math.abs(mine - friendsAverage))} ${mine > friendsAverage ? "ahead" : "behind"}`} />
-          <StatTile icon={Flame} tone={me.stats.streak ? "warning" : "default"} label="Your streak" value={`${me.stats.streak}d`} hint={!topStreak.stats.streak ? "Study today to start one" : me.stats.streak >= topStreak.stats.streak ? "Longest on the list" : `${personName(topStreak.person)} leads with ${topStreak.stats.streak}d`} />
-          <StatTile icon={Sigma} label="Combined time" value={duration(combined)} hint={`${board.filter(({ score }) => score > 0).length} of ${board.length} studied`}
-            spark={combined ? Array.from({ length: sparkDays }, (_, index) => board.reduce((sum, { stats }) => sum + stats.day(sparkDays - 1 - index), 0)) : undefined} />
+            onClick={() => setSelectedId(me.person.user_id)} />
+          <StatTile label="Friends’ average" value={others.length ? duration(friendsAverage) : "—"} hint={!others.length ? "Add a friend to compare" : Math.abs(mine - friendsAverage) < 60_000 ? "You’re level with it" : `You’re ${duration(Math.abs(mine - friendsAverage))} ${mine > friendsAverage ? "ahead" : "behind"}`} />
+          <StatTile tone={me.stats.streak ? "warning" : "default"} label="Your streak" value={`${me.stats.streak}d`} hint={!topStreak.stats.streak ? "Study today to start one" : me.stats.streak >= topStreak.stats.streak ? "Longest on the list" : `${personName(topStreak.person)} leads with ${topStreak.stats.streak}d`} />
+          <StatTile label="Combined time" value={duration(combined)} hint={`${board.filter(({ score }) => score > 0).length} of ${board.length} studied`}
+            />
         </StatGrid> : null}
       </div>
 
 
 
       <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <Panel flush id="friends-board" icon={Trophy} title="Leaderboard" description={period === "today" ? "Study time today" : `Study time over the last ${PERIOD_LABEL[period]}`} className="self-start">
+        <Panel flush id="friends-board" title="Leaderboard" description={period === "today" ? "Study time today" : `Study time over the last ${PERIOD_LABEL[period]}`} className="self-start">
           {loading ? <div role="status" className="grid gap-2 p-4"><span className="sr-only">Loading friends</span>{[0, 1, 2].map((index) => <Skeleton key={index} className="h-14 motion-reduce:animate-none" />)}</div> : null}
           {board.length ? <ol className="min-w-0 divide-y">
             {board.map(({ person, stats, rank }) => {
@@ -502,7 +503,7 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
         </Panel>
 
         <aside className="grid min-w-0 content-start gap-4 md:grid-cols-2 xl:grid-cols-1">
-          <Panel id="friends-cheers" icon={HeartHandshake} title="Cheers" action={
+          <Panel id="friends-cheers" title="Cheers" action={
           <Select value={cheerMessage} onValueChange={(value) => { if (value) setCheerMessage(value) }}>
             <SelectTrigger size="sm" aria-label="Message sent with your cheers"><SelectValue>{cheerMessage === "none" ? "No message" : cheerMessage}</SelectValue></SelectTrigger>
             <SelectContent>{CHEER_MESSAGES.map((message) => <SelectItem key={message} value={message}>{message}</SelectItem>)}<SelectItem value="none">No message</SelectItem></SelectContent>
@@ -518,7 +519,7 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
             </div>
           </Panel>
 
-          <Panel id="friends-groups" icon={UsersRound} title="Groups" action={<Button size="sm" variant="outline" disabled={!me} onClick={() => setEditing({ id: null, name: "", hours: "", members: [] })}><Plus />New group</Button>}>
+          <Panel id="friends-groups" title="Groups" action={<Button size="sm" variant="outline" disabled={!me} onClick={() => setEditing({ id: null, name: "", hours: "", members: [] })}><Plus />New group</Button>}>
             <div className="grid gap-3">
               {groups.length ? groups.map((entry) => {
                 const members = entry.members.filter((id) => people.some((person) => person.user_id === id && (person.status === "me" || person.status === "friend")))
@@ -541,7 +542,7 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
             </div>
           </Panel>
 
-          {exams.length ? <Panel id="friends-exams" icon={CalendarClock} title="Upcoming exams">
+          {exams.length ? <Panel id="friends-exams" title="Upcoming exams">
             <div className="grid gap-3">
               {exams.map((entry, index) => {
                 const days = Math.max(0, differenceInCalendarDays(new Date(entry.starts), now))

@@ -143,12 +143,12 @@ export function AppearanceSettings() {
         <TabsTrigger value="themes">Style</TabsTrigger><TabsTrigger value="type">Text</TabsTrigger><TabsTrigger value="layout">Layout</TabsTrigger><TabsTrigger value="sidebar">Navigation</TabsTrigger>
       </TabsList>
       <TabsContent value="themes">
-        <Setting title="Colour mode" description="Choose a mode or follow your device’s appearance.">
+        <Setting title="Colour mode" description="Use a fixed mode or follow your device">
           <div role="group" aria-label="Colour mode" className="flex flex-wrap gap-1">{[{ value: "light", label: "Light", icon: Sun }, { value: "dark", label: "Dark", icon: Moon }, { value: "system", label: "System", icon: Monitor }].map(({ value, label, icon: Icon }) => <Button key={value} size="sm" variant={theme === value ? "secondary" : "outline"} aria-pressed={theme === value} onClick={() => setTheme(value)}><Icon />{label}</Button>)}</div>
         </Setting>
         <section className="border-b py-5">
-          <h3 className="text-sm font-semibold">Presets</h3><p className="mt-1 text-sm text-muted-foreground">Set colours, headings and corners together.</p>
-          <div className="mt-3 grid grid-cols-3 gap-2 sm:gap-3 xl:grid-cols-6">
+          <h3 className="text-sm font-semibold">Presets</h3><p className="mt-1 text-sm text-muted-foreground">Colours, headings and corners</p>
+          <div className="mt-3 grid grid-cols-3 gap-3 xl:grid-cols-6">
             {styles.map((style) => {
               const surface = SURFACE_THEMES.find((item) => item.id === style.surface)!
               const colour = ACCENT_THEMES.find((item) => item.id === style.accent)!.swatch
@@ -166,8 +166,8 @@ export function AppearanceSettings() {
           <div role="group" aria-label="Accent" className="flex flex-wrap gap-2">{ACCENT_THEMES.map((item) =>
             <button key={item.id} type="button" aria-label={item.label} title={item.label} aria-pressed={!appearance.customAccent && item.id===accent} className="grid size-9 place-items-center rounded-full text-white outline-offset-2 aria-pressed:outline-2 aria-pressed:outline-primary" style={{background:item.swatch}} onClick={() => selectAccent(item.id)}>{!appearance.customAccent && item.id===accent && <Check className="size-4" />}</button>)}</div>
         </Setting>
-        <ChoiceSetting title="Daily goal artwork" description="Choose the background on Today." field="artwork" options={[{value:"landscape",label:"Mountains"},{value:"grid",label:"Dots"},{value:"plain",label:"None"}]} />
-        <Setting title="Background" description="Change the surface without changing your accent.">
+        <ChoiceSetting title="Daily goal artwork" description="Shown on Today" field="artwork" options={[{value:"landscape",label:"Mountains"},{value:"grid",label:"Dots"},{value:"plain",label:"None"}]} />
+        <Setting title="Background" description="Keeps your accent colour">
           <div className="grid max-w-full grid-cols-2 gap-2 sm:grid-cols-3">{SURFACE_THEMES.map((surface) => <Button key={surface.id} size="sm" variant={appearance.surface===surface.id?"secondary":"outline"} aria-pressed={appearance.surface===surface.id} onClick={() => updateAppearance({surface:surface.id})}><span className="size-4 rounded-full border" style={{background: "light-dark("+surface.background+", "+surface.darkBackground+")"}}/>{surface.label}</Button>)}</div>
         </Setting>
         <ColourSetting title="Custom accent" description="Choose any colour. Focal adjusts its contrast for readable text in both modes." value={appearance.customAccent} fallback={accentColour} onChange={(customAccent) => updateAppearance({ customAccent })} />

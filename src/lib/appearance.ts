@@ -4,7 +4,7 @@ import { NAVIGATION_GROUPS } from "./navigation"
 
 export const SURFACE_THEMES = [
   { id: "focal", label: "Focal", description: "The original warm green", background: "#f6f4ee", sidebar: "#eeeee5", darkBackground: "#191e1b", darkSidebar: "#161c18" },
-  { id: "paper", label: "Paper", description: "Clean, neutral whites", background: "#ffffff", sidebar: "#f6f8fc", darkBackground: "#12161f", darkSidebar: "#161b26" },
+  { id: "paper", label: "Paper", description: "Clean, neutral whites", background: "#ffffff", sidebar: "#f7f8fa", darkBackground: "#12161f", darkSidebar: "#161b26" },
   { id: "sand", label: "Sand", description: "A softer, warmer workspace", background: "#f5efe5", sidebar: "#eae1d2", darkBackground: "#211e19", darkSidebar: "#1b1814" },
   { id: "forest", label: "Forest", description: "Quiet green surfaces", background: "#edf3ee", sidebar: "#dfe9e0", darkBackground: "#18221c", darkSidebar: "#131d17" },
   { id: "slate", label: "Slate", description: "Cool blue-grey surfaces", background: "#f0f3f7", sidebar: "#e0e6ee", darkBackground: "#191f29", darkSidebar: "#141a23" },

@@ -1,6 +1,6 @@
 import { normaliseScalingStudyName, type ScalingReference } from "../lib/scaling"
 import { useMemo, useState, type FormEvent } from "react"
-import { Archive, CalendarClock, CalendarPlus, CircleCheck, Flag, Gauge, Pencil, Plus, Target } from "lucide-react"
+import { Archive, CalendarClock, CalendarPlus, Pencil, Plus } from "lucide-react"
 import { toast } from "sonner"
 import { Badge } from "./ui/badge"
 import { Button } from "./ui/button"
@@ -199,17 +199,17 @@ export function GoalsPage({ data, references, subjects, scopedSubject, onChange,
 
   return (
     <WorkspacePage>
-      <PageHeader icon={Target} title="Goals" description="Track your scores against a deadline.">
+      <PageHeader title="Goals">
         {progress.length > 0 && <Button aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? "Cancel" : <><Plus />New goal</>}</Button>}
       </PageHeader>
       {progress.length ? <StatGrid>
-        <StatTile icon={Flag} label="Active goals" value={progress.length} hint={archivedGoals.length ? `${archivedGoals.length} archived` : undefined} />
-        <StatTile icon={CircleCheck} tone="success" label="Reached" value={`${reached} / ${progress.length}`} hint={reached === progress.length ? "All targets met" : `${progress.length - reached} still open`} />
-        <StatTile icon={Gauge} label="Avg. progress" value={averageProgress === null ? "—" : `${averageProgress}%`} hint={averageProgress === null ? "No baselines yet" : "With baselines"} />
-        <StatTile icon={CalendarClock} tone={nextDeadline != null && nextDeadline <= 14 ? "warning" : "default"} label="Next deadline" value={nextDeadline == null ? "—" : nextDeadline === 0 ? "Today" : `${nextDeadline}d`} hint={nextDeadline == null ? "No open deadlines" : undefined} />
+        <StatTile label="Active goals" value={progress.length} hint={archivedGoals.length ? `${archivedGoals.length} archived` : undefined} />
+        <StatTile tone="success" label="Reached" value={`${reached} / ${progress.length}`} hint={reached === progress.length ? "All targets met" : `${progress.length - reached} still open`} />
+        <StatTile label="Avg. progress" value={averageProgress === null ? "—" : `${averageProgress}%`} hint={averageProgress === null ? "No baselines yet" : "With baselines"} />
+        <StatTile tone={nextDeadline != null && nextDeadline <= 14 ? "warning" : "default"} label="Next deadline" value={nextDeadline == null ? "—" : nextDeadline === 0 ? "Today" : `${nextDeadline}d`} hint={nextDeadline == null ? "No open deadlines" : undefined} />
       </StatGrid> : null}
       {(!progress.length || adding) && (
-      <Panel icon={Plus} title={progress.length || archivedGoals.length ? "Set a goal" : "Set your first goal"} id="set-goal-heading">
+      <Panel title={progress.length || archivedGoals.length ? "Set a goal" : "Set your first goal"} id="set-goal-heading">
         <form className="grid gap-4 sm:grid-cols-2 xl:grid-cols-12 xl:items-end" onSubmit={(event) => { event.preventDefault(); addGoal() }}>
           <p id="goal-evidence" className="col-span-full text-sm text-muted-foreground">{baselineHint(kind)}</p>
           <Field className={kind === "atar" ? "xl:col-span-3" : "xl:col-span-2"}><FieldLabel htmlFor="goal-kind">Measure</FieldLabel><Select value={kind} onValueChange={(value) => { const next = (value ?? "exam-percentage") as StudyGoalKind; setKind(next); setTarget(next === "study-score" ? 40 : next === "atar" ? 90 : 80); setError(null) }}><SelectTrigger id="goal-kind" className="w-full" aria-describedby="goal-evidence"><SelectValue>{kindLabel(kind)}</SelectValue></SelectTrigger><SelectContent><SelectItem value="exam-percentage">Exam average</SelectItem><SelectItem value="study-score">Raw study score</SelectItem>{!scopedSubject ? <SelectItem value="atar">ATAR</SelectItem> : null}</SelectContent></Select></Field>
@@ -234,7 +234,7 @@ export function GoalsPage({ data, references, subjects, scopedSubject, onChange,
         // A real gap below display precision reads "<0.1", never "0.0".
         const gap = item.gap === null ? "" : Number(item.gap.toFixed(digits)) === 0 ? `<${(10 ** -digits).toFixed(digits)}` : item.gap.toFixed(digits)
         const status = expired ? "Expired" : achieved ? "Reached" : item.gap === null ? "Needs baseline" : `${gap} to go`
-        return <Card key={goal.id} className="focal-tile gap-4 border-t-4 border-t-primary/60">
+        return <Card key={goal.id} className="focal-tile gap-4 border-border">
           <CardHeader>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">

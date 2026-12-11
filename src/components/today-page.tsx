@@ -146,17 +146,17 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-x-4 gap-y-0.5 sm:flex-row sm:items-baseline">
           <h1 className="focal-page-title">Today</h1>
-          <time dateTime={today} className="text-[0.8125rem] text-muted-foreground sm:text-base">
+          <time dateTime={today} className="text-sm text-muted-foreground sm:text-base">
             <span className="hidden @sm:inline">{currentTime.toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long" })}</span>
             <span className="@sm:hidden">{currentTime.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" })}</span>
           </time>
         </div>
-        <Button onClick={() => focusSession ? onStartFocus(undefined, focusSession.title, focusSession.id) : onStartFocus(undefined, "")} title={focusSession?.title} className="gap-2 shadow-xs max-sm:px-3">
+        <Button onClick={() => focusSession ? onStartFocus(undefined, focusSession.title, focusSession.id) : onStartFocus(undefined, "")} title={focusSession?.title} className="gap-2 max-sm:px-3">
           <Play aria-hidden className="size-3.5 fill-current" />{focusSession ? isRunning(focusSession) ? "Open timer" : "Resume study" : "Start studying"}
         </Button>
       </header>
 
-      <section aria-label="Study time today" className="relative isolate overflow-hidden rounded-xl bg-primary/[0.075] px-5 py-4 sm:px-7 sm:py-5">
+      <section aria-label="Study time today" className="relative isolate overflow-hidden rounded-xl bg-primary/[0.075] px-5 py-4 sm:px-6 sm:py-5">
         <StudyLandscape />
         <div className="relative flex w-fit flex-col items-start">
           <StudyTargetPopover preferences={preferences} onChange={(value) => onChange((current) => {
@@ -191,14 +191,14 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
                   {item.kind === "task" ? <Checkbox className="size-5 rounded-full" aria-label={item.title} checked={complete} onCheckedChange={(checked) => onChange((current) => setTaskStatus(current, item.id, checked ? "completed" : "planned"))} />
                     : complete ? <Check aria-label="Completed" className="size-5 shrink-0 text-success" /> : <CalendarDays aria-hidden className="size-5 shrink-0 text-muted-foreground" />}
                   <div className="min-w-0 flex-1">
-                    <p className={cn("text-sm font-semibold wrap-anywhere sm:text-[0.9375rem]", complete && "text-muted-foreground line-through")}>{item.title}</p>
+                    <p className={cn("text-sm font-medium wrap-anywhere sm:text-[0.9375rem]", complete && "text-muted-foreground line-through")}>{item.title}</p>
                     <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
                       {item.kind === "task" && item.subject && <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: subjectColor(item.subject) }} />}
                       <span className="wrap-anywhere">{"startTime" in item && item.startTime ? `${item.startTime} · ` : ""}{detail}</span>
                     </p>
                   </div>
                   <span className="shrink-0 text-xs text-muted-foreground tabular-nums sm:text-sm">{item.minutes ? hours(item.minutes) : ""}</span>
-                  {start ? <Button variant="secondary" size="icon-sm" className="size-8 rounded-full hover:bg-primary hover:text-primary-foreground" title={action} aria-label={`${action} ${item.title}`} onClick={start}><Play className="size-3.5 fill-current" /></Button>
+                  {start ? <Button variant="secondary" size="icon-sm" className="size-9 rounded-md bg-transparent text-muted-foreground hover:bg-accent hover:text-primary" title={action} aria-label={`${action} ${item.title}`} onClick={start}><Play className="size-3.5 fill-current" /></Button>
                     : item.kind === "task" ? <span aria-hidden className="w-8 pointer-coarse:w-11" />
                     : <Button variant="ghost" size="icon-sm" className="size-8" aria-label={`Open ${item.title}`} onClick={() => item.kind === "sac" ? onOpenSac(item.id) : item.kind === "logged-exam" ? onOpenAttempt(item.id) : onNavigate("calendar")}><ChevronRight /></Button>}
                 </li>
@@ -217,22 +217,22 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
             {papers.length ? <ul className="divide-y px-4 pb-2 sm:px-6">{papers.map(({ attempt, score, delta }) => (
               <li key={attempt.id}>
                 <button className="focal-row-action flex w-full items-center gap-3 rounded-md py-3 text-left text-sm" onClick={() => onOpenAttempt(attempt.id)}>
-                  <FileText aria-hidden className="hidden size-5 shrink-0 text-muted-foreground sm:block" />
+                  <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: subjectColor(attempt.subject) }} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold">{attempt.title || `${attempt.provider} ${attempt.examYear} ${attempt.paper}`}</span>
                     <span className="block truncate text-xs text-muted-foreground">{attempt.subject} · {parseISO(attempt.completedAt).toLocaleDateString("en-AU", { day: "numeric", month: "short" })}</span>
                   </span>
                   <span className="font-semibold tabular-nums">{score}%</span>
-                  <span title="Change from your previous paper in this subject" className="flex w-12 justify-end text-xs text-muted-foreground">{delta == null ? "New" : <Delta value={delta} />}</span>
+                  <span title="Percentage points since your previous paper in this subject" className="flex w-16 justify-end text-xs text-muted-foreground">{delta == null ? "New" : <Delta value={delta} suffix=" pp" />}</span>
                 </button>
               </li>
             ))}</ul> : <EmptyState icon={FileText} title="No marked papers yet" action={<Button size="sm" variant="outline" onClick={() => onNavigate("exams")}>Open Practice</Button>} />}
           </section>
         </div>
         <div className="contents @3xl:grid @3xl:min-w-0 @3xl:grid-cols-1 @3xl:gap-6">
-          <button className={cn(section, "focal-row-action flex items-center gap-3 p-4 text-left sm:p-5", dueMistakes && "bg-primary/[0.035] border-primary/20")} onClick={onReview}>
-            <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent text-primary"><Layers aria-hidden className="size-5" /></span>
-            <span className="flex-1 text-sm font-semibold">{dueMistakes ? `${count(dueMistakes, "mistake")} to review` : "Reviews complete"}</span>
+          <button className={cn(section, "focal-row-action flex items-center gap-3 p-4 text-left sm:p-5")} onClick={onReview}>
+            <span className="grid size-5 shrink-0 place-items-center text-muted-foreground"><Layers aria-hidden className="size-5" /></span>
+            <span className="flex-1 text-sm font-medium">{dueMistakes ? `${count(dueMistakes, "mistake")} to review` : "Reviews complete"}</span>
             <ArrowRight className="size-4 text-primary" />
           </button>
           <section className={cn(section, "order-2 @3xl:order-none")} aria-labelledby="today-week">
@@ -252,10 +252,10 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
                   return <li key={index} className="flex h-full flex-1 flex-col items-center justify-end gap-2" title={label}>
                     <span className="sr-only">{label}</span>
                     <div className="relative flex w-full flex-1 items-end justify-center">
-                      <div className={cn("focal-bar w-2/3 max-w-8 rounded-t-md", index === 6 ? "bg-primary" : day.minutes ? "bg-primary/35" : "bg-muted")} style={{ height: `${Math.max(3, (day.minutes / peak) * 95)}%` }} />
+                      <div className={cn("focal-bar w-2/3 max-w-8 rounded-t-sm", index === 6 ? "bg-primary" : day.minutes ? "bg-foreground/20" : "bg-muted")} style={{ height: `${Math.max(3, (day.minutes / peak) * 95)}%` }} />
                       {!!target && <span aria-hidden className="absolute -inset-x-1 border-t border-dashed border-muted-foreground/50" style={{ bottom: `${(target / peak) * 95}%` }} />}
                     </div>
-                    <span aria-hidden className={cn("text-xs text-muted-foreground", index === 6 && "font-bold text-primary")}>{day.date.toLocaleDateString(undefined, { weekday: "short" })}</span>
+                    <span aria-hidden className={cn("text-xs text-muted-foreground", index === 6 && "font-semibold text-primary")}>{day.date.toLocaleDateString(undefined, { weekday: "short" })}</span>
                   </li>
                 })}
               </ol>
@@ -272,7 +272,7 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
               const date = parseISO(item.date)
               return <li key={`${item.kind}:${item.id}`}>
                 <button className="focal-row-action flex w-full items-center gap-3 rounded-md py-3 text-left text-sm" onClick={() => item.kind === "SAC" ? onOpenSac(item.id) : onNavigate("exams")}>
-                  <time dateTime={item.date} className="flex size-11 shrink-0 flex-col items-center justify-center rounded-md bg-muted text-base leading-5 font-semibold"><span className="text-[0.625rem] leading-4 tracking-wider text-muted-foreground uppercase">{date.toLocaleDateString("en-AU", { month: "short" })}</span>{date.getDate()}</time>
+                  <time dateTime={item.date} className="flex size-11 shrink-0 flex-col items-center justify-center rounded-md bg-muted text-base leading-5 font-semibold"><span className="text-[0.625rem] leading-4 text-muted-foreground ">{date.toLocaleDateString("en-AU", { month: "short" })}</span>{date.getDate()}</time>
                   <span className="min-w-0 flex-1">
                     <span className="block font-semibold wrap-anywhere">{item.label}</span>
                     <span className="text-xs text-muted-foreground">{item.subject} · {item.kind}</span>

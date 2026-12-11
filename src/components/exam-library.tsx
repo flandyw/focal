@@ -229,7 +229,7 @@ export function ExamLibrary({
 
   return (
     <div ref={libraryRef} className="grid gap-5">
-      <PageHeader icon={Library} title="Paper library" description="Find official VCAA papers and examiner reports.">
+      <PageHeader title="Paper library" description="Official VCAA exams and reports">
         {!selectedPaperId ? <Button ref={savedFilterRef} variant={savedOnly ? "secondary" : "outline"} aria-pressed={savedOnly} onClick={() => {
           if (!savedOnly) clearFilters()
           setSavedOnly(!savedOnly)
@@ -241,7 +241,7 @@ export function ExamLibrary({
       {savedOnly && !selectedPaperId ? <p className="text-sm text-muted-foreground">Saved on this device</p> : null}
       {!selectedPaperId ? <div className="flex min-w-0 flex-wrap gap-3 rounded-xl border bg-card p-4 [&>*]:max-w-full">
         <SubjectCombobox subjects={subjects} preferredSubjects={preferredSubjects} value={subject} onValueChange={(value) => { setSubject(value || "all"); resetPaging() }} includeAll className="w-full sm:w-72" placeholder="Search subjects" />
-        <Input type="search" className="order-first min-w-0 w-full sm:flex-1 sm:basis-64" value={query} onChange={(event) => { setQuery(event.target.value); resetPaging() }} placeholder="Search subject, year or paper" aria-label="Search exam library" />
+        <Input type="search" className="order-first min-w-0 w-full sm:flex-1 sm:basis-64" value={query} onChange={(event) => { setQuery(event.target.value); resetPaging() }} placeholder="Search by subject, year or paper" aria-label="Search exam library" />
         <Select value={completion} onValueChange={(value) => { setCompletion((value ?? "all") as CompletionFilter); resetPaging() }}>
           <SelectTrigger className="min-w-0 flex-1 basis-36" aria-label="Filter by completion"><SelectValue>{completion === "todo" ? "Not completed" : completion === "completed" ? "Completed" : "All papers"}</SelectValue></SelectTrigger>
           <SelectContent><SelectItem value="all">All papers</SelectItem><SelectItem value="todo">Not completed</SelectItem><SelectItem value="completed">Completed</SelectItem></SelectContent>
@@ -275,7 +275,7 @@ export function ExamLibrary({
               <Progress value={recentExams.length ? recentCompleted / recentExams.length * 100 : 0} aria-label={`${recentCompleted} of ${recentExams.length} recent official papers completed`} />
               {nextExam && nextPreset ? (
                 <div className="rounded-lg border bg-card p-4">
-                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Recommended next paper</p>
+                  <p className="text-xs font-medium text-muted-foreground">Recommended next paper</p>
                   <p className="mt-1 font-medium">{nextExam.year} · {getVcaaExamPaper(nextExam)}{getVcaaExamProvider(nextExam) === "VCAA NHT" ? " · NHT" : ""}</p>
                   <p className="mt-1 text-sm text-muted-foreground">Uses the official paper title, VCAA-aligned marks, and known reading and writing times.</p>
                   <div className="mt-3 flex flex-wrap gap-2">

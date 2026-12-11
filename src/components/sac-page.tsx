@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react"
-import { CalendarClock, CircleCheck, Clock3, GraduationCap, MoreHorizontal, Pencil, Percent, Play, Plus, Trash2, Trophy } from "lucide-react"
+import { CalendarClock, CircleCheck, Clock3, MoreHorizontal, Pencil, Play, Plus, Trash2 } from "lucide-react"
 import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from "recharts"
 import { SacSheet } from "./sac-sheet"
 import { SacTimer } from "./sac-timer"
@@ -62,13 +62,12 @@ function daysUntil(value: string) {
 
 function SacStatsRow({ records, today }: { records: SacRecord[]; today: string }) {
   const stats = useMemo(() => computeSacStats(records, today), [records, today])
-  const results = useMemo(() => records.filter(isCompletedSac).toSorted((a, b) => (a.completedAt ?? a.scheduledAt).localeCompare(b.completedAt ?? b.scheduledAt)).map((record) => sacPercentage(record)!), [records])
   return (
     <StatGrid>
-      <StatTile icon={CircleCheck} tone="success" label="Completed SACs" value={stats.completed} hint={`${stats.upcoming} upcoming · ${stats.total} tracked`} />
-      <StatTile icon={Percent} label="Weighted average" value={stats.average === null ? "—" : `${stats.average.toFixed(1)}%`} delta={stats.trend !== null && Math.abs(stats.trend) >= 0.5 ? <Delta value={Number(stats.trend.toFixed(1))} suffix=" pp" /> : null} hint={stats.trend === null ? "Weighted by SAC weighting" : "First result to latest"} spark={results} />
-      <StatTile icon={Trophy} label="Best result" value={stats.best === null ? "—" : `${stats.best.toFixed(1)}%`} hint="Strongest completed assessment" />
-      <StatTile icon={Clock3} label="Timed work" value={stats.totalTimedSeconds ? formatDuration(stats.totalTimedSeconds) : "—"} hint="Recorded by the SAC timer" />
+      <StatTile tone="success" label="Completed SACs" value={stats.completed} hint={`${stats.upcoming} upcoming · ${stats.total} tracked`} />
+      <StatTile label="Weighted average" value={stats.average === null ? "—" : `${stats.average.toFixed(1)}%`} delta={stats.trend !== null && Math.abs(stats.trend) >= 0.5 ? <Delta value={Number(stats.trend.toFixed(1))} suffix=" pp" /> : null} hint={stats.trend === null ? "Weighted by SAC weighting" : "First result to latest"} />
+      <StatTile label="Best result" value={stats.best === null ? "—" : `${stats.best.toFixed(1)}%`} hint="Strongest completed assessment" />
+      <StatTile label="Timed work" value={stats.totalTimedSeconds ? formatDuration(stats.totalTimedSeconds) : "—"} hint="Recorded by the SAC timer" />
     </StatGrid>
   )
 }
@@ -234,7 +233,7 @@ export function SacPage({ openTimerRequest = 0, scopedSubject, records, subjects
 
   return (
     <div className="grid gap-5">
-      <PageHeader icon={GraduationCap} title="Assessments" description="School assessments and timed practice.">
+      <PageHeader title="Assessments">
         <Button variant="outline" onClick={() => startTimer()}><Clock3 />Start timer</Button>
         <Button onClick={() => { setEditing(null); setSheetOpen(true) }}><Plus />Add SAC</Button>
       </PageHeader>
@@ -251,8 +250,8 @@ export function SacPage({ openTimerRequest = 0, scopedSubject, records, subjects
               <ol className="divide-y">{upcoming.slice(0,6).map((record,index) => {
                 const remaining = daysUntil(record.scheduledAt)
                 const date = new Date(record.scheduledAt.slice(0,10) + "T12:00:00")
-                return <li key={record.id} className="flex flex-wrap items-center gap-3 px-4 py-4 first:bg-primary/5 sm:gap-5 sm:px-5">
-                  <time dateTime={record.scheduledAt} title={formatDate(record.scheduledAt)} className="grid w-12 shrink-0 place-items-center rounded-lg border bg-card py-1 text-xs font-medium uppercase">
+                return <li key={record.id} className="flex flex-wrap items-center gap-3 px-4 py-4 first:bg-muted/50 sm:gap-5 sm:px-5">
+                  <time dateTime={record.scheduledAt} title={formatDate(record.scheduledAt)} className="grid w-12 shrink-0 place-items-center rounded-lg border bg-card py-1 text-xs font-medium ">
                     {date.toLocaleDateString("en-AU",{month:"short"})}<strong className="text-xl leading-tight">{date.getDate()}</strong>
                   </time>
                   <div className="min-w-0 flex-1">

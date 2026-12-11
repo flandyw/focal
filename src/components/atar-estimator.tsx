@@ -33,6 +33,7 @@ export function AtarEstimator({
   onDeleteEstimate,
   onLogPractice,
   onTargetChange,
+  onLockScore,
 }: {
   data: AppData
   references: AssessmentReference[]
@@ -42,6 +43,7 @@ export function AtarEstimator({
   onDeleteEstimate: (id: string) => void
   onLogPractice: () => void
   onTargetChange: (target: number | null) => void
+  onLockScore: (subject: string, score: number | null) => void
 }) {
   const years = useMemo(() => atarYears(scalingReferences), [scalingReferences])
   // Reopen on the newest saved scenario, the same one the widget shows by default.
@@ -135,6 +137,7 @@ export function AtarEstimator({
         subjects={data.subjects}
         unscaledSubjects={data.subjects.filter((subject) => !matches(subject))}
         onUpdate={updateRow}
+        onLock={onLockScore}
         onAdd={() => setRows((current) => [...current, newRow()])}
         onRemove={(id) => setRows((current) => current.filter((row) => row.id !== id))}
         onLogPractice={onLogPractice}

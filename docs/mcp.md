@@ -72,7 +72,7 @@ Check changes with `bun run check`, `bun run build`, and `bun run build:desktop`
 | Today, subjects, progress | Overview, full subject workspace, day plan, weekly review, analytics |
 | Practice papers and mistakes | Logging, marking, reviews, insights, and alternative-card tools; full records via advanced row access |
 | School assessments and calendar | SAC and event CRUD, class timetable import, read, and clear |
-| Subject lifecycle | Read completion years in settings; finish or resume a subject with `set_subject_completion` |
+| Subject lifecycle | Read completion years in settings; finish or resume a subject, and lock in its final study score, with `set_subject_completion` |
 | Skills, tasks, and goals | Creating, rating, planning, and archiving tools; `update_stoplight_item`, `edit_task` (including restore) |
 | Exam progression | Read the full plan, import additions, or replace, reorder, and remove papers |
 | Predictions and ATAR | Prediction, scaling, and estimate tools plus editing saved scenarios |

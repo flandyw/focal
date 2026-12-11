@@ -1,33 +1,29 @@
-import { readRequestText } from "./request.js"
+import { minuteQuota, readJson } from "./request.js"
 
+const allowExport = minuteQuota(10)
 const COMPILER_URL = "https://texlive.net/cgi-bin/latexcgi"
-
-// shortcut: limits are per server instance; use a shared rate limiter when running multiple instances.
-const requests = new Map<string, { since: number; count: number }>()
 
 export async function handleMistakesPdf(request: Request) {
   if (request.method !== "POST") return new Response("Method not allowed", { status: 405 })
 
   const caller = request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "local"
-  const now = Date.now()
-  for (const [id, value] of requests) if (now - value.since >= 60_000) requests.delete(id)
-  const usage = requests.get(caller) ?? { since: now, count: 0 }
-  if (usage.count >= 10) return new Response("Too many worksheet exports. Try again in a minute.", { status: 429, headers: { "retry-after": "60" } })
-  usage.count++
-  requests.set(caller, usage)
+  if (!allowExport(caller))
+    return new Response("Too many worksheet exports. Try again in a minute.", {
+      status: 429,
+      headers: { "retry-after": "60" },
+    })
 
-  let tex: unknown
-  try {
-    const text = await readRequestText(request, 1024 * 1024)
-    if (text === null) return new Response("Worksheet request too large", { status: 413 })
-    tex = (JSON.parse(text) as { tex?: unknown } | null)?.tex
-  } catch {
-    return new Response("Invalid JSON", { status: 400 })
-  }
+  const body = await readJson(request, 1024 * 1024)
+  if (body.status === 413) return new Response("Worksheet request too large", { status: 413 })
+  if (body.status === 400) return new Response("Invalid JSON", { status: 400 })
+  const tex = (body.value as { tex?: unknown } | null)?.tex
   if (typeof tex !== "string" || !tex.startsWith("% Focal mistake worksheet\n") || tex.length > 100_000) {
     return new Response("Invalid worksheet", { status: 400 })
   }
+  return compileWorksheet(tex, request.signal)
+}
 
+async function compileWorksheet(tex: string, signal: AbortSignal) {
   const form = new FormData()
   form.append("engine", "pdflatex")
   form.append("return", "pdf")
@@ -35,7 +31,11 @@ export async function handleMistakesPdf(request: Request) {
   form.append("filecontents[]", tex)
 
   try {
-    const compiled = await fetch(COMPILER_URL, { method: "POST", body: form, signal: AbortSignal.any([request.signal, AbortSignal.timeout(55_000)]) })
+    const compiled = await fetch(COMPILER_URL, {
+      method: "POST",
+      body: form,
+      signal: AbortSignal.any([signal, AbortSignal.timeout(55_000)]),
+    })
     if (!compiled.ok || !compiled.headers.get("content-type")?.includes("application/pdf")) {
       const log = await compiled.text()
       // Start with the compiler error so the export toast doesn't truncate it behind font messages.

@@ -1,19 +1,21 @@
 import { useMemo, useState } from "react"
 import { parseISO } from "date-fns"
-import { ArrowRight, CalendarClock, CalendarPlus, CalendarRange, ChartColumn, Check, CircleCheck, Clock, FileText, Flame, Hourglass, Layers, ListChecks, Play, Sun, Target } from "lucide-react"
+import { ArrowRight, CalendarDays, Check, ChevronRight, FileText, Flame, Layers, ListChecks, Pencil, Play, Plus, Target } from "lucide-react"
+import { Checkbox } from "./ui/checkbox"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./ui/dialog"
+import { StudyLandscape } from "./study-landscape"
+import { subjectColor } from "../lib/studySubjects"
 import { Button } from "./ui/button"
-import { Badge } from "./ui/badge"
 import { Input } from "./ui/input"
 import { Label } from "./ui/label"
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "./ui/popover"
 import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group"
-import { PageHeader } from "./page-header"
 import { AIOverview } from "./ai-overview"
-import { Delta, EmptyState, Meter, Panel, StatGrid, StatTile } from "./workspace-layout"
-import { buildDayPlan, continuableToday, isDayItemDone, type DayPlanSource } from "../lib/day-plan"
+import { Delta, EmptyState, Meter } from "./workspace-layout"
+import { addTask, buildDayPlan, continuableToday, isDayItemDone, setTaskStatus, type DayPlanSource } from "../lib/day-plan"
 import { isCompletedSac } from "../lib/sac"
 import { isPaused, isRunning, type CanonicalStudySession } from "../lib/sync/sessionContract"
-import type { LearningWorkspace } from "../lib/learning-workspace"
+import type { LearningWorkspace, LearningWorkspaceUpdate } from "../lib/learning-workspace"
 import { localDate } from "../lib/local-date"
 import { formatExamLabel, isUpcoming, type Timetable } from "../lib/timetable"
 import type { AppView } from "../lib/app-view"
@@ -25,9 +27,6 @@ const daysUntil = (date: string, today: string) => Math.round((Date.parse(date) 
 type StudyPreferences = LearningWorkspace["preferences"]
 // Monday first; values are Date#getDay() so they match the planner's studyDays.
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 0].map((day) => ({ day, date: new Date(2024, 0, day || 7) }))
-const greeting = (hour: number) => hour < 5 ? "Late night" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"
-
-/** The personal starting page over the same day plan the calendar uses, with one way into each kind of work. */
 /** Edits the daily study target the adaptive planner already schedules to. */
 function StudyTargetPopover({ preferences, onChange }: { preferences: StudyPreferences; onChange: (preferences: StudyPreferences) => void }) {
   const [open, setOpen] = useState(false)
@@ -36,8 +35,8 @@ function StudyTargetPopover({ preferences, onChange }: { preferences: StudyPrefe
   const valid = Number.isInteger(minutes) && minutes >= 5 && minutes <= 1440
   return (
     <Popover open={open} onOpenChange={(next) => { if (next) { setMinutes(preferences.dailyMinutes); setDays(preferences.studyDays) } setOpen(next) }}>
-      <PopoverTrigger render={<Button variant="ghost" size="sm" />} aria-label="Set daily study target" title="Set daily study target"><Target data-icon="inline-start" /><span>Target</span></PopoverTrigger>
-      <PopoverContent align="end" className="w-80">
+      <PopoverTrigger render={<Button variant="ghost" size="sm" className="-ml-2 text-primary hover:bg-primary/10" />} aria-label="Set daily study target" title="Set daily study target"><Target data-icon="inline-start" />Daily goal<Pencil className="size-3!" /></PopoverTrigger>
+      <PopoverContent align="end" className="w-80 max-w-[calc(100vw-1rem)]">
         <PopoverTitle>Daily study target</PopoverTitle>
         <PopoverDescription className="text-xs">Auto-plan aims to fill each study day up to this target.</PopoverDescription>
         <form className="flex flex-col gap-3" onSubmit={(event) => {
@@ -53,8 +52,8 @@ function StudyTargetPopover({ preferences, onChange }: { preferences: StudyPrefe
           </div>
           <div className="grid gap-1.5">
             <span id="today-target-days" className="text-sm font-medium">Study days</span>
-            <ToggleGroup multiple size="sm" variant="outline" spacing={0} aria-labelledby="today-target-days" value={days.map(String)} onValueChange={(value) => setDays(value.map(Number))}>
-              {WEEKDAYS.map(({ day, date }) => <ToggleGroupItem key={day} value={String(day)} aria-label={date.toLocaleDateString(undefined, { weekday: "long" })} className="w-9 aria-pressed:bg-primary aria-pressed:text-primary-foreground hover:aria-pressed:bg-primary/90">{date.toLocaleDateString(undefined, { weekday: "narrow" })}</ToggleGroupItem>)}
+            <ToggleGroup multiple size="sm" variant="outline" spacing={0} className="w-full" aria-labelledby="today-target-days" value={days.map(String)} onValueChange={(value) => setDays(value.map(Number))}>
+              {WEEKDAYS.map(({ day, date }) => <ToggleGroupItem key={day} value={String(day)} aria-label={date.toLocaleDateString(undefined, { weekday: "long" })} className="min-w-0 flex-1 aria-pressed:bg-primary aria-pressed:text-primary-foreground hover:aria-pressed:bg-primary/90">{date.toLocaleDateString(undefined, { weekday: "narrow" })}</ToggleGroupItem>)}
             </ToggleGroup>
           </div>
           <Button type="submit" size="sm" className="self-end" disabled={!valid}>Save target</Button>
@@ -64,7 +63,7 @@ function StudyTargetPopover({ preferences, onChange }: { preferences: StudyPrefe
   )
 }
 
-export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavigate, onStartFocus, onOpenAttempt, onOpenSac, onPreferencesChange }: {
+export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavigate, onStartFocus, onOpenAttempt, onOpenSac, onChange, subjects, onReview }: {
   now: number
   data: DayPlanSource
   sessions: CanonicalStudySession[]
@@ -74,16 +73,22 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
   onStartFocus: (subject: string | undefined, intent: string, sessionId?: string) => void
   onOpenAttempt: (id: string) => void
   onOpenSac: (id: string) => void
-  onPreferencesChange: (preferences: StudyPreferences) => void
+  onChange: (update: LearningWorkspaceUpdate) => void
+  subjects: string[]
+  onReview: () => void
 }) {
+  const [adding, setAdding] = useState(false)
   const today = localDate(new Date(now))
   // Exam and SAC time already has its own rows; include focus sessions without counting assessments twice.
   const source = useMemo(() => ({ ...data, sessions: sessions.filter((session) => session.kind === "focus") }), [data, sessions])
   const plan = useMemo(() => buildDayPlan(today, source, timetable, now), [today, source, timetable, now])
   const focusSession = sessions.filter((session) => session.kind === "focus" && (isRunning(session) || isPaused(session) || continuableToday(session, now)))
     .toSorted((a, b) => Number(isRunning(b)) - Number(isRunning(a)) || Number(isPaused(b)) - Number(isPaused(a)) || b.updated_at.localeCompare(a.updated_at))[0]
-  const items = plan.items.filter((item) => item.kind !== "mistakes")
-  const done = items.filter(isDayItemDone).length
+  // Keep the actual sitting in place of a task already covered by the timer.
+  const items = plan.items.filter((item) => item.kind !== "mistakes" && !(item.kind === "task" && (item.covered || item.status === "skipped")))
+  const finished = (item: typeof items[number]) => isDayItemDone(item) && !(item.kind === "session" && item.live)
+  items.sort((a, b) => Number(finished(a)) - Number(finished(b)))
+  const done = items.filter(finished).length
 
   // Past days only change when the data does, so they skip the per-tick `now`.
   const { week, streak } = useMemo(() => {
@@ -117,11 +122,10 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
   const tracked = new Set(data.trackedExamIds)
   const currentTime = new Date(now)
   const upcoming = [
-    ...data.sacRecords.filter((sac) => !isCompletedSac(sac)).map((sac) => ({ id: sac.id, date: sac.scheduledAt.slice(0, 10), label: `${sac.subject} · ${sac.title}`, kind: "SAC" })),
-    ...(timetable?.exams ?? []).filter((exam) => tracked.has(exam.id) && isUpcoming(exam, currentTime)).map((exam) => ({ id: exam.id, date: exam.date < today ? today : exam.date, label: formatExamLabel(exam), kind: "Exam" })),
+    ...data.sacRecords.filter((sac) => !isCompletedSac(sac)).map((sac) => ({ id: sac.id, date: sac.scheduledAt.slice(0, 10), label: sac.title, subject: sac.subject, kind: "SAC" })),
+    ...(timetable?.exams ?? []).filter((exam) => tracked.has(exam.id) && isUpcoming(exam, currentTime)).map((exam) => ({ id: exam.id, date: exam.date < today ? today : exam.date, label: formatExamLabel(exam), subject: exam.subject, kind: "Exam" })),
   ].filter((item) => item.date >= today).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 5)
   const next = upcoming[0]
-  const nextIn = next ? daysUntil(next.date, today) : null
 
   // Latest papers with the change from the previous paper in the same subject.
   const papers = useMemo(() => {
@@ -133,126 +137,175 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
     })
   }, [data.attempts])
 
-  const row = "flex items-center justify-between gap-3 border-b border-border px-4 py-2.5 text-sm last:border-b-0 sm:px-5"
+  const remaining = todayTarget - todayMinutes
+  const section = "min-w-0 rounded-xl border bg-card"
+  const heading = "flex min-h-14 flex-wrap items-center justify-between gap-2 px-4 pt-2 sm:px-6 sm:pt-3"
+  const link = "-mr-2 text-primary hover:bg-accent"
   return (
-    <div className="flex flex-col gap-5">
-      <PageHeader icon={Sun} title={greeting(new Date(now).getHours())} description={new Date(now).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}>
-        {dueMistakes ? <Button variant="outline" onClick={() => onNavigate("mistakes")}><Layers data-icon="inline-start" />Review {dueMistakes}</Button> : null}
-        <Button className="min-w-0 max-w-full" title={focusSession ? `Resume ${focusSession.title}` : undefined} onClick={() => focusSession ? onStartFocus(undefined, focusSession.title, focusSession.id) : onStartFocus(undefined, "")}><Play data-icon="inline-start" /><span className="truncate">{focusSession ? `Resume ${focusSession.title}` : "Start studying"}</span></Button>
-      </PageHeader>
+    <div className="@container flex flex-col gap-5 sm:gap-6">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-x-4 gap-y-0.5 sm:flex-row sm:items-baseline">
+          <h1 className="focal-page-title">Today</h1>
+          <time dateTime={today} className="text-sm text-muted-foreground sm:text-base">
+            <span className="hidden @sm:inline">{currentTime.toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long" })}</span>
+            <span className="@sm:hidden">{currentTime.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" })}</span>
+          </time>
+        </div>
+        <Button onClick={() => focusSession ? onStartFocus(undefined, focusSession.title, focusSession.id) : onStartFocus(undefined, "")} title={focusSession?.title} className="gap-2 max-sm:px-3">
+          <Play aria-hidden className="size-3.5 fill-current" />{focusSession ? isRunning(focusSession) ? "Open timer" : "Resume study" : "Start studying"}
+        </Button>
+      </header>
 
-      <StatGrid>
-        <StatTile icon={Clock} tone={todayTarget && todayMinutes >= todayTarget ? "success" : "default"} label="Studied today" value={hours(todayMinutes)} hint={todayTarget ? `${todayMinutes >= todayTarget ? "Target met" : `${hours(todayTarget - todayMinutes)} to go`} · ${hours(todayTarget)} target` : plan.plannedMinutes ? `Rest day · ${hours(plan.plannedMinutes)} planned` : "Rest day"} />
-        <StatTile icon={CalendarRange} label="This week" value={hours(weekMinutes)} hint={`${days.filter((day) => day.minutes > 0).length} of 7 days active`} spark={days.map((day) => day.minutes)} onClick={() => onNavigate("progress")} />
-        <StatTile icon={Flame} tone={totalStreak ? "warning" : "default"} label="Streak" value={count(totalStreak, "day")} hint={totalStreak ? (todayMinutes ? "Kept going today" : "Log a bit of study to keep it going") : "Start your streak today"} />
-        <StatTile icon={Hourglass} tone={nextIn !== null && nextIn <= 3 ? "danger" : "default"} label="Next up" value={nextIn === null ? "—" : nextIn === 0 ? "Today" : `${nextIn}d`} hint={next ? next.label : "No exams or SACs tracked yet"} onClick={next ? () => next.kind === "SAC" ? onOpenSac(next.id) : onNavigate("exams") : undefined} />
-      </StatGrid>
-
+      <section aria-label="Study time today" className="relative isolate overflow-hidden rounded-xl bg-primary/[0.075] px-5 py-4 sm:px-6 sm:py-5">
+        <StudyLandscape />
+        <div className="relative flex w-fit flex-col items-start">
+          <StudyTargetPopover preferences={preferences} onChange={(value) => onChange((current) => {
+            const stamp = new Date().toISOString()
+            return { ...current, preferences: value, preferencesUpdatedAt: stamp, updatedAt: stamp }
+          })} />
+          <div className="flex flex-wrap items-baseline gap-2 font-heading max-sm:max-w-[46cqw]">
+            <strong className="text-3xl font-semibold tracking-tight sm:text-[2.5rem]">{hours(todayMinutes)}</strong>
+            <span className="text-sm text-muted-foreground sm:text-lg">{todayTarget ? `/ ${hours(todayTarget)}` : "studied"}</span>
+          </div>
+          {todayTarget ? <Meter value={todayMinutes} max={todayTarget} className="mt-3 h-2 w-[40cqw] max-w-96 bg-primary/15 sm:w-[34cqw]" /> : null}
+          <p className="mt-2 text-xs font-medium text-muted-foreground sm:text-sm">{todayTarget ? remaining > 0 ? `${hours(remaining)} to go` : "Goal reached" : "Rest day"}</p>
+        </div>
+      </section>
       <AIOverview area="today" fingerprint={`${dueMistakes}:${items.length}:${done}:${next?.id ?? ""}`} />
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div className="flex flex-col gap-5">
-          <Panel flush id="today-plan" icon={ListChecks} title="Plan" description={items.length ? `${done} of ${items.length} done` : undefined} action={<Button variant="ghost" size="sm" onClick={() => onNavigate("calendar")}>Open calendar<ArrowRight data-icon="inline-end" /></Button>}>
-            {items.length ? (
-              <>
-                <div className="h-1 bg-muted" role="progressbar" aria-label="Plan progress" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={done}>
-                  <div className="h-full bg-primary transition-[width] duration-500" style={{ width: `${(done / items.length) * 100}%` }} />
-                </div>
-                <ul>{items.map((item) => {
-                  const finished = isDayItemDone(item)
-                  const action = item.kind === "task" && !finished && item.status !== "skipped" ? "Start" : item.kind === "session" && (!finished || item.live || item.paused || item.continuable) && !(item.id === focusSession?.id && isRunning(focusSession)) ? item.live || item.paused ? "Resume" : item.continuable ? "Continue" : "Start" : null
-                  return (
-                    <li key={`${item.kind}:${item.id}`} className={cn(row, "min-h-11")}>
-                      <span className={cn("flex min-w-0 items-center gap-2.5", finished && "text-muted-foreground line-through")}>
-                        <span className={cn("grid size-4 shrink-0 place-items-center rounded-full border transition-colors", finished ? "border-primary bg-primary text-primary-foreground" : "border-border")}>{finished ? <Check aria-hidden className="size-3" /> : null}</span>
-                        {"startTime" in item && item.startTime ? <span className="shrink-0 whitespace-nowrap tabular-nums text-muted-foreground">{item.startTime}</span> : null}
-                        <span className="truncate">{item.title}</span>
-                      </span>
-                      <span className="flex shrink-0 items-center gap-2">
-                        <span className="text-xs text-muted-foreground tabular-nums">{item.minutes ? hours(item.minutes) : ""}</span>
-                        {action && (item.kind === "task" || item.kind === "session") ? <Button variant="outline" size="sm" className="shrink-0" aria-label={`${action} ${item.title}`} onClick={() => item.kind === "task" ? onStartFocus(item.subject, item.title) : onStartFocus(undefined, item.title, item.id)}><Play data-icon="inline-start" />{action}</Button> : null}
-                      </span>
-                    </li>
-                  )
-                })}</ul>
-              </>
-            ) : (
-              <EmptyState icon={ListChecks} title="Nothing planned yet" description="Map out a few blocks on your calendar, or jump straight into a session and we’ll log it here." action={<>
-                <Button size="sm" onClick={() => onNavigate("calendar")}><CalendarPlus data-icon="inline-start" />Plan the day</Button>
-                <Button variant="outline" size="sm" onClick={() => onStartFocus(undefined, "")}><Play data-icon="inline-start" />Just start</Button>
-              </>} />
-            )}
-          </Panel>
-
-          <Panel flush id="today-papers" icon={FileText} title="Recent papers" description="Compared with your previous paper in the same subject" action={<Button variant="ghost" size="sm" onClick={() => onNavigate("exams")}>All papers<ArrowRight data-icon="inline-end" /></Button>}>
-            {papers.length ? <ul>{papers.map(({ attempt, score, delta }) => (
-              <li key={attempt.id} className="border-b border-border last:border-b-0">
-                <button type="button" className="focal-row-action flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5" onClick={() => onOpenAttempt(attempt.id)}>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{attempt.title || `${attempt.provider} ${attempt.examYear} ${attempt.paper}`}</span>
-                    <span className="block truncate text-xs text-muted-foreground">{attempt.subject} · {parseISO(attempt.completedAt).toLocaleDateString("en-AU", { day: "numeric", month: "short" })}</span>
-                  </span>
-                  <Meter value={score} className="hidden w-24 sm:block" />
-                  <span className="w-10 shrink-0 text-right font-semibold tabular-nums">{score}%</span>
-                  <span className="flex w-12 shrink-0 justify-end">{delta == null ? <Badge variant="outline">new</Badge> : <Delta value={delta} />}</span>
-                </button>
-              </li>
-            ))}</ul> : <EmptyState icon={FileText} title="No marked papers yet" description="Log a practice exam to start seeing your marks and how they’re trending." action={<Button size="sm" onClick={() => onNavigate("exams")}>Go to Practice<ArrowRight data-icon="inline-end" /></Button>} />}
-          </Panel>
-        </div>
-
-        <div className="flex flex-col gap-5">
-          <Panel id="today-reviews" icon={Layers} title="Reviews due">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex min-w-0 items-baseline gap-2">
-                <span className="focal-stat-value">{dueMistakes}</span>
-                <span className="truncate text-sm text-muted-foreground">{dueMistakes ? `${dueMistakes === 1 ? "mistake" : "mistakes"} ready to review` : "All caught up. Nice work."}</span>
-              </div>
-              {dueMistakes ? <Button onClick={() => onNavigate("mistakes")}>Review<ArrowRight data-icon="inline-end" /></Button> : <CircleCheck aria-hidden className="size-5 text-success" />}
-            </div>
-          </Panel>
-
-          <Panel id="today-week" icon={ChartColumn} title="Last 7 days" description={`${hours(weekMinutes)} total${targetDays.length ? ` · ${onTarget} of ${targetDays.length} on target` : ""}`} action={<>
-            <StudyTargetPopover preferences={preferences} onChange={onPreferencesChange} />
-            <Button variant="ghost" size="sm" onClick={() => onNavigate("progress")}>Progress<ArrowRight data-icon="inline-end" /></Button>
-          </>}>
-            <ol className="flex h-32 items-end gap-2">
-              {days.map((day, index) => {
-                const target = targetFor(day.date)
-                const label = `${day.date.toLocaleDateString(undefined, { weekday: "long" })}: ${hours(day.minutes)}${target ? ` of ${hours(target)} target` : ""}`
-                return (
-                  <li key={index} className="flex h-full flex-1 flex-col items-center justify-end gap-1.5" title={label}>
-                    <span className="sr-only">{label}</span>
-                    <div className="relative flex w-full flex-1 flex-col items-center justify-end gap-1.5">
-                      {day.minutes ? <span aria-hidden className="text-[10px] tabular-nums text-muted-foreground">{hours(day.minutes)}</span> : null}
-                      <div className={cn("focal-bar w-full rounded-sm", index === 6 ? "bg-primary" : day.minutes ? "bg-primary/40" : "bg-muted")} style={{ height: `${Math.max(4, (day.minutes / peak) * 80)}%`, animationDelay: `${index * 30}ms` }} />
-                      {target ? <span aria-hidden className="absolute -inset-x-0.5 border-t border-dashed border-foreground/50" style={{ bottom: `${(target / peak) * 80}%` }} /> : null}
-                    </div>
-                    <span aria-hidden className={cn("text-[11px] text-muted-foreground", index === 6 && "font-semibold text-foreground")}>{day.date.toLocaleDateString(undefined, { weekday: "narrow" })}</span>
-                  </li>
-                )
-              })}
-            </ol>
-          </Panel>
-
-          <Panel flush id="today-upcoming" icon={CalendarClock} title="Coming up">
-            {upcoming.length ? <ul>{upcoming.map((item) => {
-              const away = daysUntil(item.date, today)
+      <div className="grid grid-cols-1 items-start gap-5 @3xl:grid-cols-[minmax(0,1.6fr)_minmax(18rem,1fr)] @3xl:gap-6">
+        <div className="contents @3xl:grid @3xl:min-w-0 @3xl:grid-cols-1 @3xl:gap-6">
+          <section className={section} aria-labelledby="today-plan">
+            <header className={heading}>
+              <h2 id="today-plan" className="focal-section-title">My plan {items.length > 0 && <span className="ml-1 text-xs font-medium tracking-normal text-muted-foreground">{done} of {items.length} done</span>}</h2>
+              <Button className={link} size="sm" variant="ghost" onClick={() => setAdding(true)}><Plus />Add task</Button>
+            </header>
+            {items.length ? <ul className="divide-y divide-border/75 px-4 pb-1 sm:px-6">{items.map((item) => {
+              const complete = finished(item)
+              const detail = item.kind === "task" ? item.subject || item.detail : item.detail
+              const start = item.kind === "task" && !complete ? () => onStartFocus(item.subject, item.title)
+                : item.kind === "session" && (!complete || item.continuable) ? () => onStartFocus(undefined, item.title, item.id) : null
+              const action = item.kind === "session" && (item.live || item.continuable) ? item.paused ? "Resume" : item.live ? "Open" : "Continue" : "Start"
               return (
-                <li key={`${item.kind}:${item.id}`} className="border-b border-border last:border-b-0">
-                  <button type="button" className="focal-row-action flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5" onClick={() => item.kind === "SAC" ? onOpenSac(item.id) : onNavigate("exams")}>
-                    <span className="flex min-w-0 items-center gap-2">
-                      <Badge variant={item.kind === "Exam" ? "default" : "secondary"}>{item.kind}</Badge>
-                      <span className="truncate">{item.label}</span>
-                    </span>
-                    <Badge variant={away <= 3 ? "warning" : "outline"} className="shrink-0 tabular-nums">{away === 0 ? "Today" : away === 1 ? "Tomorrow" : `${away} days`}</Badge>
-                  </button>
+                <li key={`${item.kind}:${item.id}`} className="flex min-h-16 items-center gap-2.5 py-2.5 sm:gap-4 sm:py-3">
+                  {item.kind === "task" ? <Checkbox className="size-5 rounded-full" aria-label={item.title} checked={complete} onCheckedChange={(checked) => onChange((current) => setTaskStatus(current, item.id, checked ? "completed" : "planned"))} />
+                    : complete ? <Check aria-label="Completed" className="size-5 shrink-0 text-success" /> : <CalendarDays aria-hidden className="size-5 shrink-0 text-muted-foreground" />}
+                  <div className="min-w-0 flex-1">
+                    <p className={cn("text-sm font-medium wrap-anywhere sm:text-[0.9375rem]", complete && "text-muted-foreground line-through")}>{item.title}</p>
+                    <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                      {item.kind === "task" && item.subject && <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: subjectColor(item.subject) }} />}
+                      <span className="wrap-anywhere">{"startTime" in item && item.startTime ? `${item.startTime} · ` : ""}{detail}</span>
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums sm:text-sm">{item.minutes ? hours(item.minutes) : ""}</span>
+                  {start ? <Button variant="secondary" size="icon-sm" className="size-9 rounded-md bg-transparent text-muted-foreground hover:bg-accent hover:text-primary" title={action} aria-label={`${action} ${item.title}`} onClick={start}><Play className="size-3.5 fill-current" /></Button>
+                    : item.kind === "task" ? <span aria-hidden className="w-8 pointer-coarse:w-11" />
+                    : <Button variant="ghost" size="icon-sm" className="size-8" aria-label={`Open ${item.title}`} onClick={() => item.kind === "sac" ? onOpenSac(item.id) : item.kind === "logged-exam" ? onOpenAttempt(item.id) : onNavigate("calendar")}><ChevronRight /></Button>}
                 </li>
               )
-            })}</ul> : <EmptyState icon={CalendarClock} title="Nothing coming up yet" description="Track an exam or add a SAC to see your countdowns here." action={<Button variant="outline" size="sm" onClick={() => onNavigate("sacs")}>Add a SAC</Button>} />}
-          </Panel>
+            })}</ul> : <EmptyState icon={ListChecks} title="Your day is open" description="Add a task above or plan a study session in Calendar." />}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2 sm:px-6">
+              <span className="text-xs text-muted-foreground">{plan.plannedMinutes ? `${hours(plan.plannedMinutes)} planned` : ""}</span>
+              <Button className={link} size="sm" variant="ghost" onClick={() => onNavigate("calendar")}>Calendar<ArrowRight /></Button>
+            </div>
+          </section>
+          <section className={cn(section, "order-3 @3xl:order-none")} aria-labelledby="today-papers">
+            <header className={heading}>
+              <h2 id="today-papers" className="focal-section-title">Recent papers</h2>
+              <Button className={link} size="sm" variant="ghost" onClick={() => onNavigate("exams")}>All papers<ArrowRight /></Button>
+            </header>
+            {papers.length ? <ul className="divide-y px-4 pb-2 sm:px-6">{papers.map(({ attempt, score, delta }) => (
+              <li key={attempt.id}>
+                <button className="focal-row-action flex w-full items-center gap-3 rounded-md py-3 text-left text-sm" onClick={() => onOpenAttempt(attempt.id)}>
+                  <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: subjectColor(attempt.subject) }} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold">{attempt.title || `${attempt.provider} ${attempt.examYear} ${attempt.paper}`}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{attempt.subject} · {parseISO(attempt.completedAt).toLocaleDateString("en-AU", { day: "numeric", month: "short" })}</span>
+                  </span>
+                  <span className="font-semibold tabular-nums">{score}%</span>
+                  <span title="Percentage points since your previous paper in this subject" className="flex w-16 justify-end text-xs text-muted-foreground">{delta == null ? "New" : <Delta value={delta} suffix=" pp" />}</span>
+                </button>
+              </li>
+            ))}</ul> : <EmptyState icon={FileText} title="No marked papers yet" action={<Button size="sm" variant="outline" onClick={() => onNavigate("exams")}>Open Practice</Button>} />}
+          </section>
+        </div>
+        <div className="contents @3xl:grid @3xl:min-w-0 @3xl:grid-cols-1 @3xl:gap-6">
+          <button className={cn(section, "focal-row-action flex items-center gap-3 p-4 text-left sm:p-5")} onClick={onReview}>
+            <span className="grid size-5 shrink-0 place-items-center text-muted-foreground"><Layers aria-hidden className="size-5" /></span>
+            <span className="flex-1 text-sm font-medium">{dueMistakes ? `${count(dueMistakes, "mistake")} to review` : "Reviews complete"}</span>
+            <ArrowRight className="size-4 text-primary" />
+          </button>
+          <section className={cn(section, "order-2 @3xl:order-none")} aria-labelledby="today-week">
+            <header className={heading}>
+              <h2 id="today-week" className="focal-section-title">Last 7 days</h2>
+              <Button className={link} variant="ghost" size="icon-sm" aria-label="View progress" onClick={() => onNavigate("progress")}><ArrowRight /></Button>
+            </header>
+            <div className="px-4 pb-5 sm:px-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <strong className="text-2xl font-semibold tracking-tight">{hours(weekMinutes)}</strong>
+                {!!totalStreak && <span className="flex items-center gap-1.5 text-xs font-medium"><Flame className="size-4 fill-orange-200 text-orange-700 dark:fill-orange-900 dark:text-orange-300" />{totalStreak}-day streak</span>}
+              </div>
+              <ol className="mt-4 flex h-28 items-end gap-1 sm:gap-2">
+                {days.map((day, index) => {
+                  const target = targetFor(day.date)
+                  const label = `${day.date.toLocaleDateString(undefined, { weekday: "long" })}: ${hours(day.minutes)}${target ? ` of ${hours(target)} target` : ""}`
+                  return <li key={index} className="flex h-full flex-1 flex-col items-center justify-end gap-2" title={label}>
+                    <span className="sr-only">{label}</span>
+                    <div className="relative flex w-full flex-1 items-end justify-center">
+                      <div className={cn("focal-bar w-2/3 max-w-8 rounded-t-sm", index === 6 ? "bg-primary" : day.minutes ? "bg-foreground/20" : "bg-muted")} style={{ height: `${Math.max(3, (day.minutes / peak) * 95)}%` }} />
+                      {!!target && <span aria-hidden className="absolute -inset-x-1 border-t border-dashed border-muted-foreground/50" style={{ bottom: `${(target / peak) * 95}%` }} />}
+                    </div>
+                    <span aria-hidden className={cn("text-xs text-muted-foreground", index === 6 && "font-semibold text-primary")}>{day.date.toLocaleDateString(undefined, { weekday: "short" })}</span>
+                  </li>
+                })}
+              </ol>
+              {!!targetDays.length && <p className="mt-4 text-xs text-muted-foreground">{onTarget} of {targetDays.length} study days on target</p>}
+            </div>
+          </section>
+          <section className={cn(section, "order-1 @3xl:order-none")} aria-labelledby="today-upcoming">
+            <header className={heading}>
+              <h2 id="today-upcoming" className="focal-section-title">Coming up</h2>
+              <Button className={link} variant="ghost" size="icon-sm" aria-label="Open assessments" onClick={() => onNavigate("sacs")}><ArrowRight /></Button>
+            </header>
+            {upcoming.length ? <ul className="divide-y px-4 pb-2 sm:px-6">{upcoming.map((item) => {
+              const away = daysUntil(item.date, today)
+              const date = parseISO(item.date)
+              return <li key={`${item.kind}:${item.id}`}>
+                <button className="focal-row-action flex w-full items-center gap-3 rounded-md py-3 text-left text-sm" onClick={() => item.kind === "SAC" ? onOpenSac(item.id) : onNavigate("exams")}>
+                  <time dateTime={item.date} className="flex size-11 shrink-0 flex-col items-center justify-center rounded-md bg-muted text-base leading-5 font-semibold"><span className="text-[0.625rem] leading-4 text-muted-foreground ">{date.toLocaleDateString("en-AU", { month: "short" })}</span>{date.getDate()}</time>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold wrap-anywhere">{item.label}</span>
+                    <span className="text-xs text-muted-foreground">{item.subject} · {item.kind}</span>
+                  </span>
+                  <span className={cn("shrink-0 text-xs text-muted-foreground", away <= 3 && "font-semibold text-warning")}>{away === 0 ? "Today" : away === 1 ? "Tomorrow" : `${away} days`}</span>
+                </button>
+              </li>
+            })}</ul> : <EmptyState icon={CalendarDays} title="No upcoming assessments" action={<Button variant="outline" size="sm" onClick={() => onNavigate("sacs")}>Plan a SAC</Button>} />}
+          </section>
         </div>
       </div>
+      <Dialog open={adding} onOpenChange={setAdding}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader><DialogTitle>Add a task for today</DialogTitle></DialogHeader>
+          <form className="grid gap-4" onSubmit={(event) => {
+            event.preventDefault()
+            const form = new FormData(event.currentTarget)
+            const title = form.get("title")
+            const subject = form.get("subject")
+            if (typeof title !== "string" || !title.trim()) return
+            const task = { title, subject: typeof subject === "string" ? subject : undefined, minutes: Number(form.get("minutes")), date: today }
+            onChange((current) => addTask(current, task))
+            setAdding(false)
+          }}>
+            <Label className="grid gap-2">Task<Input autoFocus name="title" required pattern=".*\S.*" maxLength={200} placeholder="What will you work on?" /></Label>
+            {subjects.length > 0 && <Label className="grid gap-2">Subject
+              <select name="subject" className="h-10 w-full min-w-0 rounded-md border border-input bg-card px-2 font-normal"><option value="">No subject</option>{subjects.map((subject) => <option key={subject}>{subject}</option>)}</select>
+            </Label>}
+            <Label className="grid gap-2">Minutes<Input name="minutes" type="number" inputMode="numeric" required min={5} max={360} defaultValue={30} /></Label>
+            <Button type="submit">Add task</Button>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

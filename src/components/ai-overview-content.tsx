@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState } from "react"
-import { RefreshCw, Sparkles } from "lucide-react"
+import { RefreshCw, NotebookText } from "lucide-react"
 import { generateOverview, needsRefresh, readOverview, type OverviewArea } from "../lib/ai-overview"
 import { AIOverviewContext, type OverviewSettings } from "../lib/ai-overview-state"
 import { CHAT_ENDPOINT } from "../lib/gateway-client"
@@ -41,7 +41,7 @@ export function AIOverviewContent({ area, subject = "all", fingerprint, settings
   return (
     <section aria-label="AI overview" aria-busy={loading} className="rounded-md border border-border bg-card p-4">
       <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-        <span className="flex items-center gap-1.5"><Sparkles aria-hidden className="size-3.5 text-primary" />AI overview{overview ? ` · ${ago(overview.createdAt)}` : ""}</span>
+        <span className="flex items-center gap-1.5"><NotebookText aria-hidden className="size-3.5 text-primary" />AI overview{overview ? ` · ${ago(overview.createdAt)}` : ""}</span>
         {overview ? <Button size="icon-sm" variant="ghost" aria-label="Regenerate AI overview" disabled={loading} onClick={() => generate(true)}><RefreshCw aria-hidden className={loading ? "animate-spin motion-reduce:animate-none" : undefined} /></Button> : null}
       </div>
       {overview ? <>

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react"
 import { toast } from "sonner"
-import { Calculator, Save } from "lucide-react"
+import { Save } from "lucide-react"
 import { Button } from "./ui/button"
 import { Input } from "./ui/input"
 import { Label } from "./ui/label"
@@ -33,6 +33,7 @@ export function AtarEstimator({
   onDeleteEstimate,
   onLogPractice,
   onTargetChange,
+  onLockScore,
 }: {
   data: AppData
   references: AssessmentReference[]
@@ -42,6 +43,7 @@ export function AtarEstimator({
   onDeleteEstimate: (id: string) => void
   onLogPractice: () => void
   onTargetChange: (target: number | null) => void
+  onLockScore: (subject: string, score: number | null) => void
 }) {
   const years = useMemo(() => atarYears(scalingReferences), [scalingReferences])
   // Reopen on the newest saved scenario, the same one the widget shows by default.
@@ -102,11 +104,13 @@ export function AtarEstimator({
   function loadEstimate(saved: SavedAtarEstimate) {
     setYear(saved.year)
     setRows(saved.rows.map((row) => ({ ...row })))
+    const count = saved.rows.filter((row) => row.code).length
+    toast(`Loaded ${saved.name ? `"${saved.name}"` : "saved scenario"}: ${count} ${count === 1 ? "study" : "studies"}, ${saved.year} VTAC`)
   }
 
   return (
     <div className="grid gap-5">
-      <PageHeader icon={Calculator} title="ATAR" description="Combine your Unit 3/4 study scores into an estimated ATAR using VTAC rules.">
+      <PageHeader title="ATAR calculator">
         <Select value={String(year)} onValueChange={(value) => setYear(Number(value))}>
           <SelectTrigger className="w-32" aria-label="VTAC report year"><SelectValue>{year} VTAC</SelectValue></SelectTrigger>
           <SelectContent>{years.map((item) => <SelectItem key={item} value={String(item)}>{item} VTAC</SelectItem>)}</SelectContent>
@@ -135,13 +139,14 @@ export function AtarEstimator({
         subjects={data.subjects}
         unscaledSubjects={data.subjects.filter((subject) => !matches(subject))}
         onUpdate={updateRow}
+        onLock={onLockScore}
         onAdd={() => setRows((current) => [...current, newRow()])}
         onRemove={(id) => setRows((current) => current.filter((row) => row.id !== id))}
         onLogPractice={onLogPractice}
       />
       <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <AtarTrendCard history={history} target={model.target} />
-        <AtarScenariosCard saved={savedEstimates} currentEstimate={estimate} onLoad={loadEstimate} onRename={renameEstimate} onDelete={deleteEstimate} />
+        <AtarScenariosCard saved={savedEstimates} currentEstimate={estimate} currentYear={year} onLoad={loadEstimate} onRename={renameEstimate} onDelete={deleteEstimate} />
       </div>
       {macDesktop() ? <AtarWidgetCard saved={savedEstimates} onLoad={loadEstimate} /> : null}
 

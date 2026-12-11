@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { Check, Circle, Target } from "lucide-react"
 import { Meter } from "../workspace-layout"
 import { Input } from "../ui/input"
@@ -19,12 +20,12 @@ export function AtarSummary({ model, onTargetChange }: { model: AtarModel; onTar
   ]
 
   return (
-    <section aria-label="Estimated ATAR" className="flex flex-wrap items-end justify-between gap-x-12 gap-y-6 rounded-lg border border-border bg-card p-4 sm:p-5">
+    <section aria-label="Estimated ATAR" className="grid min-w-0 items-center gap-5 rounded-xl border border-border bg-muted/50 p-5 sm:p-7 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,21rem)]">
       <div className="min-w-0">
-        <p className="text-sm text-muted-foreground">Estimated ATAR</p>
+        <p className="font-heading text-base font-medium text-muted-foreground">Estimated ATAR</p>
         {estimate
-          ? <p className="mt-1 text-7xl leading-none font-semibold tracking-tight tabular-nums sm:text-8xl">{estimate.atarLabel}</p>
-          : <p className="mt-2 focal-section-title tracking-tight">No estimate yet</p>}
+          ? <p className="mt-1 font-heading text-primary text-6xl leading-none font-semibold tracking-tight tabular-nums sm:text-7xl">{estimate.atarLabel}</p>
+          : <p className="mt-2 focal-section-title tracking-tight">Build your estimate</p>}
         <p className="mt-3 text-sm text-muted-foreground tabular-nums text-pretty">
           {estimate ? `Aggregate ${estimate.aggregate.toFixed(2)} · ${year} conversion${model.range ? ` · likely ${model.range.low}–${model.range.high}` : ""}` : emptyGuidance}
         </p>
@@ -39,22 +40,24 @@ export function AtarSummary({ model, onTargetChange }: { model: AtarModel; onTar
           </ul>
         )}
       </div>
-      <div className="grid gap-2 sm:justify-items-end sm:text-right">
+      <div className="grid min-w-0 gap-3 rounded-lg border bg-card p-4">
         {estimate && model.target !== null ? (
-          <div className="grid w-full gap-1 sm:w-64" role="img" aria-label={`Estimate ${estimate.atarLabel} against a target of ${model.target.toFixed(2)}`}>
-            <Meter value={Number(estimate.atarLabel)} max={model.target} className="h-2" barClassName={model.gap !== null && model.gap <= 0 ? "bg-success" : undefined} />
+          <div className="grid w-full gap-1 max-w-full" role="img" aria-label={`Estimate ${estimate.atarLabel} against a target of ${model.target.toFixed(2)}`}>
+            {/* A censored estimate ("<30.00") has no number to draw. */}
+            {estimate.atar !== null ? <Meter value={estimate.atar} max={model.target} className="h-2" barClassName={model.gap !== null && model.gap <= 0 ? "bg-success" : undefined} /> : null}
             <span className="flex justify-between text-xs text-muted-foreground tabular-nums"><span>{estimate.atarLabel}</span><span>Target {model.target.toFixed(2)}</span></span>
           </div>
         ) : null}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 justify-between">
           <Label htmlFor="atar-target" className="inline-flex items-center gap-1.5"><Target aria-hidden className="size-4 text-muted-foreground" />Target ATAR</Label>
-          <AtarTargetInput id="atar-target" target={model.target} onTargetChange={onTargetChange} />
+          <AtarTargetInput key={String(model.target)} id="atar-target" target={model.target} onTargetChange={onTargetChange} />
         </div>
         <p className="max-w-xs text-sm text-muted-foreground tabular-nums text-pretty" aria-live="polite">
-          {model.target === null ? "Set a target to see the gap. It is saved as your ATAR goal."
+          {model.target === null ? "Your target also appears in Goals."
             : model.gap === null ? `Target ${model.target.toFixed(2)}${model.targetAggregate !== null ? ` needs an aggregate of ${model.targetAggregate.toFixed(2)}` : ""}.`
             : model.gap > 0 ? <><span className="font-medium text-foreground">{model.gap.toFixed(2)} below target.</span>{model.aggregateGap !== null ? ` ${model.aggregateGap.toFixed(2)} more aggregate needed (${model.targetAggregate!.toFixed(2)}).` : ""}</>
-            : <span className="font-medium text-foreground">On or above target by {Math.abs(model.gap).toFixed(2)}.</span>}
+            : model.gap === 0 ? <span className="font-medium text-foreground">Target reached.</span>
+            : <span className="font-medium text-foreground">Above target by {Math.abs(model.gap).toFixed(2)}.</span>}
           {model.targetPath ? <span className="mt-1 block">
             {model.targetPath.reachable
               ? `Reachable with ${new Intl.ListFormat("en", { style: "long", type: "conjunction" }).format(model.targetPath.steps.map((step) => `+${step.points} in ${step.name}`))}.`
@@ -67,26 +70,31 @@ export function AtarSummary({ model, onTargetChange }: { model: AtarModel; onTar
 }
 
 function AtarTargetInput({ id, target, onTargetChange }: { id: string; target: number | null; onTargetChange: (target: number | null) => void }) {
+  const [invalid, setInvalid] = useState(false)
   function commit(input: HTMLInputElement) {
     const next = input.validity.badInput ? Number.NaN : input.value.trim() === "" ? null : Number(input.value)
-    if (next === target) return
-    if (next === null || (Number.isFinite(next) && next >= 1 && next <= 99.95)) onTargetChange(next)
-    else input.value = target === null ? "" : String(target)
+    const valid = next === null || (Number.isFinite(next) && next >= 1 && next <= 99.95)
+    setInvalid(!valid)
+    if (valid && next !== target) onTargetChange(next)
   }
   return (
-    <Input
-      id={id}
-      key={String(target)}
-      className="w-24 text-right tabular-nums"
-      type="number"
-      inputMode="decimal"
-      min="1"
-      max="99.95"
-      step="0.05"
-      placeholder="None"
-      defaultValue={target ?? ""}
-      onBlur={(event) => commit(event.target)}
-      onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur() }}
-    />
+    <>
+      <Input
+        id={id}
+        className="w-24 text-right tabular-nums"
+        type="number"
+        inputMode="decimal"
+        min="1"
+        max="99.95"
+        step="0.05"
+        placeholder="None"
+        defaultValue={target ?? ""}
+        aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? `${id}-error` : undefined}
+        onBlur={(event) => commit(event.target)}
+        onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur() }}
+      />
+      {invalid ? <p id={`${id}-error`} role="alert" className="basis-full text-xs text-destructive">Enter a target from 1 to 99.95, or clear it. {target === null ? "No target is saved." : `Your saved target ${target.toFixed(2)} is unchanged.`}</p> : null}
+    </>
   )
 }

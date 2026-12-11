@@ -4,7 +4,7 @@ import { NAVIGATION_GROUPS } from "./navigation"
 
 export const SURFACE_THEMES = [
   { id: "focal", label: "Focal", description: "The original warm green", background: "#f6f4ee", sidebar: "#eeeee5", darkBackground: "#191e1b", darkSidebar: "#161c18" },
-  { id: "paper", label: "Paper", description: "Clean, neutral whites", background: "#ffffff", sidebar: "#f4f4f4", darkBackground: "#191919", darkSidebar: "#151515" },
+  { id: "paper", label: "Paper", description: "Clean, neutral whites", background: "#ffffff", sidebar: "#f7f8fa", darkBackground: "#12161f", darkSidebar: "#161b26" },
   { id: "sand", label: "Sand", description: "A softer, warmer workspace", background: "#f5efe5", sidebar: "#eae1d2", darkBackground: "#211e19", darkSidebar: "#1b1814" },
   { id: "forest", label: "Forest", description: "Quiet green surfaces", background: "#edf3ee", sidebar: "#dfe9e0", darkBackground: "#18221c", darkSidebar: "#131d17" },
   { id: "slate", label: "Slate", description: "Cool blue-grey surfaces", background: "#f0f3f7", sidebar: "#e0e6ee", darkBackground: "#191f29", darkSidebar: "#141a23" },
@@ -25,7 +25,17 @@ type FontFamily = (typeof FONT_FAMILIES)[number]["id"]
 type Pane = "calendarPane" | "mistakePane" | "editorPane"
 export const CALENDAR_MODULES = ["month", "day", "timeline"] as const
 export type CalendarModule = (typeof CALENDAR_MODULES)[number]
+export const PHONE_LINKS = {
+  today: "Today", calendar: "Calendar", exams: "Practice", focus: "Timer",
+  mistakes: "Mistakes", progress: "Progress", subjects: "Subjects", library: "Papers",
+  goals: "Goals", stoplight: "Skills", sacs: "SACs", atar: "ATAR", friends: "Friends", chat: "Chat",
+  predictor: "Scores", timetable: "Classes", vcaa: "VCAA",
+} as const
+export type PhoneLink = keyof typeof PHONE_LINKS
+
 export type Appearance = {
+  phoneTabs: PhoneLink[]
+  artwork: "landscape" | "grid" | "plain"
   surface: (typeof SURFACE_THEMES)[number]["id"]
   customAccent: string | null
   sidebarTint: string | null
@@ -49,10 +59,11 @@ export type Appearance = {
 }
 
 export const DEFAULT_APPEARANCE: Appearance = {
+  phoneTabs: ["today","calendar","exams","focus"], artwork: "landscape",
   surface: "paper", customAccent: null, sidebarTint: null,
-  bodyFont: "allo", headingFont: "allo", fontSize: 16, readingSpacing: 1.6,
-  density: "default", contentWidth: "full", radius: 6,
-  sidebarWidth: 232, sidebarSide: "left", sidebarLabels: true,
+  bodyFont: "instrument", headingFont: "instrument", fontSize: 16, readingSpacing: 1.6,
+  density: "default", contentWidth: "wide", radius: 14,
+  sidebarWidth: 244, sidebarSide: "left", sidebarLabels: true,
   hiddenLinks: [], linkOrder: [], reduceMotion: false,
   calendarPane: 65, mistakePane: 40, editorPane: 40,
   calendarOrder: [...CALENDAR_MODULES],
@@ -63,6 +74,7 @@ const navigationIds = NAVIGATION_GROUPS.flatMap((group) => group.items.map((item
 const listeners = new Set<() => void>()
 const bounds = { fontSize: [14, 20], readingSpacing: [1.4, 2], radius: [0, 16], sidebarWidth: [200, 400], calendarPane: [35, 75], mistakePane: [25, 70], editorPane: [25, 85] } as const
 const choices = {
+  artwork: ["landscape", "grid", "plain"],
   surface: SURFACE_THEMES.map((item) => item.id),
   bodyFont: FONT_FAMILIES.map((item) => item.id),
   headingFont: FONT_FAMILIES.map((item) => item.id),
@@ -89,6 +101,9 @@ function readAppearance(): Appearance {
     for (const key of ["hiddenLinks", "linkOrder"] as const) {
       if (Array.isArray(values[key])) result[key] = [...new Set(values[key].filter((id): id is string => typeof id === "string" && navigationIds.some((item) => item === id)))]
     }
+    const tabs = values.phoneTabs
+    if (Array.isArray(tabs) && tabs.length === 4 && new Set(tabs).size === 4 &&
+      tabs.every((id) => typeof id === "string" && Object.hasOwn(PHONE_LINKS, id))) result.phoneTabs = tabs as PhoneLink[]
     const order = values.calendarOrder
     // Only a full permutation of the modules is valid; anything else keeps the default layout.
     if (Array.isArray(order) && order.length === CALENDAR_MODULES.length && CALENDAR_MODULES.every((id) => order.includes(id))) result.calendarOrder = order as CalendarModule[]
@@ -142,7 +157,7 @@ export function applyAppearance() {
   root.style.setProperty("--accent-foreground", "var(--primary)")
   root.style.setProperty("--secondary", "var(--accent)")
   root.style.setProperty("--secondary-foreground", "var(--primary)")
-  root.style.setProperty("--sidebar-accent", "color-mix(in srgb, var(--primary) 14%, var(--sidebar))")
+  root.style.setProperty("--sidebar-accent", "color-mix(in srgb, var(--primary) 10%, var(--sidebar))")
   root.style.setProperty("--sidebar-accent-foreground", "var(--primary)")
   if (a.sidebarTint) {
     root.style.setProperty("--sidebar", `light-dark(color-mix(in srgb, ${a.sidebarTint} 12%, #ffffff), color-mix(in srgb, ${a.sidebarTint} 14%, #16191c))`)

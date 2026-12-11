@@ -1,4 +1,4 @@
-import { setSubjects, setSubjectCompletion, completeSubjectYear, currentSubjectWork } from "./lib/subject-completion"
+import { setSubjects, setSubjectCompletion, setSubjectStudyScore, completeSubjectYear, currentSubjectWork } from "./lib/subject-completion"
 import { isPaused, isRunning, isPlanned, studySessionSubjects } from "./lib/sync/sessionContract"
 import { continuableToday } from "./lib/day-plan"
 import { describeAdaptivePlan, planAdaptive } from "./lib/adaptive-plan"
@@ -53,6 +53,7 @@ import { InstallNudge, OfflineChip } from "./components/shell-notices"
 import { AIOverviewContext, type OverviewAction } from "./lib/ai-overview-state"
 import { loadSidebarOpen, type AppView } from "./lib/app-view"
 import { subjectWorkspace, updateSubjectLearning } from "./lib/subject-workspace"
+import { FocalMark } from "./components/focal-mark"
 import { AppSidebar, MobileTabBar } from "./components/app-navigation"
 import { ALL_NAVIGATION } from "./lib/navigation"
 import { clearDeliveredNotifications, clearPushForOtherAccount, notifyTimer, resyncPush, scheduleTimerAlerts, watchDesktopNotifications, type TimerAlert } from "./lib/pwa"
@@ -347,31 +348,13 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
   useEffect(() => () => { saveAppData(latestData.current) }, [])
   useEffect(() => {
     const save = () => saveAppData(latestData.current)
-    const recover = (event: Event) => {
-      if (!import.meta.env.PROD || import.meta.env.VITE_DESKTOP || !navigator.onLine) return
-      try {
-        // ponytail: one automatic reload per built entry, per tab. Further failures
-        // use the error boundary; this avoids loops without a version polling service.
-        const key = "examtrack:deployment-reload:v1"
-        if (sessionStorage.getItem(key) === import.meta.url) return
-        save()
-        sessionStorage.setItem(key, import.meta.url)
-      } catch {
-        // Keep the backup/reload screen if saving or the reload guard is unavailable.
-        return
-      }
-      event.preventDefault()
-      window.location.reload()
-    }
     // iOS can kill a backgrounded app without pagehide; going hidden is the last dependable moment to save.
     const saveWhenHidden = () => { if (document.visibilityState === "hidden") save() }
     window.addEventListener("pagehide", save)
     document.addEventListener("visibilitychange", saveWhenHidden)
-    window.addEventListener("vite:preloadError", recover)
     return () => {
       window.removeEventListener("pagehide", save)
       document.removeEventListener("visibilitychange", saveWhenHidden)
-      window.removeEventListener("vite:preloadError", recover)
     }
   }, [])
   // Reading hands over to writing on its own, whichever page is open. One phase_change
@@ -1005,7 +988,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
         {/* Mobile: one compact row that scrolls away; the negative sticky top keeps only its safe-area padding pinned,
             and being sticky at the top edge makes iOS Safari tint the status bar from it instead of blurring it. */}
         {!embedded && !import.meta.env.VITE_DESKTOP && <header className="mobile-app-header sticky -top-11 z-20 flex h-11 shrink-0 items-center gap-1 bg-background pr-2 pl-4 lg:hidden">
-          <span className="shrink-0 font-heading text-lg font-medium">{ALL_NAVIGATION.find((item) => item.id === navView)?.label}</span>
+          <span className="flex min-w-0 items-center gap-2 truncate font-heading text-lg tracking-tight">{navView === "today" ? <><FocalMark className="size-7 text-primary" />Focal</> : ALL_NAVIGATION.find((item) => item.id === navView)?.label}</span>
           {showSubjectMenu && subjectMenu}
           <OfflineChip status={sync.status} />
           <Button variant="ghost" size="icon" aria-label="Friends" aria-current={navView === "friends" ? "page" : undefined} className={`ml-auto ${navView === "friends" ? "text-foreground" : "text-muted-foreground"}`} onClick={() => setView("friends")}><UsersRound aria-hidden /></Button>
@@ -1015,8 +998,8 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
           {ALL_NAVIGATION.toSorted((a, b) => Number(b.id === "exams") - Number(a.id === "exams")).map((item) => <Button key={item.id} size="sm" variant={view === item.id ? "secondary" : "ghost"} aria-current={view === item.id ? "page" : undefined} onClick={() => setView(item.id)}>{item.id === "exams" ? "Overview" : item.id === "settings" ? "Exam settings" : item.id === "focus" ? "Timed paper" : item.label}</Button>)}
           <span role="status" className="ml-auto self-center text-xs text-muted-foreground">{sync.status === "synced" ? "Synced" : sync.status === "syncing" ? "Syncing…" : sync.status === "error" ? "Sync failed" : "Saved locally"}</span>
         </nav>}
-        <main id="main-content" data-view={view} aria-busy={navView !== view} tabIndex={-1} className={`w-full min-w-0 outline-none ${view === "chat" ? "flex h-[calc(100dvh-2.75rem-env(safe-area-inset-top)-var(--mobile-tabbar)-var(--keyboard-inset))] flex-col lg:h-dvh" : "px-4 pt-1 pb-[max(calc(1.5rem+var(--mobile-tabbar)),env(safe-area-inset-bottom))] sm:px-6 sm:py-6 lg:px-8 lg:py-6"}`}>
-          {showSubjectMenu && <div className="-ml-2.5 mb-1 compact:hidden">{subjectMenu}</div>}
+        <main id="main-content" data-view={view} aria-busy={navView !== view} tabIndex={-1} className={`w-full min-w-0 outline-none ${view === "chat" ? "flex h-[calc(100dvh-2.75rem-env(safe-area-inset-top)-var(--mobile-tabbar)-var(--keyboard-inset))] flex-col lg:h-dvh" : "px-4 pt-4 pb-[max(calc(1.5rem+var(--mobile-tabbar)),env(safe-area-inset-bottom))] sm:px-6 sm:pt-6 lg:px-8 lg:py-8"}`}>
+          {showSubjectMenu && <div className="mb-4 inline-flex max-w-full rounded-md border bg-card compact:hidden">{subjectMenu}</div>}
           {sync.status === "sign-in-required" && view !== "settings" ? <div role="status" className="mb-6 flex flex-wrap items-center gap-3 rounded-md border border-destructive/30 bg-destructive/5 p-4 text-sm">
             <p className="min-w-0 flex-1">Your Focal session expired. Don’t worry, your work stays safe on this device until you sign back in.</p>
             <Button size="sm" onClick={() => setView("settings", "account")}>Sign in again</Button>
@@ -1103,8 +1086,8 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
                 onDeleteExam={deleteAttempt}
               />
           ) : null}
-          {view === "today" ? <TodayPage now={now.getTime()} data={currentWork} sessions={currentSessions} timetable={pageTimetable && { ...pageTimetable, exams: pageTimetable.exams.filter((exam) => activeSubject(exam.subject)) }} dueMistakes={dueMistakeCount} onNavigate={(next) => { startTransition(() => { if (next === "exams") chooseSubject("all"); setView(next) }) }} onStartFocus={startFocus} onOpenAttempt={(id) => openRecord("exams", id)} onOpenSac={openSac} onPreferencesChange={(preferences) => saveLearning((current) => { const stamp = new Date().toISOString(); return { ...current, preferences, preferencesUpdatedAt: stamp, updatedAt: stamp } })} /> : null}
-          {view === "subjects" ? <SubjectOverview subject={selectedSubject} attempts={pageData.attempts} learning={pageData.learning} now={now} dueMistakes={dueMistakeCount} onNavigate={setView} onOpenSkills={openSkills} onReview={() => openMistakeQueue(selectedSubject)} onOpenAttempt={(id) => openRecord("exams", id)} /> : null}
+          {view === "today" ? <TodayPage now={now.getTime()} data={currentWork} sessions={currentSessions} timetable={pageTimetable && { ...pageTimetable, exams: pageTimetable.exams.filter((exam) => activeSubject(exam.subject)) }} dueMistakes={allDueMistakeCount} onNavigate={(next) => { startTransition(() => { if (next === "exams") chooseSubject("all"); setView(next) }) }} onStartFocus={startFocus} onOpenAttempt={(id) => openRecord("exams", id)} onOpenSac={openSac} onChange={saveCurrentLearning} subjects={currentWork.subjects} onReview={() => openMistakeQueue()} /> : null}
+          {view === "subjects" ? <SubjectOverview subjects={mySubjects} onChoose={chooseSubject} subject={selectedSubject} attempts={pageData.attempts} learning={pageData.learning} now={now} dueMistakes={dueMistakeCount} onNavigate={setView} onOpenSkills={openSkills} onReview={() => openMistakeQueue(selectedSubject)} onOpenAttempt={(id) => openRecord("exams", id)} /> : null}
           {view === "timetable" ? <ClassTimetablePage config={data.classTimetable} subjects={data.subjects} onChange={saveClassTimetable} /> : null}
           {view === "calendar" ? <CalendarPage onAutoPlan={() => planAdaptively()} data={{ ...data, events: currentWork.events, sacRecords: currentWork.sacRecords, mistakes: currentWork.mistakes, learning: currentWork.learning }} subjects={currentWork.subjects} onPlanSessions={studySessionSync.plan} onLogStudy={(entry) => studySessionSync.log(entry, crypto.randomUUID())} onEditSession={studySessionSync.edit} onMergeSessions={studySessionSync.merge} onRemoveSession={removeStudySession} onConvertSession={async (session, events) => {
             // Persist the replacement before queuing deletion, so a failed conversion retains the study.
@@ -1134,7 +1117,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
           {view === "sacs" ? <SacPage openTimerRequest={sacTimerRequest} scopedSubject={subjectScoped ? selectedSubject : undefined} records={pageData.sacRecords} subjects={pageSubjects} preferredSubjects={pageData.subjects} activeTimer={data.activeSacTimer} onTimerChange={saveActiveSacTimer} onSave={saveSac} onDelete={deleteSac} /> : null}
           {view === "library" ? <>{referencesLoading ? PAGE_LOADING : <ExamLibrary key={sync.user?.id ?? "guest"} storageUserId={sync.user?.id} selectedPaperId={recordId} onSelectPaper={(id) => openRecord("library", id)} onClosePaper={closeRecord} references={references} studies={resourceStudies} attempts={data.attempts} completedExamIds={data.completedExamIds} generatedAt={resourcesGeneratedAt ?? referencesGeneratedAt} preferredSubjects={pageData.subjects} onToggleCompleted={toggleCompletedExam} onStart={(preset) => { setTimerPreset(preset); setTimerMode("exam"); setView("focus", undefined, "?timer=exam") }} onCompare={openVcaaComparison} events={data.events} examTimetable={timetable} onPlanPapers={(planned) => saveEvents((events) => [...events, ...planned])} />}</> : null}
           {view === "predictor" ? <>{referencesStatus === "loading" || scalingStatus === "loading" ? PAGE_LOADING : <StudyScorePredictor data={pageData} references={pageReferences} scalingReferences={scalingReferences} onLogExam={openNewExam} onOpenAtar={() => setView("atar")} />}</> : null}
-          {view === "atar" ? <>{referencesStatus === "loading" || scalingStatus === "loading" ? PAGE_LOADING : <AtarEstimator onLogPractice={openNewExam} data={pageData} references={pageReferences} scalingReferences={scalingReferences} savedEstimates={data.atarEstimates} onSaveEstimate={saveAtarEstimate} onDeleteEstimate={deleteAtarEstimate} onTargetChange={setAtarTarget} />}</> : null}
+          {view === "atar" ? <>{referencesStatus === "loading" || scalingStatus === "loading" ? PAGE_LOADING : <AtarEstimator onLogPractice={openNewExam} data={pageData} references={pageReferences} scalingReferences={scalingReferences} savedEstimates={data.atarEstimates} onSaveEstimate={saveAtarEstimate} onDeleteEstimate={deleteAtarEstimate} onTargetChange={setAtarTarget} onLockScore={(subject, score) => setData((current) => setSubjectStudyScore(current, subject, score))} />}</> : null}
           {view === "vcaa" ? <>{referencesLoading ? PAGE_LOADING : <VcaaExplorer key={vcaaSelection?.key ?? "vcaa-default"} references={pageReferences} attempts={pageData.attempts} preferredSubjects={pageData.subjects} studies={pageStudies} initialSelection={vcaaSelection} onOpenLibrary={() => setView("library")} onStart={(preset) => { setTimerPreset(preset); setTimerMode("exam"); setView("focus", undefined, "?timer=exam") }} />}</> : null}
           {view === "friends" ? <FriendsPage key={`${sync.user?.id}:${sync.status === "sign-in-required"}`} signedIn={Boolean(sync.user) && sync.status !== "sign-in-required"} userId={sync.user?.id} sessions={studySessionSync.sessions} onSignIn={() => setView("settings", "account")} onJoin={openFriendsTimer} /> : null}
           {view === "chat" ? <ChatPage key={`${sync.user?.id}:${sync.status === "sign-in-required"}`} userId={sync.status === "sign-in-required" ? undefined : sync.user?.id} subject={selectedSubject} onSignIn={() => setView("settings", "account")} onSettings={() => setView("settings", "ai")} /> : null}

@@ -163,8 +163,13 @@ export function StudyScorePredictor({
     : 0
 
   return (
-    <div className="grid gap-8">
-      <PageHeader icon={TrendingUp} title="Study score" description="An estimated raw and scaled score based on your practice papers and SACs." />
+    <div className="grid gap-5">
+      <PageHeader title="Study score" description="Based on practice papers and SACs">
+        {subjects.length > 0 && <div className="min-w-0 sm:w-72"><Field>
+                  <FieldLabel className="sr-only" htmlFor="predictor-subject">Subject</FieldLabel>
+                  <SubjectCombobox subjects={subjects} preferredSubjects={data.subjects} value={subject} onValueChange={setSubject} id="predictor-subject" className="w-full" />
+                </Field></div>}
+      </PageHeader>
 
       {subjects.length === 0 ? (
         <Empty className="min-h-80 border">
@@ -176,18 +181,20 @@ export function StudyScorePredictor({
           <EmptyContent className="flex flex-wrap justify-center gap-2"><Button onClick={onLogExam}>Log exam</Button><Button variant="outline" onClick={onOpenAtar}>Open ATAR</Button></EmptyContent>
         </Empty>
       ) : (
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-          <Card>
+        <div className="grid min-w-0 grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted p-4 xl:hidden">
+            <span className="font-medium">{subject}</span>
+            {prediction ? <span className="font-heading text-lg font-semibold tabular-nums">{prediction.studyScore} raw{scaledPrediction ? " · " + scaledPrediction.scaledScore.toFixed(1) + " scaled" : ""}</span> : null}
+            <a className="text-sm font-semibold text-primary underline underline-offset-4" href="#score-results">See results</a>
+          </div>
+          <Card className="min-w-0 xl:col-start-2 xl:row-start-1">
             <CardHeader>
-              <CardTitle>Assumptions</CardTitle>
+              <CardTitle>Prediction inputs</CardTitle>
               
             </CardHeader>
             <CardContent>
               <FieldGroup>
-                <Field>
-                  <FieldLabel htmlFor="predictor-subject">Subject</FieldLabel>
-                  <SubjectCombobox subjects={subjects} preferredSubjects={data.subjects} value={subject} onValueChange={setSubject} id="predictor-subject" className="w-full" />
-                </Field>
+
 
                 <Field>
                   <FieldLabel htmlFor="sac-mode">SAC results</FieldLabel>
@@ -316,14 +323,14 @@ export function StudyScorePredictor({
             </CardContent>
           </Card>
 
-          <div className="grid gap-5">
+          <div id="score-results" className="grid min-w-0 scroll-mt-16 grid-cols-1 gap-5 xl:col-start-1 xl:row-start-1">
             {prediction ? (
               <>
-                <Card>
+                <Card className="min-w-0 border-border bg-card">
                   <CardHeader>
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
-                        <CardTitle>Predicted raw study score</CardTitle>
+                        <CardTitle>Estimated study score</CardTitle>
                         <CardDescription>Based on {prediction.evidence.length} of {recordedAttemptCount} recorded attempt{recordedAttemptCount === 1 ? "" : "s"}.</CardDescription>
                       </div>
                       <Badge variant="outline">{prediction.confidence} confidence</Badge>
@@ -332,16 +339,16 @@ export function StudyScorePredictor({
                   <CardContent className="grid gap-5">
                     <div className="grid gap-5 sm:grid-cols-2">
                       <div>
-                        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Raw</p>
+                        <p className="text-xs font-medium text-muted-foreground">Raw</p>
                         <div className="mt-1 flex flex-wrap items-end gap-x-4 gap-y-1">
-                          <span className="text-6xl font-semibold tracking-tight tabular-nums">{prediction.studyScore}</span>
+                          <span className="text-6xl font-semibold tracking-tight text-primary tabular-nums">{prediction.studyScore}</span>
                           <span className="pb-1.5 text-base text-muted-foreground tabular-nums">estimated range {prediction.low}–{prediction.high}</span>
                         </div>
                       </div>
                       {scaledPrediction ? (
                         <div className="border-t pt-4 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Scaled estimate</p>
+                            <p className="text-xs font-medium text-muted-foreground">Scaled estimate</p>
                             <Select value={scalingYear} onValueChange={(value) => setSavedInputs({ ...inputs, scalingYear: value ?? "combined" })}>
                               <SelectTrigger aria-label="Scaling report year" size="sm" className="w-auto min-w-32">
                                 <SelectValue>{scalingYear === "combined" ? `Combined (${Math.min(...scalingYears)}–${Math.max(...scalingYears)})` : scalingYear}</SelectValue>
@@ -383,7 +390,7 @@ export function StudyScorePredictor({
                   <CardHeader>
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="flex min-w-0 flex-1 basis-64 items-start gap-3">
-                        <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Target className="size-4.5" strokeWidth={1.75} /></span>
+                        <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Target className="size-4.5" strokeWidth={1.5} /></span>
                         <div>
                           <CardTitle><label id="study-score-target-label" htmlFor="study-score-target">Target study score</label></CardTitle>
                           <CardDescription id="study-score-target-description" className={targetInvalid ? "text-destructive" : undefined}>
@@ -441,7 +448,7 @@ export function StudyScorePredictor({
                                 <p className="text-xs text-muted-foreground">Percentile needed on {isTwoPaperMathematics(subject) ? "both exams" : "the exam"}</p>
                                 <p className="text-2xl font-semibold">{formatOrdinal(Math.min(99, requiredExam.percentile))}</p>
                                 <span aria-hidden className="relative block h-1.5 rounded-full bg-muted">
-                                  <span className={`block h-full rounded-full transition-[width] duration-200 ${targetGap <= 0 ? "bg-success" : "bg-primary"}`} style={{ width: `${prediction.examPercentile}%` }} />
+                                  <span className={`block h-full rounded-full transition-colors duration-200 ${targetGap <= 0 ? "bg-success" : "bg-primary"}`} style={{ width: `${prediction.examPercentile}%` }} />
                                   <span className="absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-foreground transition-[left] duration-200" style={{ left: `${requiredExam.percentile}%` }} />
                                 </span>
                                 <p className="text-xs text-muted-foreground">
@@ -453,7 +460,7 @@ export function StudyScorePredictor({
                                 <div key={reference.id} className="grid content-start gap-2 rounded-lg border bg-muted/30 p-3">
                                   <p className="truncate text-xs text-muted-foreground" title={`${reference.year} ${formatReferenceName(reference.name)}`}>{reference.year} {formatReferenceName(reference.name)}</p>
                                   <p className="text-2xl font-semibold">≈ {Math.round(percentage)}%</p>
-                                  <Meter value={percentage} barClassName="transition-[width] duration-200" />
+                                  <Meter value={percentage} barClassName="transition-colors duration-200" />
                                   <p className="text-xs text-muted-foreground">Mark needed, based on this paper</p>
                                 </div>
                               ))}

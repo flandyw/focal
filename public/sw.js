@@ -5,7 +5,7 @@ self.addEventListener("install", (event) => event.waitUntil((async () => {
   await self.skipWaiting()
 })()))
 self.addEventListener("activate", (event) => event.waitUntil((async () => {
-  for (const key of await caches.keys()) if (key !== CACHE) await caches.delete(key)
+  for (const key of await caches.keys()) if (/^focal-v\d+$/.test(key) && key !== CACHE) await caches.delete(key)
   await self.clients.claim()
 })()))
 
@@ -13,9 +13,16 @@ async function put(request, response) {
   if (!response.ok || response.type !== "basic") return
   const cache = await caches.open(CACHE)
   await cache.put(request, response)
-  // shortcut: oldest-first trim by insertion order, not LRU; fine while a deploy is ~100 chunks.
   const keys = await cache.keys()
-  for (const key of keys.slice(0, Math.max(0, keys.length - 300))) await cache.delete(key)
+  if (keys.length <= 300) return
+  // Shared entry chunks can be older than the routes that depend on them.
+  const shell = await cache.match("/")
+  const keep = new Set(["/", ...entryAssets(shell ? await shell.text() : "")])
+  let excess = keys.length - 300
+  for (const key of keys) {
+    if (keep.has(new URL(key.url).pathname)) continue
+    if (await cache.delete(key) && --excess === 0) break
+  }
 }
 
 // Clones before the page reads the body; waitUntil is registered synchronously so the write isn't cut off.
@@ -29,27 +36,50 @@ function fetchAndCache(event, key) {
 const OFFLINE_PAGE = `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>Focal</title><body style="display:grid;place-content:center;min-height:90dvh;margin:0;padding:1.5rem;font:1rem system-ui;text-align:center"><p>Focal needs a connection the first time it opens.</p><button onclick="location.reload()" style="font:inherit;padding:.75rem 1.25rem">Try again</button>`
 
 // A shell that can't boot the app must never open: its page can't run the update check that would replace it.
-const bootable = (html) => html.includes('id="root"')
+const bootable = (html) => html.includes('id="root"') && /<script[^>]+src="\/assets\/[^"]+\.js"/.test(html)
 
-// Swaps in a new shell only after its entry chunks are cached, so a deploy never opens on a blank screen while they download.
-async function refreshShell() {
-  const response = await fetch("/", { cache: "no-store" })
-  if (!response.ok) return response
-  const copy = response.clone()
+const entryAssets = (html) => [...new Set([...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((match) => match[1]))]
+
+async function downloadShell() {
+  const response = await fetch("/", { cache: "no-store", signal: AbortSignal.timeout(10000) })
+  if (!response.ok) throw new Error("Shell unavailable")
   const html = await response.clone().text()
-  if (!bootable(html)) return response
-  const assets = [...new Set([...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((match) => match[1]))]
-  await (await caches.open(CACHE)).addAll(assets)
-  await put("/", copy)
+  if (!bootable(html)) throw new Error("Invalid shell")
+  // A browser that denies Cache Storage can still use the live site.
+  const cache = await caches.open(CACHE).catch(() => null)
+  if (!cache) return response
+  const existing = new Set((await cache.keys()).map((key) => new URL(key.url).pathname))
+  const missing = entryAssets(html).filter((path) => !existing.has(path))
+  if (missing.length) {
+    try {
+      await cache.addAll(missing)
+    } catch (error) {
+      if (error.name === "QuotaExceededError") return response
+      throw error
+    }
+  }
+  await put("/", response.clone()).catch(() => undefined)
   return response
 }
 
-// Cache first so launch never waits on the network; the worker refreshes the shell itself so a broken launch still heals.
+// A launch and a resume check can overlap. Share the download so an older response can't win a race.
+let refreshing
+function refreshShell() {
+  refreshing ??= downloadShell().finally(() => { refreshing = undefined })
+  return refreshing.then((response) => response.clone())
+}
+
+// Prefer the current release, but don't block offline launches on a slow connection.
 async function openShell(event) {
-  const refreshed = refreshShell()
-  event.waitUntil(refreshed.catch(() => undefined))
-  const cached = await caches.match("/")
-  return cached && bootable(await cached.clone().text()) ? cached : refreshed
+  const fresh = refreshShell().catch(() => null)
+  event.waitUntil(fresh)
+  const cached = await caches.match("/").catch(() => null)
+  if (cached && bootable(await cached.clone().text())) {
+    return await Promise.race([fresh, new Promise((resolve) => setTimeout(resolve, 1500))]) || cached
+  }
+  const response = await fresh
+  if (!response) throw new Error("No shell available")
+  return response
 }
 
 self.addEventListener("fetch", (event) => {

@@ -256,17 +256,20 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
 
   // Latch on a genuinely empty account, once sync has settled, so adding subjects mid-flow doesn't close it.
   const [guide, setGuide] = useState<"onboarding" | "tour" | null>(null)
-  const accountEmpty = !data.subjects.length && !data.attempts.length && !data.mistakes.length && !data.sacRecords.length && !studySessionSync.sessions.length
+  const accountEmpty = !data.subjects.length && !data.attempts.length && !data.mistakes.length && !data.sacRecords.length && !data.learning.tasks.length && !data.events.length && !studySessionSync.sessions.length
   if (guide === null && !embedded && accountEmpty && ["unconfigured", "signed-out", "synced"].includes(sync.status) && !(() => { try { return localStorage.getItem(ONBOARDED_KEY) } catch { return "1" } })()) setGuide("onboarding")
+
+  function startTour() {
+    setView("today")
+    setGuide("tour")
+  }
 
   function finishOnboarding(next: OnboardingFinish) {
     try { localStorage.setItem(ONBOARDED_KEY, "1") } catch { /* Shows again next visit without storage. */ }
     setGuide(null)
     if (next === "sign-in") setView("settings", "account")
-    else if (next === "exam") setSheet({ kind: "exam" })
-    else if (next === "focus") { setTimerMode("focus"); setView("focus") }
-    else if (next === "calendar") setView("calendar")
-    else if (next === "tour") setGuide("tour")
+    else if (next === "today") setView("today")
+    else if (next === "tour") startTour()
   }
 
   const referenceLoadFailed = [referencesStatus, studiesStatus, scalingStatus, timetableStatus].includes("error")
@@ -394,7 +397,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
     for (const scope of ["exam", "sac"] as const) void scheduleTimerAlerts(scope, upcoming.filter((alert) => alert.scope === scope))
     return () => timers.forEach(window.clearTimeout)
   }, [data.activeExamTimer, data.activeSacTimer])
-  useRouteUrl(embedded, view, sheet?.kind === "marking"
+  useRouteUrl(embedded || guide === "tour", view, sheet?.kind === "marking"
     ? routePath({ view: "exams", id: sheet.attemptId }) + "?marking=1"
     : routePath({ view, subject: chosenSubject ?? selectedSubject, id: recordId }) + routeSearch + (typeof location === "undefined" ? "" : location.hash), consumeBack)
   // Consume one-shot launch links, so a reload lands on the saved page rather than replaying the link.
@@ -448,7 +451,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- setView only touches stable state setters
   }, [])
   useEffect(() => {
-    if (embedded) return
+    if (embedded || guide) return
     const openCommandMenu = (event: KeyboardEvent) => {
       if (!event.repeat && !event.isComposing && event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) {
         event.preventDefault()
@@ -457,7 +460,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
     }
     document.addEventListener("keydown", openCommandMenu)
     return () => document.removeEventListener("keydown", openCommandMenu)
-  }, [embedded])
+  }, [embedded, guide])
   function saveAttempt(attempt: ExamAttempt, logMistake = false) {
     const isNew = !editingAttempt
     setView(logMistake ? "mistakes" : "exams")
@@ -1086,7 +1089,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
                 onDeleteExam={deleteAttempt}
               />
           ) : null}
-          {view === "today" ? <TodayPage now={now.getTime()} data={currentWork} sessions={currentSessions} timetable={pageTimetable && { ...pageTimetable, exams: pageTimetable.exams.filter((exam) => activeSubject(exam.subject)) }} dueMistakes={allDueMistakeCount} onNavigate={(next) => { startTransition(() => { if (next === "exams") chooseSubject("all"); setView(next) }) }} onStartFocus={startFocus} onOpenAttempt={(id) => openRecord("exams", id)} onOpenSac={openSac} onChange={saveCurrentLearning} subjects={currentWork.subjects} onReview={() => openMistakeQueue()} /> : null}
+          {view === "today" ? <TodayPage onStartTour={startTour} now={now.getTime()} data={currentWork} sessions={currentSessions} timetable={pageTimetable && { ...pageTimetable, exams: pageTimetable.exams.filter((exam) => activeSubject(exam.subject)) }} dueMistakes={allDueMistakeCount} onNavigate={(next) => { startTransition(() => { if (next === "exams") chooseSubject("all"); setView(next) }) }} onStartFocus={startFocus} onOpenAttempt={(id) => openRecord("exams", id)} onOpenSac={openSac} onChange={saveCurrentLearning} subjects={currentWork.subjects} onReview={() => openMistakeQueue()} /> : null}
           {view === "subjects" ? <SubjectOverview onLogExam={openNewExam} subjects={mySubjects} onChoose={chooseSubject} subject={selectedSubject} attempts={pageData.attempts} learning={pageData.learning} now={now} dueMistakes={dueMistakeCount} onNavigate={setView} onOpenSkills={openSkills} onReview={() => openMistakeQueue(selectedSubject)} onOpenAttempt={(id) => openRecord("exams", id)} /> : null}
           {view === "timetable" ? <ClassTimetablePage config={data.classTimetable} subjects={data.subjects} onChange={saveClassTimetable} /> : null}
           {view === "calendar" ? <CalendarPage onAutoPlan={() => planAdaptively()} data={{ ...data, events: currentWork.events, sacRecords: currentWork.sacRecords, mistakes: currentWork.mistakes, learning: currentWork.learning }} subjects={currentWork.subjects} onPlanSessions={studySessionSync.plan} onLogStudy={(entry) => studySessionSync.log(entry, crypto.randomUUID())} onEditSession={studySessionSync.edit} onMergeSessions={studySessionSync.merge} onRemoveSession={removeStudySession} onConvertSession={async (session, events) => {
@@ -1121,7 +1124,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
           {view === "vcaa" ? <>{referencesLoading ? PAGE_LOADING : <VcaaExplorer key={vcaaSelection?.key ?? "vcaa-default"} references={pageReferences} attempts={pageData.attempts} preferredSubjects={pageData.subjects} studies={pageStudies} initialSelection={vcaaSelection} onOpenLibrary={() => setView("library")} onStart={(preset) => { setTimerPreset(preset); setTimerMode("exam"); setView("focus", undefined, "?timer=exam") }} />}</> : null}
           {view === "friends" ? <FriendsPage key={`${sync.user?.id}:${sync.status === "sign-in-required"}`} signedIn={Boolean(sync.user) && sync.status !== "sign-in-required"} userId={sync.user?.id} sessions={studySessionSync.sessions} onSignIn={() => setView("settings", "account")} onJoin={openFriendsTimer} /> : null}
           {view === "chat" ? <ChatPage key={`${sync.user?.id}:${sync.status === "sign-in-required"}`} userId={sync.status === "sign-in-required" ? undefined : sync.user?.id} subject={selectedSubject} onSignIn={() => setView("settings", "account")} onSettings={() => setView("settings", "ai")} /> : null}
-          {view === "settings" ? <SettingsPage section={recordId ?? null} onSection={(id) => setView("settings", id ?? undefined)} sync={sync} subjects={pageSubjects} selectedSubjects={data.subjects} completedSubjects={data.completedSubjects} subjectCompletionYears={data.subjectCompletionYears} onSubjectCompletion={(subject, year) => setData((current) => setSubjectCompletion(current, subject, year))} onCompleteYear={(year, subjects) => setData((current) => completeSubjectYear(current, year, subjects))} providers={[...new Set(data.attempts.map((attempt) => attempt.provider))]} examDifficulty={data.examDifficulty} onSubjectsChange={saveSubjects} onExamDifficultyChange={saveExamDifficulty} onExport={() => { void Promise.resolve(downloadAppData(data)).then((saved) => { if (saved) toast.success("Backup exported") }, (error: unknown) => toast.error(error instanceof Error ? error.message : "Could not export your data.")) }} onImport={importData} onReplayOnboarding={() => setGuide("onboarding")} onStartTour={() => setGuide("tour")} recovery={<RecoveryPanel key={recoveryOwner ?? "unavailable"} owner={recoveryOwner} data={data} sessions={studySessionSync.sessions} error={recovery.error} onBackup={() => recovery.backup()} onRestore={restoreRecovery} />} /> : null}
+          {view === "settings" ? <SettingsPage section={recordId ?? null} onSection={(id) => setView("settings", id ?? undefined)} sync={sync} subjects={pageSubjects} selectedSubjects={data.subjects} completedSubjects={data.completedSubjects} subjectCompletionYears={data.subjectCompletionYears} onSubjectCompletion={(subject, year) => setData((current) => setSubjectCompletion(current, subject, year))} onCompleteYear={(year, subjects) => setData((current) => completeSubjectYear(current, year, subjects))} providers={[...new Set(data.attempts.map((attempt) => attempt.provider))]} examDifficulty={data.examDifficulty} onSubjectsChange={saveSubjects} onExamDifficultyChange={saveExamDifficulty} onExport={() => { void Promise.resolve(downloadAppData(data)).then((saved) => { if (saved) toast.success("Backup exported") }, (error: unknown) => toast.error(error instanceof Error ? error.message : "Could not export your data.")) }} onImport={importData} onReplayOnboarding={() => setGuide("onboarding")} onStartTour={startTour} recovery={<RecoveryPanel key={recoveryOwner ?? "unavailable"} owner={recoveryOwner} data={data} sessions={studySessionSync.sessions} error={recovery.error} onBackup={() => recovery.backup()} onRestore={restoreRecovery} />} /> : null}
           </motion.div>
           </Suspense>
         </main>
@@ -1172,8 +1175,8 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
         />
         </Suspense>
       ) : null}
-      {guide === "tour" ? <Suspense fallback={null}><AppTour onNavigate={setView} onClose={() => setGuide(null)} /></Suspense> : null}
-      {guide === "onboarding" && !sync.passwordRecovery ? <Suspense fallback={null}><OnboardingDialog subjects={[...new Set(references.map((reference) => reference.studyName))]} selectedSubjects={data.subjects} completedSubjects={data.completedSubjects} subjectCompletionYears={data.subjectCompletionYears} onSubjectCompletion={(subject, year) => setData((current) => setSubjectCompletion(current, subject, year))} signedIn={Boolean(sync.user)} onSubjectsChange={saveSubjects} onFinish={finishOnboarding} /></Suspense> : null}
+      {guide === "tour" ? <Suspense fallback={null}><AppTour view={view} onNavigate={setView} onClose={() => setGuide(null)} /></Suspense> : null}
+      {guide === "onboarding" && !sync.passwordRecovery ? <Suspense fallback={null}><OnboardingDialog canSignIn={sync.configured} subjects={[...new Set(references.map((reference) => reference.studyName))]} selectedSubjects={data.subjects} completedSubjects={data.completedSubjects} subjectCompletionYears={data.subjectCompletionYears} onSubjectCompletion={(subject, year) => setData((current) => setSubjectCompletion(current, subject, year))} signedIn={Boolean(sync.user)} onSubjectsChange={saveSubjects} onFinish={finishOnboarding} /></Suspense> : null}
       {!embedded && <Toaster position="bottom-right" offset={{ bottom: "calc(var(--mobile-tabbar) + var(--keyboard-inset) + 1.5rem)" }} mobileOffset={{ bottom: "calc(var(--mobile-tabbar) + var(--keyboard-inset) + 0.75rem)" }} />}
     </SidebarProvider>
     </AIOverviewContext.Provider>

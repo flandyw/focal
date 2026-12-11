@@ -405,7 +405,7 @@ export function CalendarPage({
         <div data-tour="page-actions" className="flex flex-wrap gap-2 [&>button]:max-sm:h-11 [&>button:not([aria-label])]:max-sm:flex-1">
           {arranging ? <Button onClick={() => setArranging(false)}><Check />Done arranging</Button> : null}
           <Button onClick={onAutoPlan} title="Schedule prep before upcoming assessments and revision for red, amber and re-check items across your study days and free periods" variant="outline" aria-label="Auto-plan"><CalendarPlus />Auto-plan</Button>
-          <Button onClick={() => setEventDialog({ event: null, key: Date.now() })}><Plus />Add event</Button>
+          <Button data-tour="event" onClick={() => setEventDialog({ event: null, key: Date.now() })}><Plus />Add event</Button>
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button aria-label="More calendar actions" title="Import, export and arrange" size="icon" variant="outline" className="max-sm:w-11" />}><MoreHorizontal /></DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">

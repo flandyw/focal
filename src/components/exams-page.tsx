@@ -538,7 +538,7 @@ function RecentExams({
               <EmptyDescription>Log a completed paper to start tracking performance.</EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
-              <Button onClick={onLogExam}>
+              <Button data-tour="exam" onClick={onLogExam}>
                 <Plus />
                 Log first exam
               </Button>
@@ -625,7 +625,7 @@ export function ExamsPage(props: ExamsPageProps) {
       <WorkspacePage>
         <PageHeader title="Practice">
           {generator}
-          <Button onClick={onLogExam}>
+          <Button data-tour="exam" onClick={onLogExam}>
             <Plus />
             Log exam
           </Button>
@@ -663,7 +663,7 @@ export function ExamsPage(props: ExamsPageProps) {
           <FileDown />
           Export report
         </Button>
-        <Button onClick={onLogExam}>
+        <Button data-tour="exam" onClick={onLogExam}>
           <Plus />
           Log exam
         </Button>

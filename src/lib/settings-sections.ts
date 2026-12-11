@@ -1,4 +1,4 @@
-import { Bell, BookOpen, Database, Download, SlidersHorizontal, Smartphone, MessagesSquare, Sun, UserRound } from "lucide-react"
+import { Bell, BookOpen, Compass, Database, Download, SlidersHorizontal, Smartphone, MessagesSquare, Sun, UserRound } from "lucide-react"
 
 export const SETTINGS_SECTIONS = [
   { id: "account", group: "You", label: "Account", icon: UserRound, keywords: ["sign in", "sync", "password"] },
@@ -9,6 +9,7 @@ export const SETTINGS_SECTIONS = [
   { id: "ai", group: "App", label: "AI", icon: MessagesSquare, keywords: ["study chat", "overviews", "gateway"] },
   ...(!import.meta.env.VITE_DESKTOP ? [{ id: "app" as const, group: "App", label: "Phone app", icon: Smartphone, keywords: ["install", "home screen"] }] : []),
   ...(import.meta.env.VITE_DESKTOP ? [{ id: "updates" as const, group: "App", label: "Updates", icon: Download, keywords: ["version", "upgrade"] }] : []),
+  { id: "help", group: "App", label: "Getting started", icon: Compass, keywords: ["help", "tour", "welcome", "setup", "guide"] },
   { id: "data", group: "Data", label: "Backup and recovery", icon: Database, keywords: ["export", "import", "restore"] },
 ] as const
 

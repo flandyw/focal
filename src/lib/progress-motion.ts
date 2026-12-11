@@ -68,16 +68,16 @@ export const staggerItem: Variants = {
 
 /* ------------------------------ App-wide ------------------------------ */
 
-/** Page shell: fades in and staggers every descendant that uses `riseItem` (cards, page header). */
+/** Keep the workspace readable while lazy pages mount. */
 export const pageVariants: Variants = {
-  initial: { opacity: 0 },
-  animate: { opacity: 1, transition: { duration: MOTION_DURATION.normal, ease: MOTION_EASE, staggerChildren: 0.05 } },
+  initial: { opacity: 0.85 },
+  animate: { opacity: 1, transition: TRANSITION.view },
 }
 
 /** Card-sized block rising into place. Inert outside a parent that sets the labels (e.g. inside dialogs). */
 export const riseItem: Variants = {
-  initial: { opacity: 0, y: 12, scale: 0.985 },
-  animate: { opacity: 1, y: 0, scale: 1, transition: { duration: MOTION_DURATION.slow, ease: MOTION_EASE } },
+  initial: { y: 3 },
+  animate: { y: 0, transition: TRANSITION.view },
 }
 
 /** Shared-layout glide for active indicators (nav highlight, tab underline). */

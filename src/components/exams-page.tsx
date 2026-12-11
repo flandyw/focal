@@ -350,14 +350,14 @@ function StatRow({ data }: { data: AppData }) {
     : stats.count < 2 ? "Difficulty-adjusted planning estimate" : stats.trend === "flat" ? "Stable across your recent attempts" : "Against your earlier half"
 
   return (
-    <StatGrid>
+    <StatGrid className="max-md:gap-2 max-md:[&>.focal-tile]:gap-1.5 max-md:[&>.focal-tile]:p-3 max-md:[&_.focal-tile>svg]:hidden">
       <StatTile icon={Percent} label="VCAA-aligned average" value={stats.count === 0 ? "—" : `${stats.average.toFixed(1)}%`}
         delta={stats.count >= 2 && stats.trend !== "flat" ? <span title={stats.trend === "up" ? "Improving vs your earlier half" : "Dropping vs your earlier half"}><Delta value={Number(stats.trendDiff.toFixed(1))} suffix=" pts" /></span> : null}
-        hint={split} spark={marks} className="max-md:order-first max-md:col-span-2" />
+        hint={split} spark={marks} className="max-md:order-first" />
       <StatTile icon={FileText} label="Practice exams" value={stats.count} hint={stats.count === 0 ? "Log your first paper to begin" : `${count(stats.subjects, "subject")}${stats.lastDate ? ` · last ${formatDate(stats.lastDate)}` : ""}`} className="md:order-first" />
-      <StatTile icon={Trophy} tone="success" label="Best mark" value={`${stats.best.toFixed(1)}%`} hint="Your strongest recorded practice result" />
+      <StatTile icon={Trophy} tone="success" label="Best mark" value={`${stats.best.toFixed(1)}%`} hint="Highest result" />
       <StatTile icon={Layers} tone={due ? "warning" : "default"} label="Mistakes due" value={total === 0 ? "—" : due}
-        hint={<span className="flex items-center gap-2"><Meter value={completion} className="min-w-8 flex-1" /><span className="shrink-0 tabular-nums">{total === 0 ? "none logged" : `${mature}/${total} mature`}</span></span>} className="max-md:col-span-2" />
+        hint={<span className="flex items-center gap-2"><Meter value={completion} className="min-w-8 flex-1" /><span className="shrink-0 tabular-nums">{total === 0 ? "none logged" : `${mature}/${total} mature`}</span></span>} />
     </StatGrid>
   )
 }
@@ -425,10 +425,10 @@ function SubjectBreakdown({ data, references }: { data: AppData; references: Ass
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <ul className="flex flex-col divide-y rounded-lg border" role="list">
+        <ul className="flex flex-col divide-y" role="list">
           {breakdown.map((entry) => (
-            <li key={entry.subject} className="flex flex-wrap items-center gap-3 px-4 py-3">
-              <div className="min-w-0 flex-1 space-y-0.5">
+            <li key={entry.subject} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <div className="min-w-0 flex-[1_1_12rem] space-y-0.5">
                 <p className="truncate text-sm font-medium">{entry.subject}</p>
                 <p className="text-xs text-muted-foreground tabular-nums">
                   {entry.count} attempt{entry.count === 1 ? "" : "s"}
@@ -436,7 +436,7 @@ function SubjectBreakdown({ data, references }: { data: AppData; references: Ass
                   {entry.linkedCount > 0 ? <> · {entry.linkedCount} linked</> : null}
                 </p>
               </div>
-              <dl className="flex items-start gap-5 text-right">
+              <dl className="flex flex-wrap items-start gap-4 text-right">
                 {([["Exam 1", entry.exam1Average], ["Exam 2", entry.exam2Average]] as const).filter(() => entry.exam1Average !== null || entry.exam2Average !== null).map(([label, value]) => (
                   <div key={label} className="min-w-14">
                     <dt className="text-xs text-muted-foreground">{label}</dt>
@@ -494,16 +494,16 @@ function RecentExams({
       </CardHeader>
       <CardContent>
         {recent.length ? (
-          <ul className="flex flex-col divide-y rounded-lg border" role="list">
+          <ul className="flex flex-col divide-y" role="list">
             {recent.map((attempt) => {
               const reference = findAttemptReferenceForYear(attempt, references, comparisonYear)
               const analysis = analyseAttempt(attempt, reference)
               const performance = getAttemptPerformance(attempt, data.examDifficulty)
               return (
-                <li key={attempt.id} className="flex flex-col gap-2 px-4 py-3">
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <p className="text-sm font-medium text-pretty">{attempt.title} · {attempt.paper}</p>
-                    <p className="text-xs text-muted-foreground">{formatDate(attempt.completedAt)}</p>
+                <li key={attempt.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                  <div className="min-w-0 flex-[1_1_12rem] space-y-0.5">
+                    <p className="text-sm font-semibold text-pretty">{attempt.title && !attempt.title.includes(attempt.paper) ? `${attempt.title} · ${attempt.paper}` : attempt.title || attempt.paper}</p>
+                    <p className="text-xs text-muted-foreground">{attempt.subject} · {formatDate(attempt.completedAt)}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                     {reference && analysis.grade ? (
@@ -630,7 +630,7 @@ export function ExamsPage(props: ExamsPageProps) {
   if (data.attempts.length === 0) {
     return (
       <WorkspacePage>
-        <PageHeader icon={BookOpenCheck} title="Practice" description="Log your papers, track how your marks are moving, and spot what to revise next.">
+        <PageHeader icon={BookOpenCheck} title="Practice" description="Track results and choose what to revise.">
           {generator}
           <Button onClick={onLogExam}>
             <Plus />
@@ -664,7 +664,7 @@ export function ExamsPage(props: ExamsPageProps) {
 
   return (
     <WorkspacePage>
-      <PageHeader icon={BookOpenCheck} title="Practice" description="Log your papers, track how your marks are moving, and spot what to revise next.">
+      <PageHeader icon={BookOpenCheck} title="Practice" description="Track results and choose what to revise.">
         {generator}
         <Button variant="outline" onClick={exportReport}>
           <FileDown />
@@ -682,14 +682,13 @@ export function ExamsPage(props: ExamsPageProps) {
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="insights">Insights</TabsTrigger>
         </TabsList>
-        <TabsContent value="overview" className="mt-4">
+        <TabsContent value="overview" className="mt-1">
           {section === "overview" ? (
             <div className="grid gap-5">
               {/* The next action leads: one card, full width, above the numbers and the
                   deadlines it competes with. */}
               <NextActionNotice action={nextAction} />
               <StatRow data={data} />
-              {deadlineSection}
               <div className="grid gap-5 lg:grid-cols-5">
                 <div className="min-w-0 lg:col-span-3">
                   <RecentExams data={data} references={references} comparisonYear={comparisonYear} onLogExam={onLogExam} />
@@ -698,18 +697,17 @@ export function ExamsPage(props: ExamsPageProps) {
                   <SubjectBreakdown data={data} references={references} />
                 </div>
               </div>
-              <div className="grid gap-5">
-                <CoverageSummary data={data} />
-                <ExamActivityChart attempts={data.attempts} />
-              </div>
+              {deadlineSection}
               <ExamTable attempts={data.attempts} mistakes={data.mistakes} references={references} comparisonYear={comparisonYear} onComparisonYearChange={onComparisonYearChange} onEdit={onEditExam} onAddMistake={onAddMistake} onReviewMissedQuestions={onReviewMissedQuestions} onDelete={onDeleteExam} />
             </div>
           ) : null}
         </TabsContent>
-        <TabsContent value="insights" className="mt-4">
+        <TabsContent value="insights" className="mt-1">
           {section === "insights" ? (
             <div className="grid gap-5">
               <ImprovementSignals data={data} />
+              <CoverageSummary data={data} />
+              <ExamActivityChart attempts={data.attempts} />
               <PerformanceContextInsights attempts={data.attempts} sacRecords={data.sacRecords} />
               <Suspense fallback={<Skeleton className="h-96 w-full" />}>
                 <PaperPerformanceAnalytics attempts={data.attempts} mistakes={data.mistakes} curriculumAreas={data.learning.curriculumAreas} />

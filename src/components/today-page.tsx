@@ -12,7 +12,7 @@ import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigg
 import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group"
 import { AIOverview } from "./ai-overview"
 import { Delta, EmptyState, Meter } from "./workspace-layout"
-import { addTask, buildDayPlan, continuableToday, isDayItemDone, setTaskStatus, type DayPlanSource } from "../lib/day-plan"
+import { addTask, buildDayPlan, buildDayPlans, continuableToday, isDayItemDone, setTaskStatus, type DayPlanSource } from "../lib/day-plan"
 import { isCompletedSac } from "../lib/sac"
 import { isPaused, isRunning, type CanonicalStudySession } from "../lib/sync/sessionContract"
 import type { LearningWorkspace, LearningWorkspaceUpdate } from "../lib/learning-workspace"
@@ -93,24 +93,20 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
 
   // Past days only change when the data does, so they skip the per-tick `now`.
   const { week, streak } = useMemo(() => {
-    const history = new Map<number, { date: Date; minutes: number }>()
-    const minutesOn = (offset: number) => {
-      const cached = history.get(offset)
-      if (cached) return cached
+    // Only work contributes minutes. Skip review schedules and calendar markers.
+    const dates = Array.from({ length: 60 }, (_, index) => {
       const date = new Date(`${today}T12:00:00`)
-      date.setDate(date.getDate() - offset)
-      const result = { date, minutes: buildDayPlan(localDate(date), source, timetable).completedMinutes }
-      history.set(offset, result)
-      return result
-    }
-    const week = Array.from({ length: 7 }, (_, index) => minutesOn(6 - index))
-    // shortcut: streak stops counting at 60 days, raise the cap if anyone notices.
+      date.setDate(date.getDate() - index - 1)
+      return date
+    })
+    const history = buildDayPlans(dates.map(localDate), { ...source, mistakes: [], events: [] }, null)
+    const week = dates.slice(0, 6).map((date, index) => ({ date, minutes: history[index].completedMinutes })).reverse()
     let streak = 0
-    for (let offset = 1; offset <= 60 && minutesOn(offset).minutes > 0; offset++) streak++
+    while (history[streak]?.completedMinutes > 0) streak++
     return { week, streak }
-  }, [today, source, timetable])
+  }, [today, source])
   const todayMinutes = plan.completedMinutes
-  const days = week.map((day, index) => index === 6 ? { ...day, minutes: todayMinutes } : day)
+  const days = [...week, { date: new Date(now), minutes: todayMinutes }]
   const weekMinutes = days.reduce((sum, day) => sum + day.minutes, 0)
   const { preferences } = data.learning
   const targetFor = (date: Date) => preferences.studyDays.includes(date.getDay()) ? preferences.dailyMinutes : 0

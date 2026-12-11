@@ -336,43 +336,164 @@ function icsEventDraft(properties: Map<string, IcsProperty>, subjects: ImportSub
   }
 }
 
-export function parseIcsEvents(content: string, subjects: ImportSubject[]): { drafts: TextEventDraft[]; rejectedCount: number; duplicateCount: number; recurringCount: number } {
+const WEEKDAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"]
+const RECURRENCE_DAYS = 365
+const MAX_OCCURRENCES = 500
+const compactDate = (time: number) => new Date(time).toISOString().slice(0, 10).replaceAll("-", "")
+const utcDate = (date: string) => Date.UTC(Number(date.slice(0, 4)), Number(date.slice(4, 6)) - 1, Number(date.slice(6, 8)))
+
+/** YYYYMMDD dates an RRULE yields from `start` through `last`; undefined for rule parts this importer doesn't expand. */
+function rruleDates(rule: string, start: string, last: string, beforeUntil: (date: string) => boolean): string[] | undefined {
+  const parts = Object.fromEntries(rule.toUpperCase().split(";").map((part) => part.split("=")))
+  const { FREQ: freq, BYDAY, BYMONTHDAY, WKST = "MO" } = parts
+  const interval = Number(parts.INTERVAL ?? 1)
+  const count = parts.COUNT === undefined ? Infinity : Number(parts.COUNT)
+  const allowed = ["FREQ", "INTERVAL", "COUNT", "UNTIL", "WKST", ...(freq === "WEEKLY" ? ["BYDAY"] : freq === "MONTHLY" ? ["BYMONTHDAY"] : [])]
+  const byDay: number[] | undefined = BYDAY?.split(",").map((day: string) => WEEKDAYS.indexOf(day))
+  const byMonthDay: number[] | undefined = BYMONTHDAY?.split(",").map(Number)
+  if (!["DAILY", "WEEKLY", "MONTHLY", "YEARLY"].includes(freq) || Object.keys(parts).some((key) => !allowed.includes(key))) return undefined
+  if (!Number.isInteger(interval) || interval < 1 || (count !== Infinity && (!Number.isInteger(count) || count < 1))) return undefined
+  if (byDay?.some((day) => day < 0) || byMonthDay?.some((day) => !Number.isInteger(day) || day === 0 || Math.abs(day) > 31) || !WEEKDAYS.includes(WKST)) return undefined
+  const first = utcDate(start)
+  const startDay = new Date(first)
+  const end = utcDate(last)
+  const dates: string[] = []
+  // ponytail: whole periods are stepped from DTSTART, so an open-ended daily rule from years ago scans each past day once (bounded by `last`).
+  for (let period = 0; ; period++) {
+    let periodStart: number
+    let candidates: number[]
+    if (freq === "DAILY") candidates = [periodStart = first + period * interval * DAY_MS]
+    else if (freq === "WEEKLY") {
+      const weekStart = WEEKDAYS.indexOf(WKST)
+      periodStart = first - ((startDay.getUTCDay() - weekStart + 7) % 7) * DAY_MS + period * interval * 7 * DAY_MS
+      candidates = (byDay ?? [startDay.getUTCDay()]).map((day) => periodStart + ((day - weekStart + 7) % 7) * DAY_MS)
+    } else {
+      const months = startDay.getUTCMonth() + period * interval * (freq === "YEARLY" ? 12 : 1)
+      periodStart = Date.UTC(startDay.getUTCFullYear(), months, 1)
+      const daysInMonth = new Date(Date.UTC(startDay.getUTCFullYear(), months + 1, 0)).getUTCDate()
+      // RFC 5545: a day the month lacks (31 April, 29 February) is skipped, not moved.
+      candidates = (byMonthDay ?? [startDay.getUTCDate()]).map((day) => day > 0 ? day : daysInMonth + 1 + day)
+        .filter((day) => day >= 1 && day <= daysInMonth).map((day) => periodStart + (day - 1) * DAY_MS)
+    }
+    // `!(<=)` also stops on NaN, e.g. an INTERVAL so large Date.UTC overflows.
+    if (!(periodStart <= end)) return dates
+    for (const time of [...new Set(candidates)].sort((a, b) => a - b)) {
+      if (time < first) continue
+      const date = compactDate(time)
+      if (time > end || !beforeUntil(date)) return dates
+      dates.push(date)
+      if (dates.length >= count) return dates
+    }
+  }
+}
+
+interface IcsEvent { properties: Map<string, IcsProperty>; exdates: IcsProperty[]; rdates: IcsProperty[] }
+
+const icsValues = (property: IcsProperty) => property.value.split(",").map((value) => ({ parameters: property.parameters, value: value.trim() }))
+const isCancelled = (event: IcsEvent) => event.properties.get("STATUS")?.value.trim().toUpperCase() === "CANCELLED"
+
+/** Each occurrence from today through a year ahead, or undefined when the repeat pattern can't be expanded. */
+function expandIcsEvent(event: IcsEvent, master: TextEventDraft, subjects: ImportSubject[], overrides: Map<number, IcsEvent> | undefined, from: string, to: string) {
+  const { properties } = event
+  const start = properties.get("DTSTART")!
+  const [startDate, time = ""] = start.value.trim().split(/(?=T)/i)
+  const rule = properties.get("RRULE")?.value.trim()
+  const untilValue = rule && /(?:^|;)UNTIL=([^;]+)/i.exec(rule)?.[1]
+  const until = untilValue ? icsDateTime({ parameters: "", value: untilValue }) : undefined
+  if (untilValue && !until) return undefined
+  const beforeUntil = (date: string) => !until || (until.allDay
+    ? date <= until.date.replaceAll("-", "")
+    : (icsDateTime({ parameters: start.parameters, value: date + time })?.time ?? -Infinity) <= until.time)
+  const ruleDates = rule ? rruleDates(rule, startDate, compactDate(Date.parse(`${to}T00:00:00Z`) + DAY_MS), beforeUntil) : [startDate]
+  if (!ruleDates) return undefined
+  const starts = [
+    ...ruleDates.map((date) => ({ parameters: start.parameters, value: date + time })),
+    ...event.rdates.filter(({ parameters }) => !/;VALUE="?PERIOD/i.test(parameters)).flatMap(icsValues),
+  ]
+  const excluded = new Set(event.exdates.flatMap(icsValues).flatMap((value) => {
+    const at = icsDateTime(value)
+    return at ? [at.allDay ? at.date : at.time] : []
+  }))
+  const duration = { parameters: "", value: master.allDay ? `P${master.durationMinutes / 1440}D` : `PT${master.durationMinutes}M` }
+  const seen = new Set<number>()
   const drafts: TextEventDraft[] = []
-  const uids = new Set<string>()
-  let rejectedCount = 0
-  let duplicateCount = 0
-  let recurringCount = 0
-  let properties: Map<string, IcsProperty> | undefined
+  for (const property of starts) {
+    const at = icsDateTime(property)
+    if (!at || seen.has(at.time) || excluded.has(at.time) || excluded.has(at.date)) continue
+    seen.add(at.time)
+    // A RECURRENCE-ID override replaces (or cancels) the occurrence it names.
+    const override = overrides?.get(at.time)
+    if (override && isCancelled(override)) continue
+    const occurrence = new Map(properties)
+    occurrence.delete("DTEND")
+    occurrence.set("DTSTART", property).set("DURATION", duration)
+    const draft = icsEventDraft(override?.properties ?? occurrence, subjects)
+    if (draft && (draft.allDay && draft.endDate ? draft.endDate > from : draft.date >= from) && draft.date <= to) drafts.push(draft)
+  }
+  return drafts.sort((a, b) => `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`)).slice(0, MAX_OCCURRENCES)
+}
+
+export function parseIcsEvents(content: string, subjects: ImportSubject[], now = new Date()): { drafts: TextEventDraft[]; rejectedCount: number; duplicateCount: number; recurringCount: number; expandedCount: number; pastRecurringCount: number } {
+  const events: IcsEvent[] = []
+  let event: IcsEvent | undefined
   let nested = 0
   for (const line of content.replace(/\r\n|\r/g, "\n").replace(/\n[ \t]/g, "").split("\n")) {
     const match = /^([\w-]+)(;(?:[^:"]|"[^"]*")*)?:(.*)$/.exec(line)
     if (!match) continue
     const name = match[1].toUpperCase()
     const value = match[3]
-    if (name === "BEGIN" && value.trim().toUpperCase() === "VEVENT" && !properties) {
-      properties = new Map()
-    } else if (properties) {
+    if (name === "BEGIN" && value.trim().toUpperCase() === "VEVENT" && !event) {
+      event = { properties: new Map(), exdates: [], rdates: [] }
+    } else if (event) {
       if (name === "END" && nested === 0 && value.trim().toUpperCase() === "VEVENT") {
-        // ponytail: import only DTSTART for a recurrence; expanding RRULE/RDATE and exceptions needs a recurrence engine.
-        // UID identifies an event; independent events may share a visible title and time.
-        const uid = properties.get("UID")?.value.trim()
-        if (properties.get("STATUS")?.value.trim().toUpperCase() !== "CANCELLED" && !properties.has("RECURRENCE-ID")) {
-          const draft = icsEventDraft(properties, subjects)
-          if (!draft) rejectedCount++
-          else if (uid && uids.has(uid)) duplicateCount++
-          else {
-            if (uid) uids.add(uid)
-            if (properties.has("RRULE") || properties.has("RDATE")) recurringCount++
-            drafts.push(draft)
-          }
-        }
-        properties = undefined
+        events.push(event)
+        event = undefined
       } else if (name === "BEGIN") nested++
       else if (name === "END" && nested > 0) nested--
-      else if (!nested && !properties.has(name)) properties.set(name, { parameters: match[2] ?? "", value })
+      else if (!nested && (name === "EXDATE" || name === "RDATE")) event[name === "EXDATE" ? "exdates" : "rdates"].push({ parameters: match[2] ?? "", value })
+      else if (!nested && !event.properties.has(name)) event.properties.set(name, { parameters: match[2] ?? "", value })
     }
   }
-  return { drafts, rejectedCount: rejectedCount + Number(Boolean(properties)), duplicateCount, recurringCount }
+
+  // Overrides can come before their series, so index them first: UID -> original occurrence instant -> override.
+  const overrides = new Map<string, Map<number, IcsEvent>>()
+  for (const override of events) {
+    const uid = override.properties.get("UID")?.value.trim()
+    const recurrenceId = override.properties.get("RECURRENCE-ID")
+    const at = recurrenceId && icsDateTime(recurrenceId)
+    if (uid && at) overrides.set(uid, (overrides.get(uid) ?? new Map()).set(at.time, override))
+  }
+
+  const from = localDate(now)
+  const to = localDate(new Date(now.getTime() + RECURRENCE_DAYS * DAY_MS))
+  const drafts: TextEventDraft[] = []
+  const uids = new Set<string>()
+  let rejectedCount = Number(Boolean(event))
+  let duplicateCount = 0
+  let recurringCount = 0
+  let expandedCount = 0
+  let pastRecurringCount = 0
+  for (const item of events) {
+    // UID identifies an event; independent events may share a visible title and time.
+    const uid = item.properties.get("UID")?.value.trim()
+    if (isCancelled(item) || item.properties.has("RECURRENCE-ID")) continue
+    const draft = icsEventDraft(item.properties, subjects)
+    if (!draft) rejectedCount++
+    else if (uid && uids.has(uid)) duplicateCount++
+    else {
+      if (uid) uids.add(uid)
+      const occurrences = item.properties.has("RRULE") || item.rdates.length ? expandIcsEvent(item, draft, subjects, uid ? overrides.get(uid) : undefined, from, to) : [draft]
+      if (!occurrences) {
+        // ponytail: unsupported rule parts (BYSETPOS, monthly BYDAY, BYMONTH, sub-daily FREQ...) keep only DTSTART; add them here if school calendars use them.
+        recurringCount++
+        drafts.push(draft)
+      } else if (occurrences.length) {
+        if (item.properties.has("RRULE") || item.rdates.length) expandedCount++
+        drafts.push(...occurrences)
+      } else pastRecurringCount++
+    }
+  }
+  return { drafts, rejectedCount, duplicateCount, recurringCount, expandedCount, pastRecurringCount }
 }
 
 /** Prompt the user pastes into any chatbot; the reply is read back by parseTextEventResponse. */

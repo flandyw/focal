@@ -125,7 +125,7 @@ export function AppearanceSettings() {
       <TabsContent value="sidebar">
         <ChoiceSetting title="Sidebar position" description="Put navigation on the side that suits you." field="sidebarSide" options={[{ value: "left", label: "Left" }, { value: "right", label: "Right" }]} />
         <RangeSetting title="Sidebar width" description="Drag the sidebar edge to resize it, or use this slider. Collapse it with Ctrl/⌘ B." field="sidebarWidth" min={200} max={400} unit="px" />
-        <Setting title="Section labels" description="Show the Study, Assessments, and Analysis headings."><Label className="flex items-center gap-2 text-sm"><Checkbox checked={appearance.sidebarLabels} onCheckedChange={(checked) => updateAppearance({ sidebarLabels: checked })} />Show section labels</Label></Setting>
+        <Setting title="Section labels" description="Show headings above the navigation groups."><Label className="flex items-center gap-2 text-sm"><Checkbox checked={appearance.sidebarLabels} onCheckedChange={(checked) => updateAppearance({ sidebarLabels: checked })} />Show section labels</Label></Setting>
         <div className="py-5"><h3 className="text-sm font-medium">Navigation links</h3><p className="mt-1 text-sm text-muted-foreground">Show what you use and reorder links within each section. Hidden pages remain available in Search. Settings always stays available.</p>
           {NAVIGATION_GROUPS.map((group) => {
             const ordered = [...group.items].sort((a, b) => (appearance.linkOrder.indexOf(a.id) + 1 || 100) - (appearance.linkOrder.indexOf(b.id) + 1 || 100))

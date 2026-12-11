@@ -350,7 +350,7 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
   // Every block lands in the study record under a subject, so there is nothing
   // to start until one is chosen.
   const subjectChosen = !!sharedSession || subject.trim() !== ""
-  const statusLabel = countdown ? (state.running ? (pastPlan ? "Past planned time" : "Running") : "Paused") : isFreeStudy || state.studyOvertime ? (state.running ? "Counting up" : state.overtimeSeconds > 0 ? "Paused" : "Ready") : state.running ? "Running" : "Paused"
+  const statusLabel = countdown ? (state.running ? (pastPlan ? "Past planned time" : "Running") : "Paused") : isFreeStudy || state.studyOvertime ? (state.running ? "Counting up" : state.overtimeSeconds > 0 ? "Paused" : "Ready") : state.running ? "Running" : state.secondsLeft === state.totalSeconds ? "Ready" : "Paused"
   const inSet = state.cycles === 0 ? 0 : state.cycles % settings.longBreakEvery || settings.longBreakEvery
 
   const todaysBlocks = useMemo(() => {
@@ -436,14 +436,14 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
 
   return (
     <>
-    <div className="grid items-start gap-6 lg:gap-8 xl:grid-cols-[minmax(0,1fr)_24rem]">
+    <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
       <Card className="min-w-0 gap-0 py-0">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-6">
-          <div className="grid min-w-max flex-1 grid-cols-2 gap-1 rounded-lg bg-muted p-1 sm:flex sm:flex-none" aria-label="Study mode" role="group">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 sm:px-6 sm:pt-6">
+          <div className="grid flex-1 grid-cols-2 gap-1 rounded-lg bg-muted p-1 sm:flex sm:flex-none" aria-label="Study mode" role="group">
             <Button aria-pressed={!isFreeStudy} disabled={!!sharedSession || sessionBusy || state.running || state.overtimeSeconds > 0 || state.secondsLeft < state.totalSeconds} onClick={() => actions.selectMode("work")} size="sm" variant={!isFreeStudy ? "default" : "ghost"}>Pomodoro</Button>
             <Button aria-pressed={isFreeStudy} disabled={!!sharedSession || sessionBusy || state.running || state.overtimeSeconds > 0 || state.secondsLeft < state.totalSeconds} onClick={() => actions.selectMode("free")} size="sm" variant={isFreeStudy ? "default" : "ghost"}>Free study</Button>
           </div>
-          <Button className="text-muted-foreground hover:text-foreground" onClick={() => setSettingsOpen(true)} variant="ghost"><Settings2 />Settings</Button>
+          <Button aria-label="Timer settings" className="px-2 text-muted-foreground hover:text-foreground" onClick={() => setSettingsOpen(true)} variant="ghost"><Settings2 /><span className="hidden sm:inline">Settings</span></Button>
           {sharedSession && plannedActions ? (
             <div className="grid w-full min-w-0 gap-2 sm:grid-cols-2">
               <FieldLabel htmlFor="timer-subject" className="sr-only">Subject</FieldLabel><SubjectCombobox allowCustom id="timer-subject" placeholder="Subject" preferredSubjects={preferredSubjects} required subjects={subjects} value={sharedSession.subject_id ?? ""}
@@ -463,12 +463,12 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
           ) : (
             <div className="grid w-full min-w-0 gap-2 sm:grid-cols-2">
               <FieldLabel htmlFor="timer-subject" className="sr-only">Subject</FieldLabel><SubjectCombobox allowCustom id="timer-subject" onValueChange={setSubject} placeholder={subjectChosen ? "Subject" : "Pick a subject to start"} preferredSubjects={preferredSubjects} required subjects={subjects} value={subject} />
-              <Input aria-label="Intent" id="timer-intent" maxLength={120} onChange={(event) => setIntent(event.target.value)} placeholder="Intent, e.g. redo the 2023 organic paper" value={intent} />
+              <Input aria-label="Intent" id="timer-intent" maxLength={120} onChange={(event) => setIntent(event.target.value)} placeholder="What are you working on?" value={intent} />
               {state.running ? <p className="text-xs text-muted-foreground sm:col-span-2">Change the subject to switch; this session keeps going and records each subject's time.</p> : null}
             </div>
           )}
         </div>
-        <CardContent className="px-4 py-4 sm:px-6 sm:py-8">
+        <CardContent className="px-4 py-4 sm:px-6 sm:py-6">
           <TimerReadout
             animationKey={`${displayMode}:${state.cycles}`}
             caption={caption}
@@ -481,10 +481,10 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
             progress={progress}
             status={statusLabel}
           >
-            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <div className="flex w-full flex-wrap items-center gap-2 max-sm:[&>button]:basis-auto max-sm:[&>button]:gap-1.5 max-sm:[&>button]:px-2 sm:w-auto">
               {/* A lifecycle command is one transaction with the server: its button
                   stays down until the server has answered for the boundary. */}
-              <Button className="w-full sm:w-auto sm:min-w-40" disabled={sessionBusy} aria-keyshortcuts="Space" onClick={toggleTimer} size="lg">
+              <Button className="flex-1 sm:flex-none sm:min-w-40" disabled={sessionBusy} aria-keyshortcuts="Space" onClick={toggleTimer} size="lg">
                 {state.running ? <><Pause />Pause</> : <><Play />{sharedSession ? "Resume" : "Start"}</>}
               </Button>
               {finishLabel ? (
@@ -516,16 +516,16 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
           </p> : null}
           {sharedError && <p role="alert" className="mt-4 text-center text-sm text-destructive">{sharedError}</p>}
         </CardContent>
-        <div className="grid grid-cols-3 divide-x border-t text-center">
+        <div className="grid grid-cols-3 divide-x border-t bg-muted/40 text-center">
           <div className="px-2 py-3 sm:py-4"><p className="text-xs text-muted-foreground">Focus today</p><p className="mt-1 focal-stat-value">{formatFocusTime(recordSeconds)}</p></div>
           <div className="px-2 py-3 sm:py-4"><p className="text-xs text-muted-foreground">{isFreeStudy ? "Sessions" : "Blocks"}</p><p className="mt-1 focal-stat-value">{settings.dailyGoal && !isFreeStudy ? `${recordCount} / ${settings.dailyGoal}` : recordCount}</p></div>
           <div className="px-2 py-3 sm:py-4"><p className="text-xs text-muted-foreground">Rhythm</p><p className="mt-1 focal-stat-value">{settings.workMinutes}/{settings.breakMinutes}m</p></div>
         </div>
       </Card>
 
-      <aside className="grid min-w-0 gap-6 lg:gap-8">
-      <section className="grid gap-3" aria-labelledby="planned-study-title">
-        <SectionHeading className="flex-row items-end justify-between" id="planned-study-title" title={planned.length ? `Planned study · ${planned.length}` : "Planned study"} description="Only time you work counts."
+      <aside className="grid min-w-0 gap-5">
+      <section className="grid gap-3 rounded-lg border bg-card p-4" aria-labelledby="planned-study-title">
+        <SectionHeading className="flex-row items-end justify-between" id="planned-study-title" title={planned.length ? `Planned study · ${planned.length}` : "Planned study"} description=""
           action={plannedActions ? <Button onClick={newPlan} size="sm" variant="outline"><CalendarPlus />Plan study</Button> : undefined} />
         {/* Search and filters are noise until there are enough plans to lose one in. */}
         {planned.length > 3 && <div className="flex flex-wrap gap-2">
@@ -548,14 +548,14 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
             {plan.topics.length ? <p className="text-sm text-muted-foreground">Topics: {plan.topics.join(" · ")}</p> : null}
           </CardContent></Card>
         })}
-        {!visiblePlans.length ? <p className="rounded-lg border border-dashed p-4 text-sm text-pretty text-muted-foreground">{planned.length ? "No plans match these filters." : "Nothing planned. Plan study here or on the calendar; plans also appear in Folio on the same account."}</p> : null}
+        {!visiblePlans.length ? <p className="text-sm text-pretty text-muted-foreground">{planned.length ? "No plans match these filters." : "Schedule a session here or in Calendar."}</p> : null}
         {visiblePlans.length > planLimit ? <Button onClick={() => setPlanLimit((limit) => limit + 10)} variant="outline">Show more plans</Button> : null}
       </section>
-        <section className="grid min-w-0 gap-3" aria-labelledby="today-title">
+        <section className="grid min-w-0 gap-3 rounded-lg border bg-card p-4" aria-labelledby="today-title">
           <SectionHeading
             id="today-title"
             title="Today's log"
-            description="Since midnight, across every app on your account."
+            description="Focus sessions since midnight"
           />
           {todaysRecord ? (
             <div className="grid gap-2">
@@ -592,12 +592,12 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
               ))}
             </div>
           ) : (
-            <Empty className="items-start border p-4 text-left">
+            <Empty className="items-start px-0 py-2 text-left">
               <EmptyHeader className="max-w-none flex-row items-start gap-3">
                 <EmptyMedia className="mb-0" variant="icon"><TimerIcon /></EmptyMedia>
                 <div className="grid gap-1">
-                  <EmptyTitle>No study logged today</EmptyTitle>
-                  <EmptyDescription>Wrap up a study session and it’ll show up here with your subject and focus note.</EmptyDescription>
+                  <EmptyTitle>No focus sessions yet</EmptyTitle>
+                  <EmptyDescription>Finished sessions will appear here.</EmptyDescription>
                 </div>
               </EmptyHeader>
             </Empty>
@@ -892,15 +892,15 @@ export function StudyTimerPage({
   }
   return (
     <WorkspacePage>
-      <Tabs className="gap-6 lg:gap-8" onValueChange={(value) => onModeChange(value as StudyTimerMode)} value={embedded ? "exam" : mode}>
+      <Tabs className="gap-4 sm:gap-5" onValueChange={(value) => onModeChange(value as StudyTimerMode)} value={embedded ? "exam" : mode}>
         <PageHeader title={embedded ? "Timed paper" : "Study timer"}>
           {!embedded && <div className="flex w-full shrink-0 flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-start sm:gap-3">
-            <TabsList className="h-auto! w-fit shrink-0 border-b-0 pb-0">
+            <TabsList className="h-auto! w-fit shrink-0">
               <TabsTrigger value="focus">Study</TabsTrigger>
               <TabsTrigger value="exam">Timed paper</TabsTrigger>
             </TabsList>
             <span aria-hidden className="hidden h-5 w-px bg-border sm:block" />
-            <Button className="ml-auto text-muted-foreground hover:text-foreground sm:ml-0" onClick={() => { onModeChange("focus"); setEclair(true) }} title="Open the full-screen study launcher" variant="ghost"><Smartphone />Launcher</Button>
+            <Button aria-label="Launcher" className="ml-auto text-muted-foreground hover:text-foreground max-sm:px-2 sm:ml-0" onClick={() => { onModeChange("focus"); setEclair(true) }} title="Open the full-screen study launcher" variant="ghost"><Smartphone /><span className="max-[360px]:sr-only">Launcher</span></Button>
           </div>}
         </PageHeader>
 

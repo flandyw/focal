@@ -357,7 +357,7 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  return (
  <div className="h-full">
  <div className="space-y-8">
- <PageHeader icon={ChartNoAxesCombined} title="Progress" description="Your study time, streaks, and exam results over time." />
+ <PageHeader icon={ChartNoAxesCombined} title="Progress" description="Study habits and exam results." />
  {weeklyReview}
  <div className="h-72 rounded-lg border"><EmptyAnalytics onNewSession={onNewSession} onLogExam={onLogExam} /></div>
  </div>
@@ -381,7 +381,7 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  >
  {/* Header row */}
  <motion.div variants={staggerItem}>
- <PageHeader icon={ChartNoAxesCombined} title="Progress" description="Your study time, streaks, and exam results over time.">
+ <PageHeader icon={ChartNoAxesCombined} title="Progress" description="Study habits and exam results.">
 <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
  <Button
  type="button"
@@ -390,10 +390,10 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  onClick={handleExport}
  disabled={filteredTimeTrends.length === 0}
  >
- <Download /> Export study CSV
+ <Download /><span className="max-sm:sr-only">Export study CSV</span>
  </Button>
  {range !== 0 && (
-<div className="flex min-w-0 max-w-full items-center gap-1">
+<div className="flex min-w-0 max-w-full items-center gap-1 max-sm:flex-1">
  <Button type="button" size="icon-sm" variant="outline" onClick={() => pick(stepPicked(range, period && picked, today, -1))} aria-label={`Previous ${stepUnit}`}><ChevronLeft /></Button>
 <span className="min-w-0 px-1 text-center text-xs tabular-nums text-muted-foreground">{formatPeriod(periodDays, periodEnd)}</span>
  <Label className="relative size-7 shrink-0 cursor-pointer justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-within:bg-muted focus-within:text-foreground focus-within:ring-[3px] focus-within:ring-ring/50" title={`Pick a ${unit ?? "period end date"}`}>
@@ -416,7 +416,6 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  </div>
  </PageHeader>
  </motion.div>
- {weeklyReview}
  <motion.div variants={staggerItem}>
  <KpiStrip
  totalMinutes={filteredTotalMinutes}
@@ -433,6 +432,7 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  />
  </motion.div>
 
+ {weeklyReview}
  {/* Subject filter chips */}
  {!subject && allSubjectIds.length > 0 && (
  <motion.div variants={staggerItem}>
@@ -619,7 +619,7 @@ function KpiStrip({
  return (
  <StatGrid>
  <StatTile icon={Clock} label="Total time" value={formatMinutesShort(totalMinutes)} hint={formatComparison(comparison, range, filterActive)} spark={spark} />
- <StatTile icon={Gauge} label="Daily average" value={formatMinutesLong(dailyAverage)} hint={filterActive ? "Filtered subjects" : "Across every day in range"} />
+ <StatTile icon={Gauge} label="Daily average" value={formatMinutesLong(dailyAverage)} hint={filterActive ? "Filtered subjects" : "Including days off"} />
  <StatTile icon={CalendarCheck} tone="success" label="Days studied" value={`${daysStudied} / ${totalDays}`} hint={<Meter value={daysStudied} max={totalDays} barClassName="bg-success" />} />
  <StatTile icon={Flame} tone={currentStreak ? "warning" : "default"} label={streakLabel} value={`${currentStreak}d`} hint={`Best ${longestStreak}d`} />
  </StatGrid>

@@ -4,7 +4,7 @@ import { NAVIGATION_GROUPS } from "./navigation"
 
 export const SURFACE_THEMES = [
   { id: "focal", label: "Focal", description: "The original warm green", background: "#f6f4ee", sidebar: "#eeeee5", darkBackground: "#191e1b", darkSidebar: "#161c18" },
-  { id: "paper", label: "Paper", description: "Clean, neutral whites", background: "#ffffff", sidebar: "#f4f4f4", darkBackground: "#191919", darkSidebar: "#151515" },
+  { id: "paper", label: "Paper", description: "Clean, neutral whites", background: "#ffffff", sidebar: "#f6f8fc", darkBackground: "#12161f", darkSidebar: "#161b26" },
   { id: "sand", label: "Sand", description: "A softer, warmer workspace", background: "#f5efe5", sidebar: "#eae1d2", darkBackground: "#211e19", darkSidebar: "#1b1814" },
   { id: "forest", label: "Forest", description: "Quiet green surfaces", background: "#edf3ee", sidebar: "#dfe9e0", darkBackground: "#18221c", darkSidebar: "#131d17" },
   { id: "slate", label: "Slate", description: "Cool blue-grey surfaces", background: "#f0f3f7", sidebar: "#e0e6ee", darkBackground: "#191f29", darkSidebar: "#141a23" },
@@ -50,9 +50,9 @@ export type Appearance = {
 
 export const DEFAULT_APPEARANCE: Appearance = {
   surface: "paper", customAccent: null, sidebarTint: null,
-  bodyFont: "allo", headingFont: "allo", fontSize: 16, readingSpacing: 1.6,
-  density: "default", contentWidth: "full", radius: 6,
-  sidebarWidth: 232, sidebarSide: "left", sidebarLabels: true,
+  bodyFont: "instrument", headingFont: "instrument", fontSize: 16, readingSpacing: 1.6,
+  density: "default", contentWidth: "wide", radius: 14,
+  sidebarWidth: 244, sidebarSide: "left", sidebarLabels: true,
   hiddenLinks: [], linkOrder: [], reduceMotion: false,
   calendarPane: 65, mistakePane: 40, editorPane: 40,
   calendarOrder: [...CALENDAR_MODULES],
@@ -142,7 +142,7 @@ export function applyAppearance() {
   root.style.setProperty("--accent-foreground", "var(--primary)")
   root.style.setProperty("--secondary", "var(--accent)")
   root.style.setProperty("--secondary-foreground", "var(--primary)")
-  root.style.setProperty("--sidebar-accent", "color-mix(in srgb, var(--primary) 14%, var(--sidebar))")
+  root.style.setProperty("--sidebar-accent", "color-mix(in srgb, var(--primary) 10%, var(--sidebar))")
   root.style.setProperty("--sidebar-accent-foreground", "var(--primary)")
   if (a.sidebarTint) {
     root.style.setProperty("--sidebar", `light-dark(color-mix(in srgb, ${a.sidebarTint} 12%, #ffffff), color-mix(in srgb, ${a.sidebarTint} 14%, #16191c))`)

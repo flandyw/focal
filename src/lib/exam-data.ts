@@ -1,4 +1,4 @@
-import { readSubjectCompletions, validCompletionYear } from "./subject-completion.js"
+import { readSubjectCompletions, validCompletionYear, validStudyScore } from "./subject-completion.js"
 import type { CalendarEvent, TimetableConfig } from "./types"
 import { isExamProgression, type ExamProgression } from "./exam-progression.js"
 import { isExamDifficultySettings, type ExamDifficultySettings } from "./exam-difficulty.js"
@@ -224,6 +224,8 @@ export type AppData = {
   subjects: string[]
   subjectsUpdatedAt: string
   subjectCompletionYears: Record<string, number>
+  /** Final study scores locked in for completed subjects, keyed like subjectCompletionYears. */
+  subjectStudyScores: Record<string, number>
   completedSubjects: string[]
   completedSubjectsUpdatedAt: string
   trackedExamIds: string[]
@@ -251,6 +253,7 @@ export const EMPTY_APP_DATA: AppData = {
   sacRecords: [],
   sacRecordsUpdatedAt: "1970-01-01T00:00:00.000Z",
   subjectCompletionYears: {},
+  subjectStudyScores: {},
   completedSubjects: [],
   completedSubjectsUpdatedAt: "1970-01-01T00:00:00.000Z",
   subjects: [],
@@ -1075,6 +1078,7 @@ function isAppData(value: unknown): value is AppData {
     subjectsValid &&
     Array.isArray(data.completedSubjects) && data.completedSubjects.every((value) => typeof value === "string") &&
     !!data.subjectCompletionYears && typeof data.subjectCompletionYears === "object" && Object.values(data.subjectCompletionYears).every(validCompletionYear) &&
+    !!data.subjectStudyScores && typeof data.subjectStudyScores === "object" && Object.values(data.subjectStudyScores).every(validStudyScore) &&
     typeof data.completedSubjectsUpdatedAt === "string" &&
     typeof data.subjectsUpdatedAt === "string" &&
     trackedExamIdsValid &&
@@ -1205,7 +1209,7 @@ export function migrateAppData(value: unknown): AppData | null {
   const migrated = {
     ...data,
     schemaVersion: 5 as const,
-    ...readSubjectCompletions({ subjects: data.completedSubjects, years: data.subjectCompletionYears }, typeof data.completedSubjectsUpdatedAt === "string" ? data.completedSubjectsUpdatedAt : ""),
+    ...readSubjectCompletions({ subjects: data.completedSubjects, years: data.subjectCompletionYears, scores: data.subjectStudyScores }, typeof data.completedSubjectsUpdatedAt === "string" ? data.completedSubjectsUpdatedAt : ""),
     completedSubjectsUpdatedAt: typeof data.completedSubjectsUpdatedAt === "string" ? data.completedSubjectsUpdatedAt : "1970-01-01T00:00:00.000Z",
     subjects: Array.isArray(data.subjects) ? data.subjects : [],
     subjectsUpdatedAt: typeof data.subjectsUpdatedAt === "string" ? data.subjectsUpdatedAt : "1970-01-01T00:00:00.000Z",

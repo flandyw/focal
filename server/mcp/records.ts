@@ -535,7 +535,7 @@ export function recordTools(define: Define) {
   define("get_settings", "Account settings: subjects, study preferences, review pacing, exam-difficulty weighting, and the exam progression plan with the next paper per subject.", {}, "read", async () => {
     const { data } = await readAll()
     return {
-      subjects: data.subjects, completedSubjects: data.completedSubjects, subjectCompletionYears: data.subjectCompletionYears, studyPreferences: data.learning.preferences,
+      subjects: data.subjects, completedSubjects: data.completedSubjects, subjectCompletionYears: data.subjectCompletionYears, subjectStudyScores: data.subjectStudyScores, studyPreferences: data.learning.preferences,
       reviewPreferences: normalizeMistakeReviewPreferences(data.mistakeReviewPreferences), examDifficulty: resolveDifficultySettings(data.examDifficulty),
       examProgression: data.examProgression && { ...data.examProgression, papers: data.examProgression.exams.length, bySubject: progressionBySubject(data.examProgression, data.attempts) },
       classTimetableConfigured: Boolean(data.classTimetable),

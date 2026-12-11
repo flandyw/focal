@@ -1,4 +1,4 @@
-import { Plus, Trash2 } from "lucide-react"
+import { Lock, LockOpen, Plus, Trash2 } from "lucide-react"
 import { Button } from "../ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui/card"
 import { Input } from "../ui/input"
@@ -13,12 +13,13 @@ const COLUMNS = "@4xl:grid-cols-[minmax(0,1fr)_13rem_3.5rem_9.5rem_4rem_1.75rem]
 const sum = (items: AtarModelRow[]) => items.reduce((total, item) => total + item.contribution, 0)
 
 /** One table for inputs and outcome: score in, scaled score, what it adds, and what one more point is worth. */
-export function AtarStudiesCard({ model, studies, subjects, unscaledSubjects, onUpdate, onAdd, onRemove, onLogPractice }: {
+export function AtarStudiesCard({ model, studies, subjects, unscaledSubjects, onUpdate, onLock, onAdd, onRemove, onLogPractice }: {
   model: AtarModel
   studies: ScalingReference[]
   subjects: string[]
   unscaledSubjects: string[]
   onUpdate: (id: string, patch: Partial<AtarEstimatorRow>) => void
+  onLock: (subject: string, score: number | null) => void
   onAdd: () => void
   onRemove: (id: string) => void
   onLogPractice: () => void
@@ -29,7 +30,7 @@ export function AtarStudiesCard({ model, studies, subjects, unscaledSubjects, on
     <Card className="min-w-0">
       <CardHeader>
         <CardTitle>Studies</CardTitle>
-        <CardDescription>Use Focal to estimate from practice results, or Manual to enter your own study score. +1 point shows how much one extra study score point would add to your aggregate.</CardDescription>
+        <CardDescription>Use Focal to estimate from practice results, or Manual to enter your own study score. Lock in final scores for completed subjects so every estimate uses them. +1 point shows how much one extra study score point would add to your aggregate.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
         {unscaledSubjects.map((subject) => <p key={subject} className="text-xs text-destructive">{subject}: no published scaling data in any year. Choose a matching study with Add study to include it.</p>)}
@@ -45,6 +46,7 @@ export function AtarStudiesCard({ model, studies, subjects, unscaledSubjects, on
               options={studies.filter((study) => study.code === item.row.code || !rows.some((other) => other.row.code === study.code)).map((study) => study.studyName)}
               subjects={subjects}
               onUpdate={(patch) => onUpdate(item.row.id, patch)}
+              onLock={(score) => item.study && onLock(item.study.studyName, score)}
               onStudy={(name) => {
                 const code = studies.find((study) => study.studyName === name)?.code ?? ""
                 // A manual score belongs to the old study; the Focal/Manual preference stays.
@@ -69,18 +71,20 @@ export function AtarStudiesCard({ model, studies, subjects, unscaledSubjects, on
   )
 }
 
-function StudyRow({ item, best, options, subjects, onUpdate, onStudy, onRemove, onLogPractice }: {
+function StudyRow({ item, best, options, subjects, onUpdate, onLock, onStudy, onRemove, onLogPractice }: {
   item: AtarModelRow
   best: boolean
   options: string[]
   subjects: string[]
   onUpdate: (patch: Partial<AtarEstimatorRow>) => void
+  onLock: (score: number | null) => void
   onStudy: (name: string) => void
   onRemove?: () => void
   onLogPractice: () => void
 }) {
   const { row, study, scaling, prediction, completedYear, role, sensitivity } = item
   const usePrediction = row.usePrediction
+  const locked = item.source === "final"
   const invalidScore = item.issue === "invalid-manual"
   const name = study?.studyName ?? "subject"
   const compactResultVisibility = item.scaledScore === null ? "@max-4xl:sr-only" : ""
@@ -94,13 +98,22 @@ function StudyRow({ item, best, options, subjects, onUpdate, onStudy, onRemove, 
       <div role="cell" className="grid gap-1.5 @max-4xl:order-3 @max-4xl:col-span-full">
         <span className="text-xs text-muted-foreground @4xl:hidden">Study score</span>
         <div className="flex flex-wrap items-center gap-2">
-          <Input aria-label={`Study score for ${name}`} aria-invalid={invalidScore || undefined} aria-describedby={invalidScore ? `score-error-${row.id}` : undefined} className="w-16 tabular-nums" type="number" inputMode="numeric" min="20" max="50" step="1" value={usePrediction ? prediction?.studyScore ?? "" : row.raw} disabled={usePrediction} placeholder={usePrediction ? "—" : "20–50"} onChange={(event) => onUpdate({ raw: event.target.value })} />
-          <div className="flex items-center gap-0.5 rounded-lg border p-0.5" role="group" aria-label={`Score source for ${name}`}>
-            <Button size="sm" variant={usePrediction ? "secondary" : "ghost"} className={usePrediction ? "" : "text-muted-foreground"} aria-pressed={usePrediction} aria-label="Focal estimate" onClick={() => onUpdate({ usePrediction: true })}>Focal</Button>
-            <Button size="sm" variant={usePrediction ? "ghost" : "secondary"} className={usePrediction ? "text-muted-foreground" : ""} aria-pressed={!usePrediction} onClick={() => onUpdate({ usePrediction: false })}>Manual</Button>
-          </div>
+          <Input aria-label={`Study score for ${name}`} aria-invalid={invalidScore || undefined} aria-describedby={invalidScore ? `score-error-${row.id}` : undefined} className="w-16 tabular-nums" type="number" inputMode="numeric" min="20" max="50" step="1" value={locked ? item.rawScore ?? "" : usePrediction ? prediction?.studyScore ?? "" : row.raw} disabled={locked || usePrediction} placeholder={usePrediction ? "—" : "20–50"} onChange={(event) => onUpdate({ raw: event.target.value })} />
+          {locked ? (
+            <Button size="sm" variant="ghost" aria-label={`Unlock the final study score for ${name}`} onClick={() => onLock(null)}><LockOpen />Unlock</Button>
+          ) : <>
+            <div className="flex items-center gap-0.5 rounded-lg border p-0.5" role="group" aria-label={`Score source for ${name}`}>
+              <Button size="sm" variant={usePrediction ? "secondary" : "ghost"} className={usePrediction ? "" : "text-muted-foreground"} aria-pressed={usePrediction} aria-label="Focal estimate" onClick={() => onUpdate({ usePrediction: true })}>Focal</Button>
+              <Button size="sm" variant={usePrediction ? "ghost" : "secondary"} className={usePrediction ? "text-muted-foreground" : ""} aria-pressed={!usePrediction} onClick={() => onUpdate({ usePrediction: false })}>Manual</Button>
+            </div>
+            {completedYear !== undefined && !usePrediction && item.rawScore !== null ? <Button size="sm" variant="outline" aria-label={`Lock in ${item.rawScore} as the final study score for ${name}`} onClick={() => onLock(item.rawScore)}><Lock />Lock in</Button> : null}
+          </>}
         </div>
-        {!study ? (
+        {locked ? (
+          <p className="text-xs text-muted-foreground">Final study score, locked in for every estimate.</p>
+        ) : completedYear !== undefined && study ? (
+          <p className="text-xs text-muted-foreground">Completed: enter your final score in Manual to lock it in.</p>
+        ) : !study ? (
           <p className="text-xs text-muted-foreground">Choose a study to {usePrediction ? "see its Focal estimate" : "use this score"}.</p>
         ) : usePrediction ? (
           <p className="text-xs text-muted-foreground tabular-nums">

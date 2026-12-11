@@ -1,15 +1,38 @@
 import { Component, type ErrorInfo, type ReactNode } from "react"
 import { Button } from "./ui/button"
 import { downloadAppData } from "../lib/storage"
+import { reloadToLatest } from "../lib/pwa"
+import { pendingPath } from "../app/use-app-route"
+
+const LOAD_ERROR = /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS|Loading chunk .+ failed/i
+const RELOAD_KEY = "examtrack:deployment-reload:v1"
+
+let updating = false
+
+// A page's code from the previous deploy is gone: reload into the new version once per build, so a real outage can't loop.
+function updateInPlace(error: Error) {
+  if (updating) return true
+  if (!LOAD_ERROR.test(error.message) || !navigator.onLine) return false
+  try {
+    if (sessionStorage.getItem(RELOAD_KEY) === import.meta.url) return false
+    sessionStorage.setItem(RELOAD_KEY, import.meta.url)
+  } catch {
+    return false
+  }
+  updating = true
+  // After this commit, so App's unmount saves first.
+  setTimeout(() => void reloadToLatest(pendingPath))
+  return true
+}
 
 type ErrorBoundaryProps = { children: ReactNode }
-type ErrorBoundaryState = { error: Error | null; backupError: string | null; exporting: boolean }
+type ErrorBoundaryState = { error: Error | null; updating: boolean; backupError: string | null; exporting: boolean }
 
 export class AppErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
-  state: ErrorBoundaryState = { error: null, backupError: null, exporting: false }
+  state: ErrorBoundaryState = { error: null, updating: false, backupError: null, exporting: false }
 
   static getDerivedStateFromError(error: Error): Partial<ErrorBoundaryState> {
-    return { error, backupError: null }
+    return { error, backupError: null, updating: updateInPlace(error) }
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
@@ -36,12 +59,14 @@ export class AppErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundar
   }
 
   private reload = () => {
-    window.location.reload()
+    this.setState({ updating: true })
+    void reloadToLatest(this.state.error && LOAD_ERROR.test(this.state.error.message) ? pendingPath : undefined)
   }
 
   render() {
     if (!this.state.error) return this.props.children
-    const loadError = /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS|Loading chunk .+ failed/i.test(this.state.error.message)
+    if (this.state.updating) return <p role="status" className="grid min-h-dvh place-content-center p-6 text-sm text-muted-foreground">Loading the latest Focal…</p>
+    const loadError = LOAD_ERROR.test(this.state.error.message)
     return (
       <div role="alert" className="grid min-h-dvh place-content-center gap-4 p-6 text-center">
         <div className="grid gap-2">

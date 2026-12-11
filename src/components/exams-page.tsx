@@ -350,7 +350,7 @@ function StatRow({ data }: { data: AppData }) {
     : stats.count < 2 ? "Difficulty-adjusted planning estimate" : stats.trend === "flat" ? "Stable across your recent attempts" : "Against your earlier half"
 
   return (
-    <StatGrid className="max-md:gap-2 max-md:[&>.focal-tile]:gap-1.5 max-md:[&>.focal-tile]:p-3 max-md:[&_.focal-tile>svg]:hidden">
+    <StatGrid className="max-md:[&>.focal-tile]:gap-1.5 max-md:[&>.focal-tile]:p-3 max-md:[&_.focal-tile>svg]:hidden">
       <StatTile icon={Percent} label="VCAA-aligned average" value={stats.count === 0 ? "—" : `${stats.average.toFixed(1)}%`}
         delta={stats.count >= 2 && stats.trend !== "flat" ? <span title={stats.trend === "up" ? "Improving vs your earlier half" : "Dropping vs your earlier half"}><Delta value={Number(stats.trendDiff.toFixed(1))} suffix=" pts" /></span> : null}
         hint={split} spark={marks} className="max-md:order-first" />

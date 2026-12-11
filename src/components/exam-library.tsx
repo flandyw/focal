@@ -1,8 +1,7 @@
 import { useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { count } from "../lib/utils"
-import { BarChart3, Bookmark, Check, CircleCheck, ExternalLink, FileCheck2, Library, ListFilter, Play, Search, Target } from "lucide-react"
+import { BarChart3, Bookmark, Check, CircleCheck, ExternalLink, FileCheck2, Library, Play, Search } from "lucide-react"
 import { toast } from "sonner"
-import { Alert, AlertDescription, AlertTitle } from "./ui/alert"
 import { Badge } from "./ui/badge"
 import { Button } from "./ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card"
@@ -12,7 +11,7 @@ import { Progress } from "./ui/progress"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select"
 import { SubjectCombobox } from "./subject-combobox"
 import { PageHeader } from "./page-header"
-import { ArchivedItems, Meter, StatGrid, StatTile } from "./workspace-layout"
+import { ArchivedItems } from "./workspace-layout"
 import { analyseAttempt, formatOrdinal, normaliseComparisonName, type AssessmentReference, type ExamAttempt } from "../lib/exam-data"
 import type { ExamTimerPreset } from "./exam-timer-mode"
 import { firstPreferredSubject, prioritiseSubjects } from "../lib/subjects"
@@ -230,7 +229,7 @@ export function ExamLibrary({
 
   return (
     <div ref={libraryRef} className="grid gap-5">
-      <PageHeader icon={Library} title="VCAA exam library" description="Official past papers with built-in timers, examiner reports, and grade distributions.">
+      <PageHeader icon={Library} title="Paper library" description="Find official VCAA papers and examiner reports.">
         {!selectedPaperId ? <Button ref={savedFilterRef} variant={savedOnly ? "secondary" : "outline"} aria-pressed={savedOnly} onClick={() => {
           if (!savedOnly) clearFilters()
           setSavedOnly(!savedOnly)
@@ -238,21 +237,33 @@ export function ExamLibrary({
         }}><span className="inline-flex items-center gap-2"><Bookmark />Saved papers</span></Button> : null}
         {nextExam && nextPreset && !selectedPaperId && !savedOnly ? <Button onClick={() => onStart(nextPreset)}><Play />Start next paper</Button> : null}
       </PageHeader>
-      {!selectedPaperId && !savedOnly ? <StatGrid>
-        <StatTile icon={Library} label="Official papers" value={exams.length} hint={`${count(subjects.length, "subject")} in the library`} />
-        <StatTile icon={CircleCheck} tone="success" label="Completed" value={completedUrls.size} hint={<span className="flex items-center gap-2"><Meter value={completedUrls.size} max={exams.length} className="min-w-8 flex-1" barClassName="bg-success" /><span className="shrink-0 tabular-nums">{exams.length ? Math.round(completedUrls.size / exams.length * 100) : 0}%</span></span>} />
-        <StatTile icon={Target} label="Latest five years" value={recentExams.length ? `${recentCompleted} / ${recentExams.length}` : "—"} hint={focusSubject ? `${focusSubject} papers done` : "Choose a subject"} />
-        <StatTile icon={ListFilter} label="Showing" value={filtered.length} hint={filtered.length === exams.length ? "No filters applied" : "Matching your filters"} />
-      </StatGrid> : null}
       {selectedPaperId ? <Button variant="outline" className="justify-self-start" onClick={onClosePaper}>{backLabel}</Button> : null}
-      <Alert>
-        <Search />
-        <AlertTitle>Double-check the current study design before sitting an older paper</AlertTitle>
-        <AlertDescription>VCAA publishes exam specifications, sample papers, assessment guides, and external assessment reports on each study page. <a className="font-medium underline underline-offset-4" href={getVcaaExamResourcesUrl()} target="_blank" rel="noreferrer">Browse official study resources</a>.</AlertDescription>
-      </Alert>
-
+      {savedOnly && !selectedPaperId ? <p className="text-sm text-muted-foreground">Saved on this device</p> : null}
+      {!selectedPaperId ? <div className="flex min-w-0 flex-wrap gap-3 rounded-xl border bg-card p-4 [&>*]:max-w-full">
+        <SubjectCombobox subjects={subjects} preferredSubjects={preferredSubjects} value={subject} onValueChange={(value) => { setSubject(value || "all"); resetPaging() }} includeAll className="w-full sm:w-72" placeholder="Search subjects" />
+        <Input type="search" className="order-first min-w-0 w-full sm:flex-1 sm:basis-64" value={query} onChange={(event) => { setQuery(event.target.value); resetPaging() }} placeholder="Search subject, year or paper" aria-label="Search exam library" />
+        <Select value={completion} onValueChange={(value) => { setCompletion((value ?? "all") as CompletionFilter); resetPaging() }}>
+          <SelectTrigger className="min-w-0 flex-1 basis-36" aria-label="Filter by completion"><SelectValue>{completion === "todo" ? "Not completed" : completion === "completed" ? "Completed" : "All papers"}</SelectValue></SelectTrigger>
+          <SelectContent><SelectItem value="all">All papers</SelectItem><SelectItem value="todo">Not completed</SelectItem><SelectItem value="completed">Completed</SelectItem></SelectContent>
+        </Select>
+        <Select value={session} onValueChange={(value) => { setSession(value ?? "all"); resetPaging() }}>
+          <SelectTrigger className="min-w-0 flex-1 basis-36" aria-label="Filter by exam session"><SelectValue>{session === "VCAA" ? "Standard VCAA" : session === "VCAA NHT" ? "NHT" : "All sessions"}</SelectValue></SelectTrigger>
+          <SelectContent><SelectItem value="all">All sessions</SelectItem><SelectItem value="VCAA">Standard VCAA</SelectItem><SelectItem value="VCAA NHT">NHT</SelectItem></SelectContent>
+        </Select>
+        <Select value={sort} onValueChange={(value) => { setSort(value ?? "newest"); resetPaging() }}>
+          <SelectTrigger className="min-w-0 flex-1 basis-36" aria-label="Sort papers by year"><SelectValue>{sort === "oldest" ? "Oldest first" : "Newest first"}</SelectValue></SelectTrigger>
+          <SelectContent><SelectItem value="newest">Newest first</SelectItem><SelectItem value="oldest">Oldest first</SelectItem></SelectContent>
+        </Select>
+        {narrowed || subject !== "all" || sort !== "newest" ? <Button variant="ghost" onClick={clearFilters}>Clear filters</Button> : null}
+        <span role="status" className="w-full self-center text-xs tabular-nums text-muted-foreground">{count(filtered.length, "exam")} · {formatReferenceFreshness(generatedAt)}</span>
+      </div> : null}
+      {!selectedPaperId && !savedOnly && <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
+        <span className="flex items-center gap-2"><CircleCheck className="size-4 text-success"/>{completedUrls.size} of {exams.length} completed</span>
+        {focusSubject && recentExams.length>0 && <span>{focusSubject} · {recentCompleted}/{recentExams.length} in the last five years</span>}
+        <span className="sm:ml-auto">Check older papers against the <a className="text-primary underline underline-offset-4" href={getVcaaExamResourcesUrl()} target="_blank" rel="noreferrer">study design</a>.</span>
+      </div>}
       {!selectedPaperId && !savedOnly && focusStudy && recentExams.length ? (
-        <Card className="bg-muted/20">
+        <details className="rounded-xl border"><summary className="cursor-pointer p-4 text-sm font-semibold">{focusSubject} · Suggested paper and resources</summary><Card className="border-none bg-muted/20">
           <CardHeader>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0"><CardTitle className="text-pretty">{focusSubject} official pathway</CardTitle><CardDescription>{recentCompleted} of {count(recentExams.length, "paper")} completed across the latest five available years.</CardDescription></div>
@@ -283,28 +294,9 @@ export function ExamLibrary({
               <Button nativeButton={false} className="h-auto min-h-9 justify-start whitespace-normal text-left" variant="ghost" render={<a href={focusStudy.pageUrl} target="_blank" rel="noreferrer" />}><ExternalLink />Open {focusSubject} on VCAA</Button>
             </div>
           </CardContent>
-        </Card>
+        </Card></details>
       ) : null}
 
-      {savedOnly && !selectedPaperId ? <p className="text-sm text-muted-foreground">Saved on this device</p> : null}
-      {!selectedPaperId ? <div className="flex flex-wrap gap-3">
-        <SubjectCombobox subjects={subjects} preferredSubjects={preferredSubjects} value={subject} onValueChange={(value) => { setSubject(value || "all"); resetPaging() }} includeAll className="w-full sm:w-72" placeholder="Search subjects" />
-        <Input type="search" className="w-full sm:max-w-sm" value={query} onChange={(event) => { setQuery(event.target.value); resetPaging() }} placeholder="Search subject, year or paper" aria-label="Search exam library" />
-        <Select value={completion} onValueChange={(value) => { setCompletion((value ?? "all") as CompletionFilter); resetPaging() }}>
-          <SelectTrigger className="w-full sm:w-44" aria-label="Filter by completion"><SelectValue>{completion === "todo" ? "Not completed" : completion === "completed" ? "Completed" : "All papers"}</SelectValue></SelectTrigger>
-          <SelectContent><SelectItem value="all">All papers</SelectItem><SelectItem value="todo">Not completed</SelectItem><SelectItem value="completed">Completed</SelectItem></SelectContent>
-        </Select>
-        <Select value={session} onValueChange={(value) => { setSession(value ?? "all"); resetPaging() }}>
-          <SelectTrigger className="w-full sm:w-44" aria-label="Filter by exam session"><SelectValue>{session === "VCAA" ? "Standard VCAA" : session === "VCAA NHT" ? "NHT" : "All sessions"}</SelectValue></SelectTrigger>
-          <SelectContent><SelectItem value="all">All sessions</SelectItem><SelectItem value="VCAA">Standard VCAA</SelectItem><SelectItem value="VCAA NHT">NHT</SelectItem></SelectContent>
-        </Select>
-        <Select value={sort} onValueChange={(value) => { setSort(value ?? "newest"); resetPaging() }}>
-          <SelectTrigger className="w-full sm:w-44" aria-label="Sort papers by year"><SelectValue>{sort === "oldest" ? "Oldest first" : "Newest first"}</SelectValue></SelectTrigger>
-          <SelectContent><SelectItem value="newest">Newest first</SelectItem><SelectItem value="oldest">Oldest first</SelectItem></SelectContent>
-        </Select>
-        {narrowed || subject !== "all" || sort !== "newest" ? <Button variant="ghost" onClick={clearFilters}>Clear filters</Button> : null}
-        <span role="status" className="self-center text-sm tabular-nums text-muted-foreground">{count(filtered.length, "exam")} · {formatReferenceFreshness(generatedAt)}</span>
-      </div> : null}
       <div className="grid gap-4 lg:grid-cols-2">
         {pending.slice(0, visibleCount).map((exam) => {
           const study = studies.find((item) => item.pageUrl === exam.pageUrl) ?? resourcesByStudy.get(normaliseComparisonName(exam.studyName))
@@ -325,7 +317,7 @@ export function ExamLibrary({
               </div>
             </CardHeader>
             <CardContent className="grid gap-4">
-              <div className="flex flex-wrap items-center gap-2 max-sm:[&>*]:flex-1">
+              <div className="flex flex-wrap items-center gap-2 max-sm:[&>*]:flex-auto max-sm:[&>*]:px-3">
                 {preset ? <Button onClick={() => onStart(preset)}><Play />Start timed</Button> : null}
                 <Button nativeButton={false} variant="outline" render={<a href={exam.url} target="_blank" rel="noreferrer" />}><ExternalLink />Open paper</Button>
                 <Button variant="ghost" className="sm:ml-auto" aria-label={`Mark done: ${exam.studyName} ${exam.year ?? ""} ${getVcaaExamPaper(exam)}`} onClick={() => onToggleCompleted(exam.url)}><Check />Mark done</Button>

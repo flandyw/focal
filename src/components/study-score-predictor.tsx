@@ -163,8 +163,13 @@ export function StudyScorePredictor({
     : 0
 
   return (
-    <div className="grid gap-8">
-      <PageHeader icon={TrendingUp} title="Study score" description="An estimated raw and scaled score based on your practice papers and SACs." />
+    <div className="grid gap-5">
+      <PageHeader icon={TrendingUp} title="Study score" description="Estimate a study score from practice papers and SACs.">
+        {subjects.length > 0 && <div className="min-w-0 sm:w-72"><Field>
+                  <FieldLabel className="sr-only" htmlFor="predictor-subject">Subject</FieldLabel>
+                  <SubjectCombobox subjects={subjects} preferredSubjects={data.subjects} value={subject} onValueChange={setSubject} id="predictor-subject" className="w-full" />
+                </Field></div>}
+      </PageHeader>
 
       {subjects.length === 0 ? (
         <Empty className="min-h-80 border">
@@ -176,18 +181,20 @@ export function StudyScorePredictor({
           <EmptyContent className="flex flex-wrap justify-center gap-2"><Button onClick={onLogExam}>Log exam</Button><Button variant="outline" onClick={onOpenAtar}>Open ATAR</Button></EmptyContent>
         </Empty>
       ) : (
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-          <Card>
+        <div className="grid min-w-0 grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-primary/10 p-4 xl:hidden">
+            <span className="font-medium">{subject}</span>
+            {prediction ? <span className="font-heading text-lg font-semibold tabular-nums">{prediction.studyScore} raw{scaledPrediction ? " · " + scaledPrediction.scaledScore.toFixed(1) + " scaled" : ""}</span> : null}
+            <a className="text-sm font-semibold text-primary underline underline-offset-4" href="#score-results">See results</a>
+          </div>
+          <Card className="min-w-0 xl:col-start-2 xl:row-start-1">
             <CardHeader>
-              <CardTitle>Assumptions</CardTitle>
+              <CardTitle>Prediction inputs</CardTitle>
               
             </CardHeader>
             <CardContent>
               <FieldGroup>
-                <Field>
-                  <FieldLabel htmlFor="predictor-subject">Subject</FieldLabel>
-                  <SubjectCombobox subjects={subjects} preferredSubjects={data.subjects} value={subject} onValueChange={setSubject} id="predictor-subject" className="w-full" />
-                </Field>
+
 
                 <Field>
                   <FieldLabel htmlFor="sac-mode">SAC results</FieldLabel>
@@ -316,14 +323,14 @@ export function StudyScorePredictor({
             </CardContent>
           </Card>
 
-          <div className="grid gap-5">
+          <div id="score-results" className="grid min-w-0 scroll-mt-16 grid-cols-1 gap-5 xl:col-start-1 xl:row-start-1">
             {prediction ? (
               <>
-                <Card>
+                <Card className="min-w-0 border-primary/15 bg-primary/5">
                   <CardHeader>
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
-                        <CardTitle>Predicted raw study score</CardTitle>
+                        <CardTitle>Estimated study score</CardTitle>
                         <CardDescription>Based on {prediction.evidence.length} of {recordedAttemptCount} recorded attempt{recordedAttemptCount === 1 ? "" : "s"}.</CardDescription>
                       </div>
                       <Badge variant="outline">{prediction.confidence} confidence</Badge>

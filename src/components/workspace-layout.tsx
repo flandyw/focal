@@ -25,7 +25,7 @@ export function ArchivedItems({ label, count, children, open }: { label: string;
 
 /** Stat tiles sit on one grid everywhere: 2 columns on phones, then as many as fit. */
 export function StatGrid({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("grid grid-cols-2 gap-3 md:grid-cols-4", className)}>{children}</div>
+  return <div className={cn("grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-4 [&>.focal-tile]:rounded-none [&>.focal-tile]:border-0 [&>.focal-tile]:shadow-none [&>.focal-tile]:focus-visible:ring-inset", className)}>{children}</div>
 }
 
 const TONES = { default: "text-primary bg-primary/10", success: "text-success bg-success/10", warning: "text-warning bg-warning/10", danger: "text-destructive bg-destructive/10" } as const

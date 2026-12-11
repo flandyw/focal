@@ -162,7 +162,7 @@ export function ClassTimetablePage({ config, subjects, onChange }: {
         <div className="flex min-w-0 items-center gap-3">
           <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary compact:hidden"><CalendarRange className="size-5" strokeWidth={1.75} /></span>
           <div className="min-w-0">
-          <p className="text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase compact:hidden">Class timetable</p>
+          <p className="text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase compact:hidden">{config ? "Class timetable" : ""}</p>
           <div className="mt-1 flex flex-wrap items-center gap-3">
             <h1 className="focal-page-title" aria-live="polite">{!config ? "Class timetable" : days.length > 1 ? `Days ${firstDay}–${days.at(-1)}` : `Day ${firstDay}`}</h1>
             {config && cycleLength > 5 ? (
@@ -175,11 +175,11 @@ export function ClassTimetablePage({ config, subjects, onChange }: {
           <p className="mt-2 text-sm text-muted-foreground tabular-nums">
             {config
               ? `${cycleLength}-day cycle · ${totalPeriods} ${totalPeriods === 1 ? "period" : "periods"} · ${config.weekendTimetables ? "weekends included" : "weekdays only"} · ${today ? `today is Day ${today}` : "no school today"}`
-              : "No timetable set up yet"}
+              : "Classes and breaks"}
           </p>
           </div>
         </div>
-        <div data-tour="page-actions">
+        {config && <div data-tour="page-actions">
           <div className="grid grid-cols-2 gap-2 max-sm:[&>button]:h-auto max-sm:[&>button]:min-h-9 max-sm:[&>button]:gap-1 max-sm:[&>button]:px-1.5 max-sm:[&>button]:py-1.5 max-sm:[&>button]:whitespace-normal sm:flex sm:flex-wrap">
             {config ? <Button disabled={!today || day === today} onClick={() => today && setSelectedDay(today)} variant="outline"><RotateCcw />Today</Button> : null}
             <Button onClick={() => setImportOpen(true)} variant="outline"><ClipboardPaste />Import</Button>
@@ -187,17 +187,26 @@ export function ClassTimetablePage({ config, subjects, onChange }: {
             {config ? <Button onClick={() => setSettingsOpen(true)} variant="outline"><Settings2 />Cycle settings</Button> : null}
             <Button onClick={addPeriod}><Plus />Add period</Button>
           </div>
-        </div>
+        </div>}
       </header>
 
       {!config ? (
-        <Empty className="min-h-64 border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon"><CalendarClock /></EmptyMedia>
-            <EmptyTitle>No timetable yet</EmptyTitle>
-            <EmptyDescription>Use Import to paste a timetable a classmate shared, or turn a screenshot into one with a chatbot. You can also add periods one by one. Your classes will show up on the calendar so you can plan study around them.</EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <section className="grid min-w-0 gap-5 rounded-xl border bg-card p-5 sm:p-8 xl:grid-cols-[2fr_3fr] xl:items-center">
+          <div>
+            <h2 className="font-heading text-2xl font-semibold tracking-tight">Set up your week</h2>
+            <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">Import a shared timetable or add your first period. Focal repeats your school cycle and shows classes on your daily plan.</p>
+            <div className="mt-5 flex flex-wrap gap-2" data-tour="page-actions"><Button onClick={addPeriod}><Plus />Add period</Button><Button variant="outline" onClick={() => setImportOpen(true)}><ClipboardPaste />Import</Button></div>
+          </div>
+          <figure className="rounded-xl bg-muted/50 p-4">
+            <figcaption className="mb-3 text-xs font-semibold text-muted-foreground">Example week</figcaption>
+            <div className="grid grid-cols-5 gap-1.5 text-center text-xs">
+              {["Mon","Tue","Wed","Thu","Fri"].map((day,index) => <div className="grid gap-2" key={day}><strong>{day}</strong>{["Chem","Maths","Eng","Study","PE"].map((_,row) => {
+                const slot=(row+index*2)%5
+                return <span key={row} className={"grid h-10 place-items-center rounded-md text-[0.6875rem] font-medium "+["bg-primary/15 text-primary","bg-success/15 text-success","bg-warning/15 text-foreground","border border-dashed text-muted-foreground","bg-primary/5 text-primary"][slot]}>{["Chem","Maths","Eng","Study","PE"][slot]}</span>
+              })}</div>)}
+            </div>
+          </figure>
+        </section>
       ) : (
         <>
           <WorkspaceSplit id="calendar" primary={

@@ -24,7 +24,7 @@ export function PageHeader({
           {description ? <p className={`${Icon ? "" : "mt-1 "}max-w-[60ch] text-sm text-muted-foreground text-pretty`}>{description}</p> : null}
         </div>
       </div>
-      {children ? <div data-tour="page-actions" className="flex min-w-0 max-w-full flex-wrap items-center gap-2 [&>*]:max-sm:flex-1">{children}</div> : null}
+      {children ? <div data-tour="page-actions" className="flex min-w-0 max-w-full flex-wrap items-center gap-2 max-sm:[&>*]:flex-auto max-sm:[&>button]:min-h-11 max-sm:[&>button]:px-3">{children}</div> : null}
     </motion.div>
   )
 }

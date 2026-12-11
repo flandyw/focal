@@ -153,25 +153,25 @@ export function StoplightPage({ data, subjects, scopedSubject, now, filterQuery,
   return (
     <WorkspacePage>
       <PageHeader icon={ListChecks} title="Skills" description="Rate how confident you feel on each topic and revisit the ones that still need work.">
-        <Button variant={subject ? "secondary" : "default"} onClick={() => setAddOpen(true)}><Plus />Add skill</Button>
-        <Button variant="outline" onClick={() => setImportOpen(true)}><span className="inline-flex items-center gap-2"><FileJson />Import checklist</span></Button>
+        {subject && <Button variant="secondary" onClick={() => setAddOpen(true)}><Plus />Add skill</Button>}
+        {subject && <Button variant="outline" onClick={() => setImportOpen(true)}><span className="inline-flex items-center gap-2"><FileJson />Import</span></Button>}
         {AI_ENABLED ? <Button variant="outline" disabled={!unlinked.length || linking} onClick={() => void linkMistakes()}><span className="inline-flex items-center gap-2"><Sparkles />{linking ? "Linking…" : "Link mistakes"}{!linking && unlinked.length ? ` (${unlinked.length})` : ""}</span></Button> : null}
-        {subject ? <Button variant="outline" onClick={() => setRevising(true)}><span className="inline-flex items-center gap-2"><GraduationCap />Revise with chatbot</span></Button> : null}
-        {subject ? <Button onClick={() => onPlan(subject)}><CalendarPlus />Plan this week</Button> : null}
+        {subject ? <Button variant="outline" onClick={() => setRevising(true)}><span className="inline-flex items-center gap-2"><GraduationCap />Revise</span></Button> : null}
+        {subject ? <Button onClick={() => onPlan(subject)}><CalendarPlus />Plan week</Button> : null}
       </PageHeader>
       {linking && progress ? <p role="status" aria-live="polite" className="text-sm text-muted-foreground tabular-nums">{formatChatGPTProgress(progress)}</p> : null}
 
       {subject ? (
         <>
-          <Tabs value={subject} onValueChange={(value) => setChosen(String(value))}>
+          {itemSubjects.length > 1 && <Tabs value={subject} onValueChange={(value) => setChosen(String(value))}>
             <TabsList>{itemSubjects.map((name) => <TabsTrigger key={name} value={name}>{name}</TabsTrigger>)}</TabsList>
-          </Tabs>
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          </Tabs>}
+          <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
             {/* Subject at a glance: one ring and bar for the whole checklist, so the filters below read as slices of it. */}
-            <Panel icon={ChartPie} title="Checklist" description={count(subjectItems.length, "item")} action={<Button size="sm" variant="ghost" aria-label={`Share ${subject} checklist`} onClick={() => void shareChecklist()}><ClipboardCopy />Share</Button>}>
-              <div className="flex items-center gap-5">
+            <Panel icon={ChartPie} title={subject} description={count(subjectItems.length, "item")} action={<Button size="sm" variant="ghost" aria-label={`Share ${subject} checklist`} onClick={() => void shareChecklist()}><ClipboardCopy />Share</Button>}>
+              <div className="flex flex-wrap items-center gap-4">
                 <Ring value={subjectItems.length ? green / subjectItems.length : 0} tone="var(--stoplight-green)"><span className="block text-lg font-semibold tabular-nums">{subjectItems.length ? Math.round(green / subjectItems.length * 100) : 0}%</span><span className="block text-[11px] text-muted-foreground">green</span></Ring>
-                <div className="grid min-w-0 flex-1 gap-2">
+                <div className="grid min-w-0 flex-1 basis-36 gap-2">
                   <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-muted" role="img" aria-label={`${subject}: ${reds} red, ${ambers} amber, ${green} green, ${unrated} unrated`}>
                     {RATINGS.map(({ id }) => { const n = subjectItems.filter((item) => item.rating === id).length; return n ? <div key={id} className={cn("focal-grow", SEGMENT[id])} style={{ width: `${n / subjectItems.length * 100}%` }} /> : null })}
                   </div>
@@ -182,16 +182,16 @@ export function StoplightPage({ data, subjects, scopedSubject, now, filterQuery,
                   </dl>
                 </div>
               </div>
-              <p className="mt-4 max-w-prose text-xs text-muted-foreground text-pretty">Good or Easy on every linked mistake turns an item green. Hard, Again or a new mistake brings green back to amber.</p>
+              <p className="mt-3 max-w-prose text-xs text-muted-foreground text-pretty max-sm:hidden">Good or Easy on every linked mistake turns an item green. Hard, Again or a new mistake brings green back to amber.</p>
             </Panel>
-            <StatGrid className="md:grid-cols-3">
+            <StatGrid className="grid-cols-3 max-sm:[&_.focal-tile]:p-2.5 max-sm:[&_.focal-tile>div:first-child]:flex-col max-sm:[&_.focal-tile>div:first-child]:items-start max-sm:[&_.focal-tile>div:last-child]:hidden md:grid-cols-3">
               <StatTile icon={CircleAlert} tone={reds ? "danger" : "default"} label="Red" value={reds} hint={reds ? "Start here" : "All clear"} onClick={reds || filter === "red" ? () => onFilterChange(filter === "red" ? "all" : "red") : undefined} className={cn(filter === "red" && "outline-2 -outline-offset-1 outline-destructive/50 focus-visible:outline-ring focus-visible:outline-offset-[3px]")} />
-              <StatTile icon={RotateCcw} tone={rechecks ? "warning" : "default"} label="Re-check due" value={rechecks} hint="After 14–21 days" onClick={rechecks || filter === "recheck" ? () => onFilterChange(filter === "recheck" ? "all" : "recheck") : undefined} className={cn(filter === "recheck" && "outline-2 -outline-offset-1 outline-warning/50 focus-visible:outline-ring focus-visible:outline-offset-[3px]")} />
-              <StatTile icon={Link2Off} label="Unlinked" value={subjectUnlinked} hint="Mistakes & questions" className="max-md:col-span-2" />
+              <StatTile icon={RotateCcw} tone={rechecks ? "warning" : "default"} label="Recheck" value={rechecks} hint="After 14–21 days" onClick={rechecks || filter === "recheck" ? () => onFilterChange(filter === "recheck" ? "all" : "recheck") : undefined} className={cn(filter === "recheck" && "outline-2 -outline-offset-1 outline-warning/50 focus-visible:outline-ring focus-visible:outline-offset-[3px]")} />
+              <StatTile icon={Link2Off} label="Unlinked" value={subjectUnlinked} hint="Mistakes & questions"  />
             </StatGrid>
           </div>
           <div className="grid grid-cols-1 gap-3">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/60 p-3">
               <Input type="search" className="min-w-0 sm:max-w-sm sm:flex-auto sm:basis-48" aria-label="Search checklist" placeholder="Search knowledge, skills or checks" value={query} onChange={(event) => setQuery(event.target.value)} />
               <div role="group" aria-label="Filter items" className="-mx-1 flex max-w-full gap-1 overflow-x-auto px-1 py-0.5">
                 {(Object.keys(FILTERS) as Filter[]).map((id) => {
@@ -234,7 +234,7 @@ export function StoplightPage({ data, subjects, scopedSubject, now, filterQuery,
                           </div>
                         ) : null}
                       </div>
-                      <div role="radiogroup" aria-label={`Rate ${item.name}`} className="flex gap-1 max-sm:[&>*]:flex-1" onKeyDown={(event) => {
+                      <div role="radiogroup" aria-label={`Rate ${item.name}`} className="flex flex-wrap gap-1 max-sm:[&>*]:flex-auto" onKeyDown={(event) => {
                         const offset = ["ArrowRight", "ArrowDown"].includes(event.key) ? 1 : ["ArrowLeft", "ArrowUp"].includes(event.key) ? -1 : 0
                         if (!offset) return
                         event.preventDefault()
@@ -256,7 +256,7 @@ export function StoplightPage({ data, subjects, scopedSubject, now, filterQuery,
           )) : <Empty className="min-h-40 border"><EmptyHeader><EmptyTitle>No items match these filters</EmptyTitle><EmptyDescription>{needle ? `Nothing in ${subject} matches “${query.trim()}”` : `No ${FILTERS[filter].toLowerCase()} items in ${subject}`}.</EmptyDescription></EmptyHeader><Button variant="outline" onClick={() => { setQuery(""); onFilterChange("all") }}>Clear filters</Button></Empty>}
         </>
       ) : (
-        <Empty className="min-h-56 border"><EmptyHeader><EmptyMedia variant="icon"><TrafficCone /></EmptyMedia><EmptyTitle>Build your first checklist</EmptyTitle><EmptyDescription>Add skills one by one, or import a full checklist straight from your study design.</EmptyDescription></EmptyHeader><div className="flex flex-wrap justify-center gap-2"><Button onClick={() => setAddOpen(true)}><Plus />Add skill</Button><Button variant="outline" onClick={() => setImportOpen(true)}><FileJson />Import checklist</Button></div></Empty>
+        <Empty className="min-h-64 rounded-xl border bg-primary/5"><EmptyHeader><EmptyMedia variant="icon"><TrafficCone /></EmptyMedia><EmptyTitle>What do you need to revise?</EmptyTitle><EmptyDescription>Add a topic or import a checklist. Mark each skill red, amber or green to decide what to practise next.</EmptyDescription></EmptyHeader><div className="flex flex-wrap justify-center gap-2"><Button onClick={() => setAddOpen(true)}><Plus />Add skill</Button><Button variant="outline" onClick={() => setImportOpen(true)}><FileJson />Import checklist</Button></div></Empty>
       )}
 
       {addOpen ? <StoplightAddDialog subjects={[...subjects, ...itemSubjects, ...data.subjects]} preferredSubjects={data.subjects} defaultSubject={scopedSubject || subject || data.subjects[0] || ""} scopedSubject={scopedSubject} onClose={() => setAddOpen(false)} onSave={addSkill} /> : null}

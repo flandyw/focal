@@ -11,13 +11,15 @@ import type { AppView } from "../lib/app-view"
 import type { ExamAttempt } from "../lib/exam-data"
 import type { LearningWorkspace } from "../lib/learning-workspace"
 import { activeItems, groupBy, isRecheckDue } from "../lib/stoplight"
-import { studySubjectOptions, subjectKey } from "../lib/studySubjects"
+import { studySubjectOptions, subjectKey, subjectColor } from "../lib/studySubjects"
 
 const percent = (attempt: ExamAttempt) => Math.round((attempt.rawScore / attempt.rawMax) * 100)
 const shortDate = (date: string) => parseISO(date).toLocaleDateString("en-AU", { day: "numeric", month: "short" })
 const mean = (values: number[]) => values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : null
 
-export function SubjectOverview({ subject, attempts, learning, now, dueMistakes, onNavigate, onOpenSkills, onReview, onOpenAttempt }: {
+export function SubjectOverview({ subjects, onChoose, subject, attempts, learning, now, dueMistakes, onNavigate, onOpenSkills, onReview, onOpenAttempt }: {
+  subjects: string[]
+  onChoose: (name: string) => void
   subject: string
   attempts: ExamAttempt[]
   learning: LearningWorkspace
@@ -52,12 +54,27 @@ export function SubjectOverview({ subject, attempts, learning, now, dueMistakes,
 
   return (
     <WorkspacePage>
-      <PageHeader icon={BookOpen} title={subject === "all" ? "Subjects" : subject} description="Your marks, skill ratings, and due reviews in one place.">
+      <PageHeader icon={BookOpen} title={subject === "all" ? "Subjects" : subject} description={subject === "all" ? "Choose a subject to see its results and revision." : summary}>
         <Button variant="outline" onClick={() => onNavigate("sacs")}><GraduationCap data-icon="inline-start" />Assessments</Button>
         <Button variant="outline" onClick={() => onNavigate("goals")}><Target data-icon="inline-start" />Goals</Button>
         <Button onClick={() => onNavigate("exams")}><FileText data-icon="inline-start" />Practice</Button>
       </PageHeader>
 
+      {subject === "all" && subjects.length > 0 ? (
+        <nav aria-label="My subjects" className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]">
+          {subjects.map((name) => {
+            const papers = marked.filter((attempt) => subjectKey(attempt.subject) === subjectKey(name))
+            const mark = mean(papers.map(percent))
+            const colour = subjectColor(name)
+            return <button key={name} className="group grid min-w-0 content-between gap-4 max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-center max-sm:gap-1 max-sm:py-3 rounded-xl border p-4 text-left transition hover:border-primary focus-visible:ring-2 focus-visible:ring-ring" style={{background: "color-mix(in srgb, " + colour + " 7%, var(--card))"}} onClick={() => onChoose(name)}>
+              <span className="flex items-center justify-between max-sm:col-start-2 max-sm:row-span-2 max-sm:row-start-1"><span aria-hidden className="h-1.5 w-8 rounded-full max-sm:hidden" style={{background:colour}}/><ArrowRight className="size-4 text-muted-foreground group-hover:text-primary" /></span>
+              <span className="font-heading text-base font-semibold leading-tight wrap-anywhere max-sm:col-start-1">{name}</span>
+              <span className="text-xs text-muted-foreground">{mark == null ? "No marked papers" : mark + "% avg · " + count(papers.length,"paper")}</span>
+            </button>
+          })}
+        </nav>
+      ) : null}
+      {subject !== "all" && <Button variant="ghost" className="w-fit" onClick={() => onChoose("all")}><ArrowRight className="rotate-180" />All subjects</Button>}
       <StatGrid>
         <StatTile icon={Percent} label="Average mark" value={average == null ? "—" : `${average}%`} delta={recent != null && earlier != null ? <Delta value={recent - earlier} suffix=" pp" /> : null} hint={earlier != null ? "Last 3 papers vs the 3 before" : "Across marked papers"} spark={scores.slice(-12)} />
         <StatTile icon={FileText} label="Papers marked" value={scores.length} hint={scores.length ? `Best ${Math.max(...scores)}% · latest ${scores.at(-1)}%` : "Log a paper to start"} onClick={() => onNavigate("exams")} />
@@ -68,7 +85,7 @@ export function SubjectOverview({ subject, attempts, learning, now, dueMistakes,
       {subject === "all" ? null : <AIOverview area="subject" subject={subject} fingerprint={`${dueMistakes}:${attempts.length}`} />}
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <Panel icon={ChartLine} title="Marks over time" description={summary}>
+        <Panel icon={ChartLine} title={subject === "all" ? "All paper marks" : "Marks over time"} description={summary}>
           {points.length > 1 ? (
             <ChartContainer config={{ score: { label: "Mark", color: "var(--primary)" } }} className="aspect-auto h-56 w-full" role="img" aria-label={summary}>
               <AreaChart data={points} margin={{ left: 0, right: 8, top: 8, bottom: 0 }} accessibilityLayer>

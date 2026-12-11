@@ -1,3 +1,4 @@
+import { StudyLandscape } from "./study-landscape"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { CalendarClock, Check, Clock, Copy, Flame, HeartHandshake, Link2, LogIn, Pencil, Plus, Radio, Settings2, Sigma, Trash2, Trophy, UserPlus, UsersRound } from "lucide-react"
 import { differenceInCalendarDays, format, formatDistanceToNow, subDays } from "date-fns"
@@ -11,7 +12,7 @@ import { Tabs, TabsList, TabsTrigger } from "./ui/tabs"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table"
 import { PageHeader } from "./page-header"
-import { Delta, EmptyState, Panel, StatGrid, StatTile, WorkspacePage } from "./workspace-layout"
+import { Delta, Panel, StatGrid, StatTile, WorkspacePage } from "./workspace-layout"
 import { useTickingNow } from "../hooks/use-ticking-now"
 import { getHeatColor, getSubjectColor, heatLevel } from "../lib/progress-chart-theme"
 import { formatDuration as duration, subjectLabel as subjectName } from "../lib/progress-utils"
@@ -352,7 +353,15 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
     return (
       <WorkspacePage>
         <PageHeader icon={UsersRound} title="Friends" />
-        <div className="rounded-lg border border-border bg-card"><EmptyState icon={UsersRound} title="Study alongside friends" description="See who’s studying now, cheer each other on, and compare study time. Friends need an account, so nothing leaves this device until you sign in." action={<Button onClick={onSignIn}><LogIn />Sign in to add friends</Button>} className="py-12" /></div>
+        <section className="relative isolate overflow-hidden rounded-xl bg-primary/10 p-6 sm:p-10">
+          <div className="pointer-events-none absolute inset-0 max-md:opacity-35"><StudyLandscape /></div>
+          <div className="relative max-w-sm">
+            <h2 className="font-heading text-3xl font-semibold tracking-tight">Study together</h2>
+            <p className="my-4 max-w-[28ch] text-sm leading-relaxed">See who’s studying, join a session and send a cheer.</p>
+            <Button onClick={onSignIn}><LogIn />Sign in to add friends</Button>
+          </div>
+        </section>
+        <div className="grid gap-3 sm:grid-cols-3">{([[Radio,"Live sessions","Start a timer with a friend."],[UsersRound,"Study groups","Keep track of your classmates."],[Trophy,"Leaderboard","Compare study time over a day or week."]] as const).map(([Icon,title,body]) => <div key={title} className="rounded-xl border p-5"><Icon className="mb-4 size-5 text-primary"/><h3 className="font-semibold">{title}</h3><p className="mt-1 text-sm text-muted-foreground">{body}</p></div>)}</div>
       </WorkspacePage>
     )
   }
@@ -428,6 +437,7 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
         </ul>
       </Panel> : null}
 
+      {userId ? <FriendStudySessions userId={userId} sessions={sessions} friends={friends.map((person) => ({ id: person.user_id, name: personName(person), studying: !!person.studying_since }))} onOpenTimer={onJoin} /> : null}
       <div className="grid min-w-0 gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="focal-section-title">Overview</h2>
@@ -454,7 +464,7 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
         </StatGrid> : null}
       </div>
 
-      {userId ? <FriendStudySessions userId={userId} sessions={sessions} friends={friends.map((person) => ({ id: person.user_id, name: personName(person), studying: !!person.studying_since }))} onOpenTimer={onJoin} /> : null}
+
 
       <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <Panel flush id="friends-board" icon={Trophy} title="Leaderboard" description={period === "today" ? "Study time today" : `Study time over the last ${PERIOD_LABEL[period]}`} className="self-start">

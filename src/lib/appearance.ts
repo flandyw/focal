@@ -25,7 +25,17 @@ type FontFamily = (typeof FONT_FAMILIES)[number]["id"]
 type Pane = "calendarPane" | "mistakePane" | "editorPane"
 export const CALENDAR_MODULES = ["month", "day", "timeline"] as const
 export type CalendarModule = (typeof CALENDAR_MODULES)[number]
+export const PHONE_LINKS = {
+  today: "Today", calendar: "Calendar", exams: "Practice", focus: "Timer",
+  mistakes: "Mistakes", progress: "Progress", subjects: "Subjects", library: "Papers",
+  goals: "Goals", stoplight: "Skills", sacs: "SACs", atar: "ATAR", friends: "Friends", chat: "Chat",
+  predictor: "Scores", timetable: "Classes", vcaa: "VCAA",
+} as const
+export type PhoneLink = keyof typeof PHONE_LINKS
+
 export type Appearance = {
+  phoneTabs: PhoneLink[]
+  artwork: "landscape" | "grid" | "plain"
   surface: (typeof SURFACE_THEMES)[number]["id"]
   customAccent: string | null
   sidebarTint: string | null
@@ -49,6 +59,7 @@ export type Appearance = {
 }
 
 export const DEFAULT_APPEARANCE: Appearance = {
+  phoneTabs: ["today","calendar","exams","focus"], artwork: "landscape",
   surface: "paper", customAccent: null, sidebarTint: null,
   bodyFont: "instrument", headingFont: "instrument", fontSize: 16, readingSpacing: 1.6,
   density: "default", contentWidth: "wide", radius: 14,
@@ -63,6 +74,7 @@ const navigationIds = NAVIGATION_GROUPS.flatMap((group) => group.items.map((item
 const listeners = new Set<() => void>()
 const bounds = { fontSize: [14, 20], readingSpacing: [1.4, 2], radius: [0, 16], sidebarWidth: [200, 400], calendarPane: [35, 75], mistakePane: [25, 70], editorPane: [25, 85] } as const
 const choices = {
+  artwork: ["landscape", "grid", "plain"],
   surface: SURFACE_THEMES.map((item) => item.id),
   bodyFont: FONT_FAMILIES.map((item) => item.id),
   headingFont: FONT_FAMILIES.map((item) => item.id),
@@ -89,6 +101,9 @@ function readAppearance(): Appearance {
     for (const key of ["hiddenLinks", "linkOrder"] as const) {
       if (Array.isArray(values[key])) result[key] = [...new Set(values[key].filter((id): id is string => typeof id === "string" && navigationIds.some((item) => item === id)))]
     }
+    const tabs = values.phoneTabs
+    if (Array.isArray(tabs) && tabs.length === 4 && new Set(tabs).size === 4 &&
+      tabs.every((id) => typeof id === "string" && Object.hasOwn(PHONE_LINKS, id))) result.phoneTabs = tabs as PhoneLink[]
     const order = values.calendarOrder
     // Only a full permutation of the modules is valid; anything else keeps the default layout.
     if (Array.isArray(order) && order.length === CALENDAR_MODULES.length && CALENDAR_MODULES.every((id) => order.includes(id))) result.calendarOrder = order as CalendarModule[]

@@ -38,7 +38,7 @@ import type { SyncStatus } from "../lib/sync"
 import { buzz } from "../lib/mobile"
 import { cn, count } from "../lib/utils"
 import { FocalMark } from "./focal-mark"
-import { useAppearance } from "../lib/appearance"
+import { PHONE_LINKS, useAppearance } from "../lib/appearance"
 import { indicatorSpring } from "../lib/progress-motion"
 
 /** One highlight shared by every nav item, so switching pages glides it to the new row. */
@@ -56,33 +56,29 @@ const NAVIGATION_ICONS = {
   predictor: TrendingUp, atar: Calculator, vcaa: ChartColumn, friends: UsersRound,
 }
 
-const MOBILE_TABS = [
-  { id: "today", label: "Today" }, { id: "calendar", label: "Calendar" },
-  { id: "exams", label: "Practice" }, { id: "focus", label: "Timer" },
-] as const
-
 /** Phone-style tab bar for the four daily destinations; everything else stays in the "More" sheet. */
 export function MobileTabBar({ view, dueMistakes, plannedTasks, onViewChange }: { view: AppView; dueMistakes: number; plannedTasks: number; onViewChange: (view: AppView) => void }) {
   const { openMobile, setOpenMobile } = useSidebar()
-  const inTabs = MOBILE_TABS.some((tab) => tab.id === view)
+  const tabs = useAppearance().phoneTabs.map((id) => ({ id, label: PHONE_LINKS[id] }))
+  const inTabs = tabs.some((tab) => tab.id === view)
   const tab = (key: string, label: string, Icon: typeof MoreHorizontal, active: boolean, onClick: () => void, badge = 0, badgeLabel = "due") => (
     <button key={key} type="button" aria-current={active ? "page" : undefined} onClick={onClick}
       className={cn("relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium", active ? "font-semibold text-primary" : "text-muted-foreground")}>
       <Icon aria-hidden className="size-5 shrink-0" strokeWidth={active ? 2.3 : 1.75} />
-      <span>{label}</span>
+      <span className="max-w-full truncate">{label}</span>
       {badge > 0 ? <span className="absolute top-1 left-1/2 ml-1.5 min-w-4 rounded-full bg-primary px-1 text-center text-[0.625rem] leading-4 font-semibold text-primary-foreground ring-2 ring-card"><span aria-hidden>{badge > 99 ? "99+" : badge}</span><span className="sr-only">{badge} {badgeLabel}</span></span> : null}
     </button>
   )
   return (
     <nav aria-label="Main" className="mobile-tabbar fixed inset-x-0 bottom-0 z-30 border-t bg-card px-[max(0.25rem,env(safe-area-inset-left))] lg:hidden">
       <div className="mx-auto flex h-[4rem] max-w-lg">
-      {MOBILE_TABS.map((item) => tab(item.id, item.label, NAVIGATION_ICONS[item.id], !openMobile && view === item.id, () => {
+      {tabs.map((item) => tab(item.id, item.label, NAVIGATION_ICONS[item.id], !openMobile && view === item.id, () => {
         setOpenMobile(false)
         // Tapping the current tab goes back to its top, as every phone app does.
         if (view === item.id) (import.meta.env.VITE_DESKTOP ? document.getElementById("main-content") : window)?.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })
         else { buzz(); onViewChange(item.id) }
       },
-        item.id === "exams" ? dueMistakes : item.id === "today" ? plannedTasks : 0, item.id === "today" ? "planned" : "due"))}
+        item.id === (tabs.some((tab) => tab.id === "mistakes") ? "mistakes" : "exams") ? dueMistakes : item.id === "today" ? plannedTasks : 0, item.id === "today" ? "planned" : "due"))}
       {tab("more", "More", MoreHorizontal, openMobile || !inTabs, () => { buzz(); setOpenMobile(!openMobile) })}
       </div>
     </nav>

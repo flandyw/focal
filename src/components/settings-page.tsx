@@ -78,6 +78,7 @@ export function SettingsPage({ sync, subjects, selectedSubjects, completedSubjec
     ai: AI_ENABLED && chatgpt.isAuthenticated ? "ChatGPT connected" : "Study chat and overviews",
     app: "Add Focal to your Home Screen",
     updates: update.status === "available" || update.status === "ready" ? `Version ${update.version} available` : `Version ${import.meta.env.VITE_APP_VERSION}`,
+    help: "Guided tour and subject setup",
     data: "Export, import, restore",
   }
   const [query, setQuery] = useState("")
@@ -138,7 +139,11 @@ export function SettingsPage({ sync, subjects, selectedSubjects, completedSubjec
           {active === "ai" ? <AISection sync={sync} signedIn={signedIn} /> : null}
           {active === "app" ? <PhoneSection onNotifications={() => openSection("notifications")} /> : null}
           {active === "updates" ? <UpdatesSection /> : null}
-          {active === "data" ? <DataSection {...{ onExport, onImport, onReplayOnboarding, onStartTour, recovery }} /> : null}
+          {active === "help" && <Group>
+            <Row title="Guided tour" description="Follow five steps or jump straight into a task."><Button onClick={onStartTour}><Compass />Start tour</Button></Row>
+            <Row title="Welcome setup" description="Add current subjects and subjects you finished early."><Button variant="outline" onClick={onReplayOnboarding}>Open setup</Button></Row>
+          </Group>}
+          {active === "data" ? <DataSection {...{ onExport, onImport, recovery }} /> : null}
         </section>
       </div>
     </div>
@@ -581,7 +586,7 @@ function UpdatesSection() {
   )
 }
 
-function DataSection({ onExport, onImport, onReplayOnboarding, onStartTour, recovery }: { onExport: () => void; onImport: (file: File) => Promise<void>; onReplayOnboarding: () => void; onStartTour: () => void; recovery: ReactNode }) {
+function DataSection({ onExport, onImport, recovery }: { onExport: () => void; onImport: (file: File) => Promise<void>; recovery: ReactNode }) {
   const importInput = useRef<HTMLInputElement>(null)
   return (
     <Panel description="Keep a copy of your Focal data, restore from one, or recover something you deleted.">
@@ -597,10 +602,6 @@ function DataSection({ onExport, onImport, onReplayOnboarding, onStartTour, reco
         </Row>
       </Group>
       <Group padded>{recovery}</Group>
-      <Group title="Getting started">
-        <Row title="Welcome setup" description="Run the first-launch setup again."><Button variant="outline" onClick={onReplayOnboarding}><RotateCcw />Replay</Button></Row>
-        <Row title="Guided tour" description="A quick walk through the app."><Button variant="outline" onClick={onStartTour}><Compass />Start tour</Button></Row>
-      </Group>
     </Panel>
   )
 }

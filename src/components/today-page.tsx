@@ -35,7 +35,7 @@ function StudyTargetPopover({ preferences, onChange }: { preferences: StudyPrefe
   const valid = Number.isInteger(minutes) && minutes >= 5 && minutes <= 1440
   return (
     <Popover open={open} onOpenChange={(next) => { if (next) { setMinutes(preferences.dailyMinutes); setDays(preferences.studyDays) } setOpen(next) }}>
-      <PopoverTrigger render={<Button variant="ghost" size="sm" className="-ml-2 text-primary hover:bg-primary/10" />} aria-label="Set daily study target" title="Set daily study target"><Target data-icon="inline-start" />Daily goal<Pencil className="size-3!" /></PopoverTrigger>
+      <PopoverTrigger render={<Button variant="ghost" size="sm" className="-ml-2 text-primary hover:bg-primary/10" />} data-tour="goal" aria-label="Set daily study target" title="Set daily study target"><Target data-icon="inline-start" />Daily goal<Pencil className="size-3!" /></PopoverTrigger>
       <PopoverContent align="end" className="w-80 max-w-[calc(100vw-1rem)]">
         <PopoverTitle>Daily study target</PopoverTitle>
         <PopoverDescription className="text-xs">Auto-plan aims to fill each study day up to this target.</PopoverDescription>
@@ -63,13 +63,14 @@ function StudyTargetPopover({ preferences, onChange }: { preferences: StudyPrefe
   )
 }
 
-export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavigate, onStartFocus, onOpenAttempt, onOpenSac, onChange, subjects, onReview }: {
+export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavigate, onStartFocus, onOpenAttempt, onOpenSac, onChange, subjects, onReview, onStartTour }: {
   now: number
   data: DayPlanSource
   sessions: CanonicalStudySession[]
   timetable: Timetable | null
   dueMistakes: number
   onNavigate: (view: AppView) => void
+  onStartTour: () => void
   onStartFocus: (subject: string | undefined, intent: string, sessionId?: string) => void
   onOpenAttempt: (id: string) => void
   onOpenSac: (id: string) => void
@@ -178,7 +179,7 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
           <section className={section} aria-labelledby="today-plan">
             <header className={heading}>
               <h2 id="today-plan" className="focal-section-title">My plan {items.length > 0 && <span className="ml-1 text-xs font-medium tracking-normal text-muted-foreground">{done} of {items.length} done</span>}</h2>
-              <Button className={link} size="sm" variant="ghost" onClick={() => setAdding(true)}><Plus />Add task</Button>
+              <Button data-tour="task" className={link} size="sm" variant="ghost" onClick={() => setAdding(true)}><Plus />Add task</Button>
             </header>
             {items.length ? <ul className="divide-y divide-border/75 px-4 pb-1 sm:px-6">{items.map((item) => {
               const complete = finished(item)
@@ -203,7 +204,7 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
                     : <Button variant="ghost" size="icon-sm" className="size-8" aria-label={`Open ${item.title}`} onClick={() => item.kind === "sac" ? onOpenSac(item.id) : item.kind === "logged-exam" ? onOpenAttempt(item.id) : onNavigate("calendar")}><ChevronRight /></Button>}
                 </li>
               )
-            })}</ul> : <EmptyState icon={ListChecks} title="Your day is open" description="Add a task above or plan a study session in Calendar." />}
+            })}</ul> : <EmptyState icon={ListChecks} title="What will you work on?" description="Add a task, then press play beside it to start studying." action={!sessions.length && !data.attempts.length && !data.learning.tasks.length ? <Button size="sm" variant="outline" onClick={onStartTour}>Take the tour</Button> : undefined} />}
             <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2 sm:px-6">
               <span className="text-xs text-muted-foreground">{plan.plannedMinutes ? `${hours(plan.plannedMinutes)} planned` : ""}</span>
               <Button className={link} size="sm" variant="ghost" onClick={() => onNavigate("calendar")}>Calendar<ArrowRight /></Button>
@@ -297,7 +298,7 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
             onChange((current) => addTask(current, task))
             setAdding(false)
           }}>
-            <Label className="grid gap-2">Task<Input autoFocus name="title" required pattern=".*\S.*" maxLength={200} placeholder="What will you work on?" /></Label>
+            <Label className="grid gap-2">Task<Input autoFocus name="title" required pattern=".*\S.*" maxLength={200} placeholder="e.g. Review 5 chemistry questions" /></Label>
             {subjects.length > 0 && <Label className="grid gap-2">Subject
               <select name="subject" className="h-10 w-full min-w-0 rounded-md border border-input bg-card px-2 font-normal"><option value="">No subject</option>{subjects.map((subject) => <option key={subject}>{subject}</option>)}</select>
             </Label>}

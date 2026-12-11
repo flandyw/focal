@@ -20,11 +20,11 @@ export function AtarSummary({ model, onTargetChange }: { model: AtarModel; onTar
   ]
 
   return (
-    <section aria-label="Estimated ATAR" className="grid min-w-0 items-center gap-5 rounded-xl border border-primary/15 bg-linear-to-br from-primary/10 to-primary/[0.025] p-5 sm:p-7 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,21rem)]">
+    <section aria-label="Estimated ATAR" className="grid min-w-0 items-center gap-5 rounded-xl border border-border bg-muted/50 p-5 sm:p-7 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,21rem)]">
       <div className="min-w-0">
-        <p className="font-heading text-base font-semibold text-primary">Estimated ATAR</p>
+        <p className="font-heading text-base font-medium text-muted-foreground">Estimated ATAR</p>
         {estimate
-          ? <p className="mt-1 font-heading text-6xl leading-none font-semibold tracking-tight tabular-nums sm:text-7xl">{estimate.atarLabel}</p>
+          ? <p className="mt-1 font-heading text-primary text-6xl leading-none font-semibold tracking-tight tabular-nums sm:text-7xl">{estimate.atarLabel}</p>
           : <p className="mt-2 focal-section-title tracking-tight">Build your estimate</p>}
         <p className="mt-3 text-sm text-muted-foreground tabular-nums text-pretty">
           {estimate ? `Aggregate ${estimate.aggregate.toFixed(2)} · ${year} conversion${model.range ? ` · likely ${model.range.low}–${model.range.high}` : ""}` : emptyGuidance}

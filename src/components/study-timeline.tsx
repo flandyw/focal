@@ -669,7 +669,7 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
       <div className="flex flex-wrap items-end justify-between gap-3 px-4 pt-4 sm:px-5 sm:pt-5">
         <div className="flex min-w-0 items-end gap-2">
           <div className="min-w-0">
-            <p className="text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase">Timeline</p>
+            <p className="text-[0.6875rem] font-medium text-muted-foreground ">Timeline</p>
             <CardTitle aria-live="polite" className="mt-0.5 truncate text-lg">{relative ? `${relative} · ${dayLabel}` : dayLabel}</CardTitle>
           </div>
           <div aria-label="Change day" className="flex shrink-0 items-center" role="group">

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { ChartColumn, ExternalLink, FileCheck2, Play } from "lucide-react"
+import { ExternalLink, FileCheck2, Play } from "lucide-react"
 import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from "recharts"
 import { Badge } from "./ui/badge"
 import { Button } from "./ui/button"
@@ -108,7 +108,7 @@ export function VcaaExplorer({ references, attempts, preferredSubjects, studies 
   if (!references.length) {
     return (
       <div className="grid gap-5">
-        <PageHeader icon={ChartColumn} title="Benchmarks" description="Compare a mark with official VCAA grade distributions." />
+        <PageHeader title="Benchmarks" description="Compare a mark with official VCAA grade distributions" />
         <Card><CardContent className="grid justify-items-center gap-3 py-10 text-center text-sm text-muted-foreground"><p>Couldn’t load the VCAA reference data. Check your connection and try reloading.</p><Button variant="outline" onClick={() => window.location.reload()}>Reload</Button></CardContent></Card>
       </div>
     )
@@ -116,11 +116,11 @@ export function VcaaExplorer({ references, attempts, preferredSubjects, studies 
 
   return (
     <div className="grid gap-5">
-      <PageHeader icon={ChartColumn} title="Benchmarks" description="Compare a mark with official VCAA grade distributions.">
+      <PageHeader title="Benchmarks" description="Compare a mark with official VCAA grade distributions">
         {onOpenLibrary ? <Button variant="outline" onClick={onOpenLibrary}>Paper library</Button> : null}
       </PageHeader>
 
-      <Card className="min-w-0 border-primary/15 bg-primary/5">
+      <Card className="min-w-0 border-border bg-card">
         <CardContent className="grid grid-cols-2 items-start gap-4 md:grid-cols-3">
           <div className="col-span-2 grid min-w-0 gap-2 md:col-span-1">
             <Label htmlFor="vcaa-subject">Subject</Label>

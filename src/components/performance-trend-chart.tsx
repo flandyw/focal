@@ -230,7 +230,7 @@ export function PerformanceTrendChart({
                     {point.grade ? (
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                         <Badge variant="secondary">{point.grade}</Badge>
-                        <Badge variant="outline" className="text-[10px] uppercase tracking-wide">
+                        <Badge variant="outline" className="text-[0.6875rem] ">
                           Est.
                         </Badge>
                         <span className="text-muted-foreground tabular-nums">

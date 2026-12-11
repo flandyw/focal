@@ -1,5 +1,5 @@
 import { useDeferredValue, useMemo, useState } from "react"
-import { CalendarPlus, ChartPie, ClipboardCopy, ChevronDown, CircleAlert, FileJson, GraduationCap, Link2Off, ListChecks, Plus, RotateCcw, Sparkles, TrafficCone } from "lucide-react"
+import { CalendarPlus, ClipboardCopy, ChevronDown, FileJson, GraduationCap, Plus, Link2, TrafficCone } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "./ui/badge"
@@ -152,10 +152,10 @@ export function StoplightPage({ data, subjects, scopedSubject, now, filterQuery,
 
   return (
     <WorkspacePage>
-      <PageHeader icon={ListChecks} title="Skills" description="Rate how confident you feel on each topic and revisit the ones that still need work.">
+      <PageHeader title="Skills" description="Rate each topic and plan revision">
         {subject && <Button variant="secondary" onClick={() => setAddOpen(true)}><Plus />Add skill</Button>}
         {subject && <Button variant="outline" onClick={() => setImportOpen(true)}><span className="inline-flex items-center gap-2"><FileJson />Import</span></Button>}
-        {AI_ENABLED ? <Button variant="outline" disabled={!unlinked.length || linking} onClick={() => void linkMistakes()}><span className="inline-flex items-center gap-2"><Sparkles />{linking ? "Linking…" : "Link mistakes"}{!linking && unlinked.length ? ` (${unlinked.length})` : ""}</span></Button> : null}
+        {AI_ENABLED ? <Button variant="outline" disabled={!unlinked.length || linking} onClick={() => void linkMistakes()}><span className="inline-flex items-center gap-2"><Link2 />{linking ? "Linking…" : "Link mistakes"}{!linking && unlinked.length ? ` (${unlinked.length})` : ""}</span></Button> : null}
         {subject ? <Button variant="outline" onClick={() => setRevising(true)}><span className="inline-flex items-center gap-2"><GraduationCap />Revise</span></Button> : null}
         {subject ? <Button onClick={() => onPlan(subject)}><CalendarPlus />Plan week</Button> : null}
       </PageHeader>
@@ -168,7 +168,7 @@ export function StoplightPage({ data, subjects, scopedSubject, now, filterQuery,
           </Tabs>}
           <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
             {/* Subject at a glance: one ring and bar for the whole checklist, so the filters below read as slices of it. */}
-            <Panel icon={ChartPie} title={subject} description={count(subjectItems.length, "item")} action={<Button size="sm" variant="ghost" aria-label={`Share ${subject} checklist`} onClick={() => void shareChecklist()}><ClipboardCopy />Share</Button>}>
+            <Panel title={subject} description={count(subjectItems.length, "item")} action={<Button size="sm" variant="ghost" aria-label={`Share ${subject} checklist`} onClick={() => void shareChecklist()}><ClipboardCopy />Share</Button>}>
               <div className="flex flex-wrap items-center gap-4">
                 <Ring value={subjectItems.length ? green / subjectItems.length : 0} tone="var(--stoplight-green)"><span className="block text-lg font-semibold tabular-nums">{subjectItems.length ? Math.round(green / subjectItems.length * 100) : 0}%</span><span className="block text-[11px] text-muted-foreground">green</span></Ring>
                 <div className="grid min-w-0 flex-1 basis-36 gap-2">
@@ -185,9 +185,9 @@ export function StoplightPage({ data, subjects, scopedSubject, now, filterQuery,
               <p className="mt-3 max-w-prose text-xs text-muted-foreground text-pretty max-sm:hidden">Good or Easy on every linked mistake turns an item green. Hard, Again or a new mistake brings green back to amber.</p>
             </Panel>
             <StatGrid className="grid-cols-3 max-sm:[&_.focal-tile]:p-2.5 max-sm:[&_.focal-tile>div:first-child]:flex-col max-sm:[&_.focal-tile>div:first-child]:items-start max-sm:[&_.focal-tile>div:last-child]:hidden md:grid-cols-3">
-              <StatTile icon={CircleAlert} tone={reds ? "danger" : "default"} label="Red" value={reds} hint={reds ? "Start here" : "All clear"} onClick={reds || filter === "red" ? () => onFilterChange(filter === "red" ? "all" : "red") : undefined} className={cn(filter === "red" && "outline-2 -outline-offset-1 outline-destructive/50 focus-visible:outline-ring focus-visible:outline-offset-[3px]")} />
-              <StatTile icon={RotateCcw} tone={rechecks ? "warning" : "default"} label="Recheck" value={rechecks} hint="After 14–21 days" onClick={rechecks || filter === "recheck" ? () => onFilterChange(filter === "recheck" ? "all" : "recheck") : undefined} className={cn(filter === "recheck" && "outline-2 -outline-offset-1 outline-warning/50 focus-visible:outline-ring focus-visible:outline-offset-[3px]")} />
-              <StatTile icon={Link2Off} label="Unlinked" value={subjectUnlinked} hint="Mistakes & questions"  />
+              <StatTile tone={reds ? "danger" : "default"} label="Red" value={reds} hint={reds ? "Start here" : "All clear"} onClick={reds || filter === "red" ? () => onFilterChange(filter === "red" ? "all" : "red") : undefined} className={cn(filter === "red" && "outline-2 -outline-offset-1 outline-destructive/50 focus-visible:outline-ring focus-visible:outline-offset-[3px]")} />
+              <StatTile tone={rechecks ? "warning" : "default"} label="Recheck" value={rechecks} hint="After 14–21 days" onClick={rechecks || filter === "recheck" ? () => onFilterChange(filter === "recheck" ? "all" : "recheck") : undefined} className={cn(filter === "recheck" && "outline-2 -outline-offset-1 outline-warning/50 focus-visible:outline-ring focus-visible:outline-offset-[3px]")} />
+              <StatTile label="Unlinked" value={subjectUnlinked} hint="Mistakes & questions"  />
             </StatGrid>
           </div>
           <div className="grid grid-cols-1 gap-3">

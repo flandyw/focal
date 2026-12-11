@@ -2,7 +2,7 @@ import "./settings-page.css"
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { useTheme } from "next-themes"
 import { toast } from "sonner"
-import { ArrowDown, ArrowUp, Bell, ChevronLeft, ChevronRight, Cloud, Compass, Download, Eye, EyeOff, LogOut, Plus, RefreshCw, RotateCcw, SlidersHorizontal, Trash2, Upload, X } from "lucide-react"
+import { ArrowDown, ArrowUp, Bell, ChevronLeft, ChevronRight, Cloud, Compass, Download, Eye, EyeOff, LogOut, Plus, RefreshCw, RotateCcw, Trash2, Upload, X } from "lucide-react"
 import { sameStudySubject } from "../lib/studySubjects"
 import { SETTINGS_SECTIONS, type SettingsSectionId } from "../lib/settings-sections"
 import { validCompletionYear } from "@/lib/subject-completion"
@@ -96,7 +96,7 @@ export function SettingsPage({ sync, subjects, selectedSubjects, completedSubjec
 
   return (
     <div className="grid gap-5">
-      <PageHeader icon={SlidersHorizontal} title="Settings"  />
+      <PageHeader title="Settings"  />
       <div className="grid gap-6 md:grid-cols-[14rem_minmax(0,1fr)] md:items-start xl:gap-10">
         <nav aria-label="Settings sections" className={`grid min-w-0 gap-5 md:sticky md:top-4 ${showDetail ? "max-md:hidden" : ""}`}>
           <Input type="search" aria-label="Find a setting" placeholder="Find a setting" value={query} onChange={(event) => setQuery(event.target.value)} />
@@ -107,8 +107,8 @@ export function SettingsPage({ sync, subjects, selectedSubjects, completedSubjec
               <ul className="divide-y overflow-hidden rounded-lg border bg-card md:divide-none md:space-y-1 md:border-none md:bg-transparent">
                 {matches.filter((item) => item.group === group).map(({ id, label, icon: Icon }) => (
                   <li key={id}>
-                    <button type="button" aria-current={active === id && showDetail ? "page" : undefined} id={`settings-nav-${id}`} onClick={() => openSection(id)} className={`flex w-full items-center gap-3 px-3 py-2.5 text-left md:rounded-lg md:px-2 md:py-2 outline-none transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none ${active === id ? "md:bg-primary/10" : ""}`}>
-                      <span className={`grid size-8 shrink-0 place-items-center rounded-md ${active === id ? "md:bg-primary md:text-primary-foreground" : ""} bg-muted text-foreground`}><Icon className="size-4" aria-hidden /></span>
+                    <button type="button" aria-current={active === id && showDetail ? "page" : undefined} id={`settings-nav-${id}`} onClick={() => openSection(id)} className={`flex w-full items-center gap-3 px-3 py-2.5 text-left md:rounded-lg md:px-2 md:py-2 outline-none transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none ${active === id ? "md:bg-accent" : ""}`}>
+                      <span className={`grid size-5 shrink-0 place-items-center ${active === id ? "md:text-primary" : ""} text-muted-foreground`}><Icon className="size-4" aria-hidden /></span>
                       <span className="min-w-0 flex-1">
                         <span className={`block truncate text-sm font-medium ${active === id ? "md:text-primary" : ""}`}>{label}</span>
                         <span className="block truncate text-xs text-muted-foreground md:hidden">{summaries[id]}</span>
@@ -253,7 +253,7 @@ function AccountSection({ sync, syncLabel }: { sync: ReturnType<typeof useSupaba
     <Panel description="Exams, SACs and mistakes sync across your devices. Local changes keep saving if sync is briefly unavailable.">
       <Group>
         <div className="flex flex-wrap items-center gap-4 p-4">
-          <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-primary text-base font-semibold text-primary-foreground uppercase">{sync.user.email?.[0] ?? "?"}</span>
+          <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-primary text-base font-semibold text-primary-foreground ">{sync.user.email?.[0] ?? "?"}</span>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">{sync.user.email ?? "Signed in"}</p>
             <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><Cloud className="size-3.5" aria-hidden />{syncLabel}</p>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { subjectColor } from "../lib/studySubjects"
-import { ArrowRight, CalendarClock, CalendarRange, ChevronLeft, ChevronRight, ClipboardCheck, ClipboardCopy, ClipboardPaste, Plus, RotateCcw, Settings2, Trash2, TriangleAlert } from "lucide-react"
+import { ArrowRight, CalendarClock, CalendarRange, ChevronLeft, ChevronRight, ClipboardCheck, ClipboardCopy, ClipboardPaste, Plus, Printer, RotateCcw, Settings2, Trash2, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
 import { sameValue } from "../lib/app-rows"
 import { useTickingNow } from "../hooks/use-ticking-now"
@@ -30,6 +30,7 @@ import {
 } from "../lib/class-timetable"
 import { localDate } from "../lib/local-date"
 import { downloadExamFile } from "../lib/host"
+import { printClassTimetable } from "../lib/class-timetable-print"
 import { swipe } from "../lib/mobile"
 import { cn } from "../lib/utils"
 import type { SchoolHoliday, TimetableConfig, TimetablePeriod } from "../lib/types"
@@ -153,6 +154,15 @@ export function ClassTimetablePage({ config, subjects, onChange }: {
     }
   }
 
+  async function printTimetable() {
+    if (!config || !totalPeriods) return
+    try {
+      await printClassTimetable(Array.from({ length: cycleLength }, (_, index) => dayPeriods(config, index + 1)))
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not open the printable timetable.")
+    }
+  }
+
   const step = (by: number) => setSelectedDay(Math.min(cycleLength, Math.max(1, day + by)))
 
   return (
@@ -184,6 +194,7 @@ export function ClassTimetablePage({ config, subjects, onChange }: {
             {config ? <Button disabled={!today || day === today} onClick={() => today && setSelectedDay(today)} variant="outline"><RotateCcw />Today</Button> : null}
             <Button onClick={() => setImportOpen(true)} variant="outline"><ClipboardPaste />Import</Button>
             {config ? <Button disabled={!totalPeriods} onClick={() => void shareTimetable()} variant="outline"><ClipboardCopy />Copy timetable</Button> : null}
+            <Button disabled={!totalPeriods} onClick={() => void printTimetable()} variant="outline"><Printer />Print timetable</Button>
             {config ? <Button onClick={() => setSettingsOpen(true)} variant="outline"><Settings2 />Cycle settings</Button> : null}
             <Button onClick={addPeriod}><Plus />Add period</Button>
           </div>

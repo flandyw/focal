@@ -43,7 +43,11 @@ export async function printClassTimetable(days: TimetablePeriod[][]) {
   .time { font-size: 12px; font-variant-numeric: tabular-nums; }
   small { font-size: 11px; }
   @media screen and (max-width: 680px) { .days { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  @media print { body { margin: 0; padding: 0; max-width: none; } }
+  @media print {
+    body { margin: 0; padding: 0; max-width: none; font-size: 12px; line-height: 1.15; }
+    header, .days { margin-bottom: 8px; }
+    section p, h2, li { padding-block: 2px; }
+  }
 </style>
 </head>
 <body>

@@ -13,8 +13,8 @@ export async function printClassTimetable(days: TimetablePeriod[][]) {
       const name = periodSubjectName(period) || period.period
       const details = [period.period === name ? "" : period.period, period.location].filter(Boolean).join(" · ")
       return `<li>
-        <span class="time">${escapeHtml(period.startTime)}–${escapeHtml(period.endTime)}</span>
         <strong>${escapeHtml(name)}</strong>
+        <span class="time">${escapeHtml(period.startTime)}–${escapeHtml(period.endTime)}</span>
         ${details ? `<small>${escapeHtml(details)}</small>` : ""}
       </li>`
     }).join("")}</ul>` : "<p>No periods</p>"}
@@ -40,13 +40,16 @@ export async function printClassTimetable(days: TimetablePeriod[][]) {
   h2 { font-size: 14px; }
   ul { list-style: none; margin: 0; padding: 0; }
   li { display: grid; border-top: 1px solid #bbb; break-inside: avoid; }
-  .time { font-size: 12px; font-variant-numeric: tabular-nums; }
+  .time { order: -1; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   small { font-size: 11px; }
   @media screen and (max-width: 680px) { .days { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media print {
     body { margin: 0; padding: 0; max-width: none; font-size: 12px; line-height: 1.15; }
     header, .days { margin-bottom: 8px; }
     section p, h2, li { padding-block: 2px; }
+    li { display: block; padding-inline: 5px; }
+    li:has(small) strong { display: block; }
+    .time { font-size: 11px; }
   }
 </style>
 </head>

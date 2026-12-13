@@ -8,20 +8,33 @@ import { applyAppearance } from './lib/appearance.ts'
 import App from './App.tsx'
 import { registerPwa, watchForUpdates } from './lib/pwa.ts'
 import { isStandalone, trackKeyboard } from './lib/mobile.ts'
+import { supabase } from './lib/supabase.ts'
 
 if (import.meta.env.VITE_DESKTOP) document.documentElement.dataset.desktop = ''
 
+async function showHomepage() {
+  if (location.pathname !== '/' || location.search || isStandalone() || !navigator.onLine) return false
+  // Explicit site links are still shareable. Other hashes belong to the app or auth callbacks.
+  if (location.hash) return ['#top', '#preview', '#features', '#faq', '#download'].includes(location.hash)
+
+  // Focal's saved view, guest sessions, onboarding and study data share this prefix.
+  // Check keys only, so returning users can boot without parsing data or waiting on auth.
+  try {
+    if (Object.keys(localStorage).some(key => key.startsWith('examtrack:'))) return false
+  } catch { /* Browser storage may be disabled. */ }
+  if (!supabase) return true
+  const { data, error } = await supabase.auth.getSession()
+  return !data.session && !error
+}
+
 async function start() {
-  // Only the public web root shows the site. /app resumes the last view, and
-  // shortcuts, notification links and auth callbacks still boot the app directly.
   let Website: ComponentType | undefined
-  if (!import.meta.env.VITE_DESKTOP && location.pathname === '/' && !isStandalone()
-    && !location.search && !location.hash.includes('=') && !location.hash.startsWith('#exam-') && navigator.onLine) {
-    try {
+  try {
+    if (!import.meta.env.VITE_DESKTOP && await showHomepage()) {
       Website = (await import('./components/landing-page')).default
-    } catch {
-      // The cached app shell can still launch if the site JS or CSS is unreachable.
     }
+  } catch {
+    // The app can handle auth recovery and still launch from cache if the site is unreachable.
   }
   if (Website) {
     document.documentElement.dataset.surface = 'paper'

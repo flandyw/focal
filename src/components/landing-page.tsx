@@ -4,6 +4,7 @@ import { ArrowRight, ArrowUpRight, ChevronDown, Download, Menu, Moon, Sun, X } f
 import { routePath, type AppRoute } from "../lib/routes"
 import { FocalMark } from "./focal-mark"
 import { StudyPreview } from "./study-preview"
+import { studyTools } from "./study-tools"
 import "./landing-page.css"
 
 const links = [
@@ -57,33 +58,39 @@ function SiteHeader() {
   </header>
 }
 
-const features: { title: string; copy: string; views: [AppRoute["view"], string][] }[] = [
+const features: { icon: keyof typeof studyTools; title: string; copy: string; views: [AppRoute["view"], string][] }[] = [
   {
+    icon: "calendar",
     title: "Plan around school",
     copy: "Bring your class cycle, SACs and VCAA exams into one calendar. Auto-plan fits the next fortnight of revision into your free periods and study days.",
     views: [["today", "Today"], ["calendar", "Calendar"], ["timetable", "Timetable"]],
   },
   {
+    icon: "timer",
     title: "Make time to focus",
     copy: "Start a planned session in one click. Use a stopwatch or Pomodoro blocks, set break reminders and watch your daily goal fill up as you study.",
     views: [["focus", "Study timer"]],
   },
   {
+    icon: "paper",
     title: "Practise under pressure",
     copy: "Find past VCAA papers and examiner reports. Run timed exams and SACs, enter marks question by question or paste a whole spreadsheet of results.",
     views: [["library", "Paper library"], ["exams", "Practice"], ["sacs", "Assessments"]],
   },
   {
+    icon: "cards",
     title: "Learn from lost marks",
     copy: "Turn missed questions into revision cards. Rate your recall to space out reviews, export a practice PDF and flag the skills that need more work.",
     views: [["mistakes", "Mistakes"], ["stoplight", "Skills"], ["subjects", "Subjects"]],
   },
   {
+    icon: "results",
     title: "See where you stand",
     copy: "Set goals and compare marks with VCAA grade distributions. Follow raw and scaled study score estimates and see how different results could change your ATAR.",
     views: [["vcaa", "Benchmarks"], ["predictor", "Study score"], ["atar", "ATAR"]],
   },
   {
+    icon: "friends",
     title: "Study together",
     copy: "See who’s studying, join friends for a session and compare weekly study time. Review your own streaks, subject mix and results to plan next week.",
     views: [["friends", "Friends"], ["progress", "Progress"]],
@@ -122,9 +129,12 @@ export default function LandingPage() {
       <section id="features" className="site-section">
         <h2 className="text-center">From first class to <em>final exam.</em></h2>
         <div className="mt-12 grid gap-x-12 gap-y-12 sm:grid-cols-2 lg:grid-cols-3 lg:gap-y-16">
-          {features.map(({ title, copy, views }, index) => (
+          {features.map(({ icon, title, copy, views }) => (
             <article key={title} className="flex flex-col items-start">
-              <div className="tool-art" style={{ backgroundPosition: `${index % 3 * 50}% ${index < 3 ? 0 : 100}%` }} />
+              <svg className="tool-art" viewBox="0 0 88 88" fill="none" stroke="currentColor"
+                strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                {studyTools[icon]}
+              </svg>
               <h3 className="mb-2 text-2xl font-semibold tracking-tight">{title}</h3>
               <p className="flex-1 leading-relaxed text-muted-foreground">{copy}</p>
               <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1">

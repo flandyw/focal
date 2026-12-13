@@ -133,10 +133,13 @@ html:has(.landing) {
 .demo-action:hover { filter: brightness(1.12); }
 .site-section { width: min(88%, 70rem); margin-inline: auto; padding-block: clamp(4rem, 8vw, 8rem); }
 .tool-art {
-  width: 6.5rem;
-  aspect-ratio: 1;
-  background: url("./study-tools.webp") 0 0 / 300% 200%;
-  margin: 0 0 1rem -.6rem;
+  --blue: #3067ed;
+  --ink: #173c97;
+  --gold: #ffce54;
+  --wash: color-mix(in srgb, var(--primary) 15%, var(--card));
+  color: var(--primary);
+  width: 5.5rem;
+  margin: 0 0 1.25rem -.4rem;
   transition: transform .3s;
 }
 .site-section article:hover .tool-art { transform: rotate(-5deg) translateY(-4px); }

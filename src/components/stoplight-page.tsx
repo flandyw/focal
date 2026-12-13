@@ -121,32 +121,38 @@ export function StoplightPage({ data, subjects, scopedSubject, now, filterQuery,
     toast.success("Skill added")
   }
 
+  const editingHasLinks = Boolean(editing && (
+    data.mistakes.some((mistake) => mistake.itemIds?.includes(editing.id)) ||
+    data.attempts.some((attempt) => attempt.questionResults?.some((result) => result.itemIds?.includes(editing.id)))
+  ))
+
   function editSkill(draft: SkillDraft) {
     if (!editing) return
     const editingId = editing.id
-    const collides = (item: CurriculumArea) => item.id !== editingId && matchesSkill(item, draft)
+    const nextDraft = editingHasLinks ? { ...draft, subject: editing.subject } : draft
+    const collides = (item: CurriculumArea) => item.id !== editingId && matchesSkill(item, nextDraft)
     if (items.some(collides)) return "A skill with this name already exists in this subject and group."
     const timestamp = canonicalNow().toISOString()
     onChange((current) => activeItems(current).some(collides) ? current : {
       ...current,
       curriculumAreas: current.curriculumAreas.map((item) => {
         if (item.id !== editingId) return item
-        const ratingChanged = draft.rating !== item.rating
+        const ratingChanged = nextDraft.rating !== item.rating
         return {
           ...item,
-          subject: draft.subject,
-          name: draft.name,
-          group: draft.group,
-          check: draft.check,
-          type: draft.type,
-          rating: draft.rating,
+          subject: nextDraft.subject,
+          name: nextDraft.name,
+          group: nextDraft.group,
+          check: nextDraft.check,
+          type: nextDraft.type,
+          rating: nextDraft.rating,
           ratedAt: ratingChanged ? timestamp : item.ratedAt,
           updatedAt: timestamp,
         }
       }),
       updatedAt: timestamp,
     })
-    setChosen(draft.subject)
+    setChosen(nextDraft.subject)
     toast.success("Skill updated")
   }
 
@@ -350,7 +356,7 @@ export function StoplightPage({ data, subjects, scopedSubject, now, filterQuery,
       ) : null}
 
       {addOpen ? <StoplightAddDialog subjects={[...subjects, ...itemSubjects, ...data.subjects]} preferredSubjects={data.subjects} defaultSubject={scopedSubject || subject || data.subjects[0] || ""} scopedSubject={scopedSubject} groupsForSubject={groupsForSubject} onClose={() => setAddOpen(false)} onSave={addSkill} /> : null}
-      {editing ? <StoplightAddDialog key={editing.id} item={editing} subjects={[...subjects, ...itemSubjects, ...data.subjects]} preferredSubjects={data.subjects} defaultSubject={editing.subject} scopedSubject={scopedSubject} groupsForSubject={groupsForSubject} onClose={() => setEditing(null)} onSave={editSkill} /> : null}
+      {editing ? <StoplightAddDialog key={editing.id} item={editing} subjects={[...subjects, ...itemSubjects, ...data.subjects]} preferredSubjects={data.subjects} defaultSubject={editing.subject} scopedSubject={scopedSubject ?? (editingHasLinks ? editing.subject : undefined)} groupsForSubject={groupsForSubject} onClose={() => setEditing(null)} onSave={editSkill} /> : null}
       <StoplightImportDialog key={String(importOpen)} open={importOpen} subjects={subjects} preferredSubjects={data.subjects} defaultSubject={scopedSubject || subject || data.subjects[0] || ""} scopedSubject={scopedSubject} onOpenChange={setImportOpen} onImport={importItems} />
       <StoplightReviseDialog key={`${revising}${subject}`} open={revising} subject={subject} items={subjectItems} evidence={evidence} onOpenChange={setRevising} onApply={applyRatings} />
       <Dialog open={Boolean(viewing)} onOpenChange={(open) => { if (!open) setViewing(null) }}>

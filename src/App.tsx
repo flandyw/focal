@@ -1069,7 +1069,6 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
         onLogPastStudy={() => setPastStudyId(crypto.randomUUID())}
         onStartExam={() => { setTimerMode("exam"); setView("focus", undefined, "?timer=exam") }}
         onLogMistake={() => openNewMistake()}
-        onSearch={() => setCommandOpen(true)}
         commandOpen={commandOpen}
         onCommandOpenChange={setCommandOpen}
       />}
@@ -1081,7 +1080,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
           {showSubjectMenu && subjectMenu}
           <OfflineChip status={sync.status} />
           <Button variant="ghost" size="icon" aria-label="Friends" aria-current={navView === "friends" ? "page" : undefined} className={`ml-auto ${navView === "friends" ? "text-foreground" : "text-muted-foreground"}`} onClick={() => setView("friends")}><UsersRound aria-hidden /></Button>
-          <Button variant="ghost" size="icon" aria-label="Search" className="text-muted-foreground" onClick={() => setCommandOpen(true)}><Search aria-hidden /></Button>
+          <Button variant="ghost" size="icon" aria-label="Search or add" aria-haspopup="dialog" aria-expanded={commandOpen} className="text-muted-foreground" onClick={() => setCommandOpen(true)}><Search aria-hidden /></Button>
         </header>}
         {embedded && <nav aria-label="Exam tools" className="flex flex-wrap gap-1 border-b px-4 py-2">
           {ALL_NAVIGATION.toSorted((a, b) => Number(b.id === "exams") - Number(a.id === "exams")).map((item) => <Button key={item.id} size="sm" variant={view === item.id ? "secondary" : "ghost"} aria-current={view === item.id ? "page" : undefined} onClick={() => setView(item.id)}>{item.id === "exams" ? "Overview" : item.id === "settings" ? "Exam settings" : item.id === "focus" ? "Timed paper" : item.label}</Button>)}

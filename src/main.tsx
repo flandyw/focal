@@ -1,4 +1,4 @@
-import { StrictMode } from 'react'
+import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ThemeProvider } from 'next-themes'
 import './index.css'
@@ -7,21 +7,30 @@ import { AppErrorBoundary } from './components/error-boundary.tsx'
 import { applyAppearance } from './lib/appearance.ts'
 import App from './App.tsx'
 import { registerPwa, watchForUpdates } from './lib/pwa.ts'
-import { trackKeyboard } from './lib/mobile.ts'
+import { isStandalone, trackKeyboard } from './lib/mobile.ts'
 
 if (import.meta.env.VITE_DESKTOP) document.documentElement.dataset.desktop = ''
 
-// Set before the first render so the chosen accent never flashes in from the default.
-applyAppearance()
+// Only the public web root shows the site. /app resumes the last view, and
+// shortcuts, notification links and auth callbacks still boot the app directly.
+const Website = !import.meta.env.VITE_DESKTOP && location.pathname === '/' && !isStandalone()
+  && !location.search && !location.hash.includes('=') && !location.hash.startsWith('#exam-') && navigator.onLine
+  ? lazy(() => import('./components/landing-page')) : null
+if (Website) {
+  document.documentElement.dataset.surface = 'paper'
+  document.documentElement.dataset.accent = 'blue'
+} else {
+  applyAppearance()
+}
 if (import.meta.env.VITE_DESKTOP) await import("./lib/desktop")
-else {
+else if (!Website) {
   void registerPwa()
   watchForUpdates()
   trackKeyboard()
 }
 
 // Reach the database a round trip sooner on the first sync after launch.
-if (import.meta.env.VITE_SUPABASE_URL) {
+if (!Website && import.meta.env.VITE_SUPABASE_URL) {
   document.head.append(Object.assign(document.createElement('link'), { rel: 'preconnect', href: import.meta.env.VITE_SUPABASE_URL, crossOrigin: 'anonymous' }))
 }
 
@@ -31,6 +40,7 @@ const syncThemeColor = () => {
   const background = getComputedStyle(document.documentElement).getPropertyValue('--background').trim()
   if (themeColor) themeColor.content = background
   document.documentElement.style.background = background
+  if (Website) return
   try { localStorage.setItem('focal:boot-background', background) } catch { /* The next launch uses the default. */ }
 }
 syncThemeColor()
@@ -40,7 +50,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ThemeProvider attribute="class" defaultTheme="light">
       <AppErrorBoundary>
-        <App />
+        {Website ? <Suspense fallback={<div className="boot" aria-hidden>focal.</div>}><Website /></Suspense> : <App />}
       </AppErrorBoundary>
     </ThemeProvider>
   </StrictMode>,
@@ -48,7 +58,7 @@ createRoot(document.getElementById('root')!).render(
 
 // Give startup and sync time to settle, then warm two common next stops instead of every optional page.
 const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
-if (!connection?.saveData && !/2g|3g/.test(connection?.effectiveType ?? '')) {
+if (!Website && !connection?.saveData && !/2g|3g/.test(connection?.effectiveType ?? '')) {
   const pages = Object.values(import.meta.glob(['./components/calendar-page.tsx', './components/study-timer-page.tsx']))
   const idle = (next: () => void) => 'requestIdleCallback' in window ? requestIdleCallback(next) : setTimeout(next, 500)
   const warm = () => {

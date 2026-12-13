@@ -3,7 +3,7 @@ import { ArrowRight, ChartLine, CircleCheck, FileText, GraduationCap, ListChecks
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import { Button } from "./ui/button"
 import { ChartContainer, ChartTooltip } from "./ui/chart"
-import { count } from "../lib/utils"
+import { cn, count } from "../lib/utils"
 import { PageHeader } from "./page-header"
 import { AIOverview } from "./ai-overview"
 import { Delta, EmptyState, Meter, Panel, Ring, StatGrid, StatTile, WorkspacePage } from "./workspace-layout"
@@ -17,8 +17,9 @@ const percent = (attempt: ExamAttempt) => Math.round((attempt.rawScore / attempt
 const shortDate = (date: string) => parseISO(date).toLocaleDateString("en-AU", { day: "numeric", month: "short" })
 const mean = (values: number[]) => values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : null
 
-export function SubjectOverview({ subjects, onChoose, subject, attempts, learning, now, dueMistakes, onNavigate, onOpenSkills, onReview, onOpenAttempt, onLogExam }: {
+export function SubjectOverview({ subjects, activeSubject, onChoose, subject, attempts, learning, now, dueMistakes, onNavigate, onOpenSkills, onReview, onOpenAttempt, onLogExam }: {
   subjects: string[]
+  activeSubject: (name: string) => boolean
   onChoose: (name: string) => void
   subject: string
   attempts: ExamAttempt[]
@@ -35,6 +36,7 @@ export function SubjectOverview({ subjects, onChoose, subject, attempts, learnin
   const checklists = [...groupBy(items, (item) => subjectKey(item.subject)).values()]
     .map((items) => ({
       name: subject === "all" ? studySubjectOptions([items[0].subject])[0]?.name ?? items[0].subject : subject,
+      completed: !activeSubject(items[0].subject),
       total: items.length,
       green: items.filter((item) => item.rating === "green").length,
       amber: items.filter((item) => item.rating === "amber").length,
@@ -42,7 +44,7 @@ export function SubjectOverview({ subjects, onChoose, subject, attempts, learnin
       recheck: items.filter((item) => isRecheckDue(item, now)).length,
       unrated: items.filter((item) => !item.rating).length,
     }))
-    .toSorted((a, b) => a.name.localeCompare(b.name))
+    .toSorted((a, b) => Number(a.completed) - Number(b.completed) || a.name.localeCompare(b.name))
   const green = checklists.reduce((sum, list) => sum + list.green, 0)
 
   const marked = attempts.filter((attempt) => attempt.rawMax > 0).toSorted((a, b) => a.completedAt.localeCompare(b.completedAt))
@@ -66,10 +68,19 @@ export function SubjectOverview({ subjects, onChoose, subject, attempts, learnin
           {subjects.map((name) => {
             const papers = marked.filter((attempt) => subjectKey(attempt.subject) === subjectKey(name))
             const mark = mean(papers.map(percent))
-            const colour = subjectColor(name)
-            return <button key={name} className="group grid min-w-0 content-between gap-4 max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-center max-sm:gap-1 max-sm:py-3 rounded-lg border bg-card p-4 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring" onClick={() => onChoose(name)}>
-              <span className="flex items-center justify-between max-sm:col-start-2 max-sm:row-span-2 max-sm:row-start-1"><span aria-hidden className="size-2 rounded-full max-sm:hidden" style={{background:colour}}/><ArrowRight className="size-4 text-muted-foreground group-hover:text-primary" /></span>
-              <span className="flex items-center gap-2 font-heading text-base leading-tight wrap-anywhere max-sm:col-start-1"><span aria-hidden className="size-2 shrink-0 rounded-full sm:hidden" style={{background:colour}}/>{name}</span>
+            const completed = !activeSubject(name)
+            const indicator = completed
+              ? <span className="flex items-center gap-1 text-xs"><CircleCheck aria-hidden className="size-4" /><span className="max-sm:sr-only">Completed</span></span>
+              : <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: subjectColor(name) }} />
+            return <button key={name} className={cn(
+              "group grid min-w-0 content-between gap-4 max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-center max-sm:gap-1 max-sm:py-3 rounded-lg border p-4 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
+              completed ? "border-border/60 bg-card/30 text-muted-foreground hover:text-foreground focus-visible:text-foreground" : "bg-card",
+            )} onClick={() => onChoose(name)}>
+              <span className="flex items-center justify-between max-sm:col-start-2 max-sm:row-span-2 max-sm:row-start-1">
+                <span className="flex max-sm:hidden">{indicator}</span>
+                <ArrowRight className="size-4 text-muted-foreground group-hover:text-primary" />
+              </span>
+              <span className="flex items-center gap-2 font-heading text-base leading-tight wrap-anywhere max-sm:col-start-1"><span className="flex shrink-0 sm:hidden">{indicator}</span>{name}</span>
               <span className="text-xs text-muted-foreground">{mark == null ? "No marked papers" : mark + "% avg · " + count(papers.length,"paper")}</span>
             </button>
           })}
@@ -123,11 +134,11 @@ export function SubjectOverview({ subjects, onChoose, subject, attempts, learnin
       <Panel flush id="subjects-skills" title="Skills" description="Jump straight to the items that need practice" action={checklists.length ? <Button variant="ghost" size="sm" onClick={() => onOpenSkills(subject)}>Open checklist<ArrowRight data-icon="inline-end" /></Button> : undefined}>
         {checklists.length ? (
           <ul>
-            {checklists.map(({ name, total, green, amber, red, recheck, unrated }) => (
+            {checklists.map(({ name, completed, total, green, amber, red, recheck, unrated }) => (
               <li key={name} className="flex flex-wrap items-center gap-x-5 gap-y-3 border-b border-border px-4 py-3 last:border-b-0 sm:px-5">
                 <Ring value={green / total} size={52} tone="var(--success)"><span className="text-xs font-semibold tabular-nums">{Math.round((green / total) * 100)}%</span></Ring>
                 <div className="min-w-48 flex-1">
-                  <h3 className="truncate text-sm font-medium">{name}</h3>
+                  <h3 className={cn("truncate text-sm font-medium", completed && "text-muted-foreground")}>{name}{completed && " · Completed"}</h3>
                   <p className="text-xs text-muted-foreground tabular-nums">{green} of {count(total, "item")} rated green</p>
                   <span aria-hidden className="mt-2 flex h-1.5 gap-0.5 overflow-hidden rounded-full">
                     {([[green, "bg-success"], [amber, "bg-warning"], [red, "bg-destructive"], [unrated, "bg-muted"]] as const).map(([amount, tone]) => amount ? <span key={tone} className={`focal-grow ${tone}`} style={{ flexGrow: amount }} /> : null)}

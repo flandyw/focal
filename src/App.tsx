@@ -303,7 +303,10 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
     ...references.map((reference) => reference.studyName), ...(selectedSubject === "all" ? [] : [selectedSubject]),
   ]).map((subject) => subject.name), [data.subjects, data.attempts, data.sacRecords, data.mistakes, data.learning.curriculumAreas, data.learning.goals, studySessionSync.sessions, references, selectedSubject])
   const subjectValue = subjectOptions.find((subject) => sameStudySubject(subject, selectedSubject)) ?? selectedSubject
-  const mySubjects = useMemo(() => subjectOptions.filter((subject) => isPreferredSubject(subject, data.subjects) || (subjectScoped && subject === subjectValue)), [subjectOptions, data.subjects, subjectScoped, subjectValue])
+  const mySubjects = useMemo(() => subjectOptions
+    .filter((subject) => isPreferredSubject(subject, data.subjects) || (subjectScoped && subject === subjectValue))
+    .sort((a, b) => Number(activeSubject(b)) - Number(activeSubject(a))),
+  [subjectOptions, data.subjects, subjectScoped, subjectValue, activeSubject])
   const otherSubjects = useMemo(() => subjectOptions.filter((subject) => !mySubjects.includes(subject)).toSorted((first, second) => first.localeCompare(second)), [subjectOptions, mySubjects])
   // Cards fall due and days roll over while the app sits open, so the badges follow the clock as well as the data.
   const now = useTickingNow()
@@ -950,7 +953,12 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
           <DropdownMenuLabel>Subject</DropdownMenuLabel>
           <DropdownMenuRadioGroup value={subjectScoped ? subjectValue : "all"} onValueChange={(value) => chooseSubject(value as string)}>
             {/* Your subjects (and the current one) first; every other VCE subject follows under its own label. */}
-            {["all", ...mySubjects].map((subject) => <DropdownMenuRadioItem key={subject} value={subject} className="max-lg:min-h-10">{subject === "all" ? "All subjects" : subject}</DropdownMenuRadioItem>)}
+            <DropdownMenuRadioItem value="all" className="max-lg:min-h-10">All subjects</DropdownMenuRadioItem>
+            {mySubjects.map((subject) => (
+              <DropdownMenuRadioItem key={subject} value={subject} className="max-lg:min-h-10">
+                {activeSubject(subject) ? subject : <span className="text-muted-foreground">{subject} · Completed</span>}
+              </DropdownMenuRadioItem>
+            ))}
             {otherSubjects.length > 0 && <><DropdownMenuSeparator /><DropdownMenuLabel>Other subjects</DropdownMenuLabel></>}
             {otherSubjects.map((subject) => <DropdownMenuRadioItem key={subject} value={subject} className="max-lg:min-h-10">{subject}</DropdownMenuRadioItem>)}
           </DropdownMenuRadioGroup>
@@ -1094,7 +1102,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
               />
           ) : null}
           {view === "today" ? <TodayPage onStartTour={startTour} now={now.getTime()} data={currentWork} sessions={currentSessions} timetable={currentTimetable} dueMistakes={allDueMistakeCount} onNavigate={(next) => { startTransition(() => { if (next === "exams") chooseSubject("all"); setView(next) }) }} onStartFocus={startFocus} onOpenAttempt={(id) => openRecord("exams", id)} onOpenSac={openSac} onChange={saveCurrentLearning} subjects={currentWork.subjects} onReview={() => openMistakeQueue()} /> : null}
-          {view === "subjects" ? <SubjectOverview onLogExam={openNewExam} subjects={mySubjects} onChoose={chooseSubject} subject={selectedSubject} attempts={pageData.attempts} learning={pageData.learning} now={now} dueMistakes={dueMistakeCount} onNavigate={setView} onOpenSkills={openSkills} onReview={() => openMistakeQueue(selectedSubject)} onOpenAttempt={(id) => openRecord("exams", id)} /> : null}
+          {view === "subjects" ? <SubjectOverview onLogExam={openNewExam} subjects={mySubjects} activeSubject={activeSubject} onChoose={chooseSubject} subject={selectedSubject} attempts={pageData.attempts} learning={pageData.learning} now={now} dueMistakes={dueMistakeCount} onNavigate={setView} onOpenSkills={openSkills} onReview={() => openMistakeQueue(selectedSubject)} onOpenAttempt={(id) => openRecord("exams", id)} /> : null}
           {view === "timetable" ? <ClassTimetablePage config={data.classTimetable} subjects={data.subjects} onChange={saveClassTimetable} /> : null}
           {view === "calendar" ? <CalendarPage onAutoPlan={() => planAdaptively()} data={currentWork} subjects={currentWork.subjects} onPlanSessions={studySessionSync.plan} onLogStudy={(entry) => studySessionSync.log(entry, crypto.randomUUID())} onEditSession={studySessionSync.edit} onMergeSessions={studySessionSync.merge} onRemoveSession={removeStudySession} onConvertSession={async (session, events) => {
             // Persist the replacement before queuing deletion, so a failed conversion retains the study.

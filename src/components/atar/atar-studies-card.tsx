@@ -1,6 +1,6 @@
-import { Lock, LockOpen, Plus, Trash2 } from "lucide-react"
+import { Info, Lock, LockOpen, Plus, X } from "lucide-react"
 import { Button } from "../ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui/card"
+import { Card, CardContent, CardHeader, CardTitle } from "../ui/card"
 import { Input } from "../ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover"
 import { SubjectCombobox } from "../subject-combobox"
@@ -8,13 +8,12 @@ import type { AtarEstimatorRow } from "../../lib/exam-data"
 import type { AtarModel, AtarModelRow } from "../../lib/atar-model"
 import type { ScalingReference } from "../../lib/scaling"
 
-// Container, not viewport: the sidebar and content-width setting change how much room the table really has.
-const COLUMNS = "@4xl:grid-cols-[minmax(0,1fr)_13rem_3.5rem_9.5rem_4rem_1.75rem]"
-const sum = (items: AtarModelRow[]) => items.reduce((total, item) => total + item.contribution, 0)
+// Measure the space inside the card, accounting for the sidebar and reading width.
+const columns = "@[34rem]:grid-cols-[minmax(12rem,1.25fr)_minmax(8rem,1fr)_5rem_4rem_2rem]"
 
-/** One table for inputs and outcome: score in, scaled score, what it adds, and what one more point is worth. */
-export function AtarStudiesCard({ model, studies, subjects, unscaledSubjects, onUpdate, onLock, onAdd, onRemove, onLogPractice }: {
+export function AtarStudiesCard({ model, showEstimate, studies, subjects, unscaledSubjects, onUpdate, onLock, onAdd, onRemove, onLogPractice }: {
   model: AtarModel
+  showEstimate: boolean
   studies: ScalingReference[]
   subjects: string[]
   unscaledSubjects: string[]
@@ -24,32 +23,30 @@ export function AtarStudiesCard({ model, studies, subjects, unscaledSubjects, on
   onRemove: (id: string) => void
   onLogPractice: () => void
 }) {
-  const { estimate, rows } = model
-  const bestGain = Math.max(0, ...rows.map((item) => item.sensitivity?.aggregate ?? 0))
+  const { rows } = model
+  const selected = new Set(rows.map((item) => item.row.code))
   return (
-    <Card className="min-w-0">
-      <CardHeader>
-        <CardTitle>Studies</CardTitle>
-        <CardDescription>Choose Manual to try a score. Lock final results to keep them across scenarios. The +1 column shows what one extra raw point adds.</CardDescription>
+    <Card className="min-w-0 gap-0 overflow-visible pt-0">
+      <CardHeader className="sticky top-0 z-10 flex flex-wrap items-center justify-between rounded-t-lg bg-card py-3 [[data-desktop]_&]:top-14">
+        <CardTitle>{showEstimate && model.estimate ? <span className="text-primary tabular-nums">ATAR {model.estimate.atarLabel}</span> : "Study scores"}</CardTitle>
+        <Button size="sm" variant="outline" onClick={onAdd}><Plus />Add study</Button>
       </CardHeader>
-      <CardContent className="grid gap-4">
-        {unscaledSubjects.map((subject) => <p key={subject} className="text-xs text-destructive">{subject}: no published scaling data in any year. Choose a matching study with Add study to include it.</p>)}
-        <div role="table" aria-label="Studies" className="@container grid">
-          <div role="row" className={`grid gap-x-4 border-b pb-2 text-xs font-medium text-muted-foreground @max-4xl:hidden ${COLUMNS}`}>
-            <span role="columnheader">Subject</span><span role="columnheader">Study score</span><span role="columnheader" className="text-right">Scaled</span><span role="columnheader">Adds to aggregate</span><span role="columnheader" className="text-right">+1 point</span><span role="columnheader" className="sr-only">Remove</span>
-          </div>
+      <CardContent className="@container min-w-0">
+        {unscaledSubjects.map((subject) => <p key={subject} className="mb-2 text-xs text-destructive">{subject} has no published scaling data. Add a matching study to include it.</p>)}
+        <div aria-hidden className={`hidden gap-3 pb-2 text-xs font-medium text-muted-foreground @[34rem]:grid ${columns}`}>
+          <span>Study</span><span>Adjust score</span><span className="text-center">Raw</span><span className="text-right">Scaled</span>
+        </div>
+        <div className="border-t divide-y">
           {rows.toSorted((a, b) => Number(a.completedYear !== undefined) - Number(b.completedYear !== undefined)).map((item) => (
             <StudyRow
               key={item.row.id}
               item={item}
-              best={bestGain > 0 && item.sensitivity?.aggregate === bestGain}
-              options={studies.filter((study) => study.code === item.row.code || !rows.some((other) => other.row.code === study.code)).map((study) => study.studyName)}
+              options={studies.filter((study) => study.code === item.row.code || !selected.has(study.code)).map((study) => study.studyName)}
               subjects={subjects}
               onUpdate={(patch) => onUpdate(item.row.id, patch)}
               onLock={(score) => item.study && onLock(item.study.studyName, score)}
               onStudy={(name) => {
                 const code = studies.find((study) => study.studyName === name)?.code ?? ""
-                // A manual score belongs to the old study; the Focal/Manual preference stays.
                 if (code !== item.row.code) onUpdate(item.row.id, { code, raw: "" })
               }}
               onRemove={rows.length > 1 ? () => onRemove(item.row.id) : undefined}
@@ -57,23 +54,13 @@ export function AtarStudiesCard({ model, studies, subjects, unscaledSubjects, on
             />
           ))}
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-          <Button variant="outline" onClick={onAdd}><Plus />Add study</Button>
-          {estimate ? (
-            <p className="text-sm text-muted-foreground tabular-nums">
-              Primary four {sum(rows.filter((item) => item.role !== "Increment")).toFixed(2)} + increments {sum(rows.filter((item) => item.role === "Increment")).toFixed(2)} = <span className="font-medium text-foreground">aggregate {estimate.aggregate.toFixed(2)}</span>
-            </p>
-          ) : null}
-        </div>
-        {estimate?.excluded.length ? <p className="text-xs text-muted-foreground">Not counted under VTAC combination limits: {estimate.excluded.map((item) => item.studyName).join(", ")}.</p> : null}
       </CardContent>
     </Card>
   )
 }
 
-function StudyRow({ item, best, options, subjects, onUpdate, onLock, onStudy, onRemove, onLogPractice }: {
+function StudyRow({ item, options, subjects, onUpdate, onLock, onStudy, onRemove, onLogPractice }: {
   item: AtarModelRow
-  best: boolean
   options: string[]
   subjects: string[]
   onUpdate: (patch: Partial<AtarEstimatorRow>) => void
@@ -82,78 +69,93 @@ function StudyRow({ item, best, options, subjects, onUpdate, onLock, onStudy, on
   onRemove?: () => void
   onLogPractice: () => void
 }) {
-  const { row, study, scaling, prediction, completedYear, role, sensitivity } = item
-  const usePrediction = row.usePrediction
+  const { row, study, scaling, prediction, completedYear, rawScore, scaledScore } = item
   const locked = item.source === "final"
-  const invalidScore = item.issue === "invalid-manual"
+  const invalid = item.issue === "invalid-manual"
   const name = study?.studyName ?? "subject"
-  const compactResultVisibility = item.scaledScore === null ? "@max-4xl:sr-only" : ""
+  const delta = scaledScore !== null && rawScore !== null ? scaledScore - rawScore : null
+  const manual = (raw: string) => onUpdate({ raw, usePrediction: false })
   return (
-    <div role="row" className={`grid grid-cols-6 items-start gap-x-2 gap-y-2 border-b py-3 last:border-b-0 @4xl:gap-x-4 ${COLUMNS} ${completedYear !== undefined ? "text-muted-foreground" : ""}`}>
-      <div role="cell" className="grid min-w-0 gap-1.5 @max-4xl:order-1 @max-4xl:col-span-5">
-        <SubjectCombobox subjects={options} preferredSubjects={subjects} value={study?.studyName ?? ""} onValueChange={onStudy} className="w-full" placeholder="Choose a study" />
-        {completedYear !== undefined ? <p className="text-xs text-muted-foreground">Completed {completedYear} · {scaling ? `${scaling.year} scaling${scaling.year !== completedYear ? " (fallback)" : ""}` : "No published scaling data for this study"}</p> : null}
-        {!study && row.code ? <p className="text-xs text-destructive">No published scaling data for study {row.code}; choose a matching study to include it.</p> : null}
+    <div role="group" aria-label={name} className={`relative grid grid-cols-2 @[18rem]:grid-cols-[minmax(0,1fr)_5rem_4rem] items-center gap-x-3 gap-y-2 py-3 last:pb-0 tabular-nums ${columns}`}>
+      <div className="col-span-full min-w-0 pr-12 @[34rem]:col-span-1 @[34rem]:pr-0">
+        <label className="sr-only" htmlFor={`atar-study-${row.id}`}>Choose a study</label>
+        <SubjectCombobox id={`atar-study-${row.id}`} subjects={options} preferredSubjects={subjects} value={study?.studyName ?? ""} onValueChange={onStudy} className="w-full" placeholder="Choose a study" />
       </div>
-      <div role="cell" className="grid gap-1.5 @max-4xl:order-3 @max-4xl:col-span-full">
-        <span className="text-xs text-muted-foreground @4xl:hidden">Study score</span>
-        <div className="flex flex-wrap items-center gap-2">
-          <Input aria-label={`Study score for ${name}`} aria-invalid={invalidScore || undefined} aria-describedby={invalidScore ? `score-error-${row.id}` : undefined} className="w-16 tabular-nums" type="number" inputMode="numeric" min="20" max="50" step="1" value={locked ? item.rawScore ?? "" : usePrediction ? prediction?.studyScore ?? "" : row.raw} disabled={locked || usePrediction} placeholder={usePrediction ? "—" : "20–50"} onChange={(event) => onUpdate({ raw: event.target.value })} />
-          {locked ? (
-            <Button size="sm" variant="ghost" aria-label={`Unlock the final study score for ${name}`} onClick={() => onLock(null)}><LockOpen />Unlock</Button>
-          ) : <>
-            <div className="flex items-center gap-0.5 rounded-lg border p-0.5" role="group" aria-label={`Score source for ${name}`}>
-              <Button size="sm" variant={usePrediction ? "secondary" : "ghost"} className={usePrediction ? "" : "text-muted-foreground"} aria-pressed={usePrediction} aria-label="Focal estimate" onClick={() => onUpdate({ usePrediction: true })}>Focal</Button>
-              <Button size="sm" variant={usePrediction ? "ghost" : "secondary"} className={usePrediction ? "text-muted-foreground" : ""} aria-pressed={!usePrediction} onClick={() => onUpdate({ usePrediction: false })}>Manual</Button>
-            </div>
-            {completedYear !== undefined && !usePrediction && item.rawScore !== null ? <Button size="sm" variant="outline" aria-label={`Lock in ${item.rawScore} as the final study score for ${name}`} onClick={() => onLock(item.rawScore)}><Lock />Lock in</Button> : null}
-          </>}
-        </div>
+      <div className="col-span-full flex flex-wrap items-center gap-1.5 @[34rem]:row-start-2">
         {locked ? (
-          <p className="text-xs text-muted-foreground">Final study score, locked in for every estimate.</p>
-        ) : completedYear !== undefined && study ? (
-          <p className="text-xs text-muted-foreground">Completed: enter your final score in Manual to lock it in.</p>
-        ) : !study ? (
-          <p className="text-xs text-muted-foreground">Choose a study to {usePrediction ? "see its Focal estimate" : "use this score"}.</p>
-        ) : usePrediction ? (
-          <p className="text-xs text-muted-foreground tabular-nums">
-            {prediction ? `Likely ${prediction.low}–${prediction.high} · ${prediction.confidence.toLowerCase()} confidence` : "No usable practice results yet"}{" · "}
-            <Popover>
-              <PopoverTrigger className="underline underline-offset-4 hover:text-foreground" aria-label={`About the Focal estimate for ${name}`}>Details</PopoverTrigger>
-              <PopoverContent>
-                {prediction ? <>
-                  <p>{prediction.evidence.length} usable practice result(s). Most recent used: {prediction.evidence.map((evidence) => evidence.attempt.completedAt).toSorted().at(-1)}.</p>
-                  <ul className="max-h-48 overflow-auto">{prediction.evidence.map((evidence) => <li key={evidence.attempt.id}>{evidence.attempt.title} · {evidence.attempt.completedAt} · {evidence.referenceYear} distribution</li>)}</ul>
-                  <p>{prediction.excludedAttemptCount} result(s) excluded. SAC performance and missing maths papers are projected from practice.</p>
-                </> : <p>No usable practice results yet. Log a paper with valid marks and a matching grade distribution to get a Focal estimate, or choose Manual.</p>}
-                <p>One usable result is enough. More recent results carry more weight. Assessment/SAC records are not used here.</p>
-                <Button variant="outline" size="sm" onClick={onLogPractice}>Log practice</Button>
-              </PopoverContent>
-            </Popover>
-          </p>
+          <Button size="sm" variant="secondary" aria-label={`Unlock the final study score for ${name}`} onClick={() => onLock(null)}><LockOpen />Unlock final score</Button>
+        ) : (
+          <>
+            <div className="inline-flex rounded-md bg-muted p-0.5" role="group" aria-label={`Score source for ${name}`}>
+              {["Focal", "Manual"].map((label) => (
+                <Button key={label} size="xs" variant="ghost" className="text-muted-foreground aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-xs" aria-pressed={row.usePrediction === (label === "Focal")} onClick={() => onUpdate({ usePrediction: label === "Focal" })}>{label}</Button>
+              ))}
+            </div>
+            {row.usePrediction && study ? <PracticeDetails item={item} onLogPractice={onLogPractice} /> : null}
+            {completedYear !== undefined && !row.usePrediction && rawScore !== null ? (
+              <Button size="sm" variant="outline" aria-label={`Lock in ${rawScore} as the final study score for ${name} across all scenarios`} onClick={() => onLock(rawScore)}><Lock />Lock in</Button>
+            ) : null}
+          </>
+        )}
+        {completedYear !== undefined ? (
+          <span className="text-xs text-muted-foreground">
+            {locked ? "Locked across scenarios · " : ""}Completed {completedYear}
+            {scaling ? ` · ${scaling.year} scaling${scaling.year !== completedYear ? " (fallback)" : ""}` : ""}
+          </span>
         ) : null}
-        {invalidScore ? <p id={`score-error-${row.id}`} className="text-xs text-destructive">Enter a whole score from 20 to 50.</p> : null}
+        {!study && row.code ? <span className="text-xs text-destructive">No scaling for {row.code}. Choose a matching study.</span> : null}
+        {invalid ? <span id={`score-error-${row.id}`} className="text-xs text-destructive">Enter a whole score from 20 to 50.</span> : null}
       </div>
-      <div role="cell" className={`text-sm tabular-nums @4xl:text-right @4xl:leading-9 @max-4xl:order-4 @max-4xl:col-span-2 ${compactResultVisibility}`}>
-        <span className="block text-xs text-muted-foreground @4xl:hidden">Scaled</span>
-        {item.scaledScore !== null ? item.scaledScore.toFixed(1) : "—"}
+      <div className="col-span-full min-w-0 @[18rem]:col-span-1 @[34rem]:col-start-2 @[34rem]:row-start-1">
+        {rawScore === null ? (
+          <div className="flex gap-1" role="group" aria-label={`Try a manual score for ${name}`}>
+            {[30, 35, 40].map((score) => <Button key={score} variant="ghost" size="sm" disabled={!study} aria-label={`Set ${name} to ${score}`} className="min-w-0 flex-1 bg-muted/70 px-0 text-muted-foreground hover:bg-secondary hover:text-primary" onClick={() => manual(String(score))}>{score}</Button>)}
+          </div>
+        ) : (
+          <input type="range" aria-label={`Adjust raw score for ${name}`} className="block h-10 w-full cursor-pointer accent-primary pointer-coarse:min-h-11 disabled:cursor-default" min={20} max={50} step={1} value={rawScore} disabled={locked} onChange={(event) => manual(event.target.value)} />
+        )}
       </div>
-      <div role="cell" className={`grid @4xl:gap-1.5 @4xl:pt-2 @max-4xl:order-5 @max-4xl:col-span-2 ${compactResultVisibility}`}>
-        <span className="text-xs text-muted-foreground @4xl:hidden">Contribution</span>
-        <div className="text-sm tabular-nums @4xl:flex @4xl:items-baseline @4xl:justify-between @4xl:gap-2">
-          <span className={item.contribution ? "font-medium" : "text-muted-foreground"}>{item.contribution ? item.contribution.toFixed(2) : "—"}</span>
-          {role ? <span className="text-xs text-muted-foreground @max-4xl:block">{role === "Increment" ? "10% increment" : role}</span> : null}
-        </div>
-        {/* 55 is about the highest scaled score VTAC publishes. */}
-        {role ? <div className="h-1 overflow-hidden rounded-full bg-muted @max-4xl:hidden" aria-hidden><div className={`h-full rounded-full ${role === "Increment" ? "bg-primary/45" : "bg-primary"}`} style={{ width: `${Math.min(100, (item.contribution / 55) * 100)}%` }} /></div> : null}
+      <div className="@[34rem]:col-start-3 @[34rem]:row-start-1">
+        <Input
+          aria-label={`Raw study score for ${name}`}
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? `score-error-${row.id}` : undefined}
+          className="px-1 text-center font-medium [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          type="number" inputMode="numeric" min="20" max="50" step="1"
+          value={locked ? rawScore ?? "" : row.usePrediction ? prediction?.studyScore ?? "" : row.raw}
+          disabled={locked || !study}
+          placeholder="20–50"
+          onChange={(event) => manual(event.target.value)}
+        />
       </div>
-      <div role="cell" className={`text-sm tabular-nums @4xl:text-right @4xl:leading-9 @max-4xl:order-6 @max-4xl:col-span-2 ${best ? "font-medium" : "text-muted-foreground"} ${compactResultVisibility}`} title={sensitivity ? `One more point in ${name}: aggregate +${sensitivity.aggregate.toFixed(2)}${sensitivity.atar !== null ? `, ATAR +${sensitivity.atar.toFixed(2)}` : ""}` : undefined}>
-        <span className="block text-xs font-normal text-muted-foreground @4xl:hidden">+1 point</span>
-        {sensitivity ? `+${sensitivity.aggregate.toFixed(2)}` : "—"}
+      <div className="text-right @[34rem]:col-start-4 @[34rem]:row-start-1">
+        <span className="block text-xs text-muted-foreground @[34rem]:sr-only">Scaled</span>
+        <span className="text-base font-semibold">{scaledScore?.toFixed(1) ?? "—"}</span>
+        {delta !== null ? <span className="block text-xs text-muted-foreground">{delta > 0 ? "+" : ""}{delta.toFixed(1)}</span> : null}
       </div>
-      <div role="cell" className="@4xl:pt-1 @max-4xl:order-2 @max-4xl:justify-self-end">
-        <Button variant="ghost" size="icon-sm" aria-label={`Remove ${name}`} disabled={!onRemove} onClick={onRemove}><Trash2 /></Button>
-      </div>
+      <Button variant="ghost" size="icon-sm" className="absolute top-3 right-0 text-muted-foreground @[34rem]:static @[34rem]:col-start-5 @[34rem]:row-start-1" aria-label={`Remove ${name}`} disabled={!onRemove} onClick={onRemove}><X /></Button>
     </div>
+  )
+}
+
+function PracticeDetails({ item, onLogPractice }: { item: AtarModelRow; onLogPractice: () => void }) {
+  const { prediction, study } = item
+  const label = !prediction ? "No practice estimate" : prediction.studyScore < 20 ? "Below scaling range" : `Likely ${prediction.low}–${prediction.high} · ${prediction.confidence.toLowerCase()} confidence`
+  return (
+    <Popover>
+      <PopoverTrigger render={<Button size="xs" variant="ghost" className="h-auto max-w-full py-1 text-left whitespace-normal text-muted-foreground" />} aria-label={`${label}. Focal estimate details for ${study?.studyName}`}>
+        <Info />{label}
+      </PopoverTrigger>
+      <PopoverContent align="start" className="max-w-[calc(100vw-2rem)] p-4">
+        <p className="font-medium">{study?.studyName}</p>
+        {prediction ? <>
+          {prediction.studyScore < 20 ? <p>VTAC publishes scaling from 20. This prediction falls below that range.</p> : null}
+          <p>{prediction.evidence.length} practice results used, {prediction.excludedAttemptCount} excluded.</p>
+          <ul className="max-h-48 space-y-1 overflow-auto text-xs text-muted-foreground">{prediction.evidence.toSorted((a, b) => b.attempt.completedAt.localeCompare(a.attempt.completedAt)).map((evidence) => <li key={evidence.attempt.id}>{evidence.attempt.title} · {evidence.attempt.completedAt} · {evidence.referenceYear} distribution</li>)}</ul>
+          <p>Recent results carry more weight. Focal uses practice papers to project SAC performance and missing maths papers. Recorded SAC marks are excluded.</p>
+        </> : <p>Log a practice paper with valid marks and a matching grade distribution, or enter a manual score.</p>}
+        <Button variant="outline" size="sm" onClick={onLogPractice}>Log practice</Button>
+      </PopoverContent>
+    </Popover>
   )
 }

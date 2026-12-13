@@ -49,7 +49,7 @@ export function AtarScenariosCard({ saved, currentEstimate, currentYear, onLoad,
     <Card className="min-w-0">
       <CardHeader>
         <CardTitle>Saved scenarios</CardTitle>
-        {ordered.length && currentEstimate ? <CardDescription>Differences compare each saved scenario with your current estimate.</CardDescription> : null}
+        {ordered.length && currentEstimate ? <CardDescription>Compared with your current ATAR.</CardDescription> : null}
       </CardHeader>
       <CardContent>
         {ordered.length ? (
@@ -61,7 +61,7 @@ export function AtarScenariosCard({ saved, currentEstimate, currentYear, onLoad,
               const labelBase = `${item.name ? `${item.name}, ` : ""}ATAR ${item.atarLabel}, ${item.year} VTAC, saved ${dateLabel}`
               const deltaClass = delta?.tone === "positive" ? "text-success" : delta?.tone === "negative" ? "text-destructive" : "text-muted-foreground"
               return (
-                <li key={item.id} className="min-w-0 py-2.5 first:pt-0 last:pb-0">
+                <li key={item.id} className="min-w-0 py-3 first:pt-0 last:pb-0">
                   {editingId === item.id ? (
                     <form className="flex min-w-0 items-center gap-1.5" onSubmit={(event) => { event.preventDefault(); commitEdit(item) }}>
                       <Input
@@ -78,22 +78,20 @@ export function AtarScenariosCard({ saved, currentEstimate, currentYear, onLoad,
                       <Button type="button" variant="ghost" size="icon-sm" aria-label="Cancel rename" onClick={() => setEditingId(null)}><X /></Button>
                     </form>
                   ) : (
-                    <div className="grid gap-1">
-                      <div className="flex min-w-0 items-start justify-between gap-2">
-                        <div className="min-w-0 flex-1">
-                          {item.name ? <p className="truncate text-sm font-medium">{item.name}</p> : null}
-                          <p className={`flex flex-wrap items-baseline gap-x-2 tabular-nums ${item.name ? "text-xs" : "text-sm font-medium"}`}>
-                            <span className={item.name ? "font-medium text-foreground" : undefined}>ATAR {item.atarLabel}</span>
-                            {delta ? <span className={`text-xs font-normal ${deltaClass}`}>{delta.label}{item.year !== currentYear ? ` (${item.year} vs ${currentYear} VTAC)` : ""}</span> : null}
-                          </p>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-0.5">
+                    <div className="grid min-w-0 grid-cols-1 gap-1.5">
+                      <div className="flex flex-wrap items-baseline gap-x-2 tabular-nums">
+                        <span className="mr-auto truncate font-medium">{item.name || `${item.year} VTAC`}</span>
+                        <span className="text-base font-semibold"><span className="sr-only">ATAR </span>{item.atarLabel}</span>
+                      </div>
+                      <p className="text-xs text-muted-foreground">{item.name ? `${item.year} VTAC · ` : ""}{studyCount} {studyCount === 1 ? "study" : "studies"} · {dateLabel}</p>
+                      <div className="flex flex-wrap items-center justify-between gap-1">
+                        {delta ? <span className={`text-xs tabular-nums ${deltaClass}`}>{delta.label}{item.year !== currentYear ? ` (${item.year} vs ${currentYear} VTAC)` : ""}</span> : null}
+                        <div className="ml-auto flex shrink-0 items-center gap-0.5">
                           <Button variant="ghost" size="sm" aria-label={`Load saved ${labelBase}`} onClick={() => onLoad(item)}><RotateCcw />Load</Button>
                           <Button variant="ghost" size="icon-sm" aria-label={`Rename saved ${labelBase}`} onClick={() => startEdit(item)}><Pencil /></Button>
                           <Button variant="ghost" size="icon-sm" aria-label={`Delete saved ${labelBase}`} onClick={() => onDelete(item)}><Trash2 /></Button>
                         </div>
                       </div>
-                      <p className="truncate text-xs text-muted-foreground">{item.year} VTAC · {studyCount} {studyCount === 1 ? "study" : "studies"} · {dateLabel}</p>
                     </div>
                   )}
                 </li>

@@ -13,7 +13,7 @@ export function AtarSummary({ model, onTargetChange, onTryPath }: {
   onTargetChange: (target: number | null) => void
   onTryPath: (scores: Map<string, number>) => void
 }) {
-  const { estimate, results, range, target, targetAggregate, targetPath, gap, aggregateGap } = model
+  const { estimate, results, range, target, targetAggregate, gap, aggregateGap } = model
   const hasEnglish = results.some((result) => isEnglishStudy(result.code))
   const missing = Math.max(hasEnglish ? 0 : 1, 4 - results.length)
   return (
@@ -70,15 +70,14 @@ export function AtarSummary({ model, onTargetChange, onTryPath }: {
             {targetAggregate !== null && target >= 30 ? (
               <p className="text-xs">{aggregateGap !== null && aggregateGap > 0 ? `${aggregateGap.toFixed(2)} more aggregate points to reach ` : "Target aggregate "}{targetAggregate.toFixed(2)}</p>
             ) : <p className="text-xs">The conversion table starts at ATAR 30.</p>}
-            {targetPath && target >= 30 ? targetPath.reachable ? (
+            {aggregateGap !== null && aggregateGap > 0 && target >= 30 ? (
               <Popover>
                 <PopoverTrigger render={<Button size="sm" className="mt-1 h-auto w-fit max-w-full py-1.5 whitespace-normal" variant="secondary" />}>See scores to reach target</PopoverTrigger>
                 <PopoverContent align="end" className="max-w-[calc(100vw-2rem)] p-4">
-                  <p className="font-medium">One way to reach {target.toFixed(2)}</p>
-                  <TargetScores path={targetPath} onTryPath={onTryPath} />
+                  <TargetScores model={model} onTryPath={onTryPath} />
                 </PopoverContent>
               </Popover>
-            ) : <p className="text-xs">This target is out of reach with the studies scored so far.</p> : null}
+            ) : null}
           </div>
         )}
       </div>
@@ -86,13 +85,16 @@ export function AtarSummary({ model, onTargetChange, onTryPath }: {
   )
 }
 
-function TargetScores({ path, onTryPath }: {
-  path: NonNullable<AtarModel["targetPath"]>
+function TargetScores({ model, onTryPath }: {
+  model: AtarModel
   onTryPath: (scores: Map<string, number>) => void
 }) {
-  const { steps } = path
+  const { targetPath, target } = model
+  if (!targetPath?.reachable) return <p>No combination found for this target with the studies scored so far.</p>
+  const { steps } = targetPath
   return (
     <>
+      <p className="font-medium">One way to reach {target?.toFixed(2)}</p>
       <ul className="grid max-h-52 gap-2 overflow-auto">
         {steps.map((step) => (
           <li className="flex justify-between gap-2" key={step.id}>

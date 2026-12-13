@@ -131,43 +131,34 @@ export function buildAtarModel({ data, references, scaling, rows, year, target =
   }
 
   const aggregateTarget = targetAggregate(target, year)
-  let targetPath: AtarModel["targetPath"] = null
-  if (target !== null && estimate && (aggregateTarget === null || estimate.aggregate < aggregateTarget)) {
+  function findTargetPath(): AtarModel["targetPath"] {
+    if (target === null || !estimate || (aggregateTarget !== null && estimate.aggregate >= aggregateTarget)) return null
+    if (aggregateTarget === null) return { reachable: false, steps: [] }
+    // Raising every study to 50 can switch equivalent studies and invalidate an eligible combination.
     const adjustable = modelRows.filter((item) => item.source !== "final" && item.rawScore !== null && item.rawScore < 50)
-    // A single estimate at the ceiling keeps reachability live while a slider moves.
-    const ceiling = estimateWithScores(new Map(adjustable.map((item) => [item, 50])))
-    const reachable = aggregateTarget !== null && !!ceiling && ceiling.aggregate >= aggregateTarget
-    targetPath = {
-      reachable,
-      // Search for the individual scores only when the suggestions are opened.
-      get steps() {
-        return reachable ? suggestScores(adjustable, estimate.aggregate, aggregateTarget) : []
-      },
-    }
-  }
-
-  function suggestScores(adjustable: AtarModelRow[], aggregate: number, goal: number) {
     const scores = new Map(adjustable.map((item) => [item, item.rawScore!]))
+    let aggregate = estimate.aggregate
     // ponytail: greedy may not find the global minimum; upgrade to bounded dynamic programming for an optimal path.
-    while (aggregate < goal) {
+    while (aggregate < aggregateTarget) {
       let best: { item: AtarModelRow; aggregate: number } | null = null
       for (const [item, score] of scores) {
         if (score >= 50) continue
         const bumped = estimateWithScores(new Map(scores).set(item, score + 1))
         if (bumped && (!best || bumped.aggregate > best.aggregate)) best = { item, aggregate: bumped.aggregate }
       }
-      if (!best) break
+      if (!best) return { reachable: false, steps: [] }
       scores.set(best.item, scores.get(best.item)! + 1)
       aggregate = best.aggregate
     }
     // Drop gains the target does not need, such as plateau steps in a study that never counts.
     for (const [item, score] of scores) {
       let next = score
-      while (next > item.rawScore! && (estimateWithScores(new Map(scores).set(item, next - 1))?.aggregate ?? 0) >= goal) next--
+      while (next > item.rawScore! && (estimateWithScores(new Map(scores).set(item, next - 1))?.aggregate ?? 0) >= aggregateTarget) next--
       scores.set(item, next)
     }
-    return [...scores].flatMap(([item, score]) => score > item.rawScore!
+    const steps = [...scores].flatMap(([item, score]) => score > item.rawScore!
       ? [{ id: item.row.id, name: item.study!.studyName, score, points: score - item.rawScore! }] : [])
+    return { reachable: true, steps }
   }
   return {
     year,
@@ -178,7 +169,8 @@ export function buildAtarModel({ data, references, scaling, rows, year, target =
     targetAggregate: aggregateTarget,
     gap: target !== null && estimate?.atar != null ? round(target - estimate.atar) : null,
     aggregateGap: aggregateTarget !== null && estimate ? round(aggregateTarget - estimate.aggregate) : null,
-    targetPath,
+    // Only run the search when the suggestions are opened, never on each slider update.
+    get targetPath() { return findTargetPath() },
     range,
   }
 }

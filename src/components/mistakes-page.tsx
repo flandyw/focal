@@ -9,7 +9,7 @@ import { toast } from "sonner"
 
 import { useMinWidth } from "../hooks/use-mobile"
 import { AI_ENABLED } from "../lib/host"
-import { filterMistakeLibrary, type BrowserFilter, type LibrarySort } from "../lib/mistake-library"
+import { filterMistakeLibrary, searchMistakeLibrary, type BrowserFilter, type LibrarySort } from "../lib/mistake-library"
 import { MistakePractice } from "./mistake-practice"
 import { MistakePracticeHub, PracticeCelebration } from "./mistake-practice-hub"
 import { getPracticeProgress, isRematch, playPracticeSound, practiceFeedback, recallStrength } from "../lib/mistake-practice"
@@ -33,6 +33,7 @@ import { Progress } from "./ui/progress"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs"
 import {
+  countDueMistakes,
   getDueMistakes,
   getMistakeSchedule,
   localDayDifference,
@@ -53,7 +54,7 @@ import { MistakeExportDialog } from "./mistake-export-dialog"
 import { exportMistakes, type ExportFormat } from "../lib/mistake-export"
 import { MistakeRoundTripDialog } from "./mistake-roundtrip-dialog"
 import { matchesMathsExamFilter, type MathsExamFilter } from "../lib/mistake-filters"
-import { buildMistakePatterns, buildRevisionPriorities, formatReviewInterval, getMistakeProgress, getMistakeQueueCounts } from "../lib/mistake-review"
+import { buildMistakePatterns, buildRevisionPriorities, formatReviewInterval, getMistakeProgress } from "../lib/mistake-review"
 import { planPatternRevision } from "../lib/stoplight"
 import type { LearningWorkspaceUpdate } from "../lib/learning-workspace"
 import {
@@ -191,14 +192,15 @@ function StudyQueue({ initialCards, allMistakes, preferences, mistakes, conditio
   const [celebration, setCelebration] = useState(0)
   const [scope, setScope] = useState<"due" | "all">("due")
   const lastRating = useRef<{ mistake: Mistake; feedback: string; toastId: string | number } | null>(null)
-  const due = useMemo(() => getDueMistakes(mistakes, now), [mistakes, now])
-  // The latest possible Date makes every active card due, keeping the earliest-due-first order.
-  const active = useMemo(() => getDueMistakes(mistakes, new Date(8.64e15)), [mistakes])
-  const queue = scope === "all" ? active : due
   const mistakeMap = useMemo(() => new Map(allMistakes.map((mistake) => [mistake.id, mistake])), [allMistakes])
   const remaining = session?.ids.filter((id) => mistakeMap.has(id) && !mistakeMap.get(id)!.suspended) ?? []
   const current = remaining.length ? mistakeMap.get(remaining[0]) : undefined
   const completed = session?.ratings.length ?? 0
+  // The latest possible Date makes every active card due, keeping the earliest-due-first order.
+  const reviewing = !!current
+  const active = useMemo(() => reviewing ? [] : getDueMistakes(mistakes, new Date(8.64e15)), [reviewing, mistakes])
+  const due = useMemo(() => active.filter((mistake) => Date.parse(mistake.dueAt || getMistakeSchedule(mistake).dueAt) <= now.getTime()), [active, now])
+  const queue = scope === "all" ? active : due
   const nextDue = active[0] && getMistakeSchedule(active[0]).dueAt
   const missed = session && !current ? [...new Set(session.ratings.filter((value) => value.rating === "again").map((value) => value.id))].flatMap((id) => { const mistake = mistakeMap.get(id); return mistake && !mistake.suspended ? [mistake] : [] }) : []
 
@@ -545,44 +547,46 @@ export function MistakesPage({ onSaveLearning, initialStatus, skillId, workspace
     const matchesSubject = activeSubject === "all" || sameStudySubject(attempt?.subject ?? mistake.subject, activeSubject)
     return matchesSubject && (!skillId || mistake.itemIds?.includes(skillId)) && matchesMathsExamFilter(attempt, activeMathsExamFilter)
   }), [data.mistakes, attemptMap, activeSubject, activeMathsExamFilter, skillId])
-  const dueIds = useMemo(() => new Set(getDueMistakes(visibleMistakes, now).map((mistake) => mistake.id)), [visibleMistakes, now])
-  const counts = useMemo(() => getMistakeQueueCounts(visibleMistakes, now), [visibleMistakes, now])
+  const dueCount = useMemo(() => countDueMistakes(visibleMistakes, now), [visibleMistakes, now])
   const progress = useMemo(() => tab === "insights" ? getMistakeProgress(visibleMistakes, now) : null, [tab, visibleMistakes, now])
-  // The summary counts the whole collection, the way the Exams page, the sidebar badge
-  // and the folio app do. The subject, paper and exam filters only narrow the library,
-  // the tabs and the review queue below the summary.
-  const topPriority = useMemo(() => buildRevisionPriorities(visibleMistakes).find((item) => item.unresolved > 0), [visibleMistakes])
+  const topPriority = useMemo(() => AI_ENABLED && tab === "insights" ? buildRevisionPriorities(visibleMistakes).find((item) => item.unresolved > 0) : undefined, [tab, visibleMistakes])
   const alternativeCount = useMemo(() => {
+    if (!AI_ENABLED || !data.alternativeMistakeDeck?.cards.length) return 0
     const visibleIds = new Set(visibleMistakes.map((mistake) => mistake.id))
-    return data.alternativeMistakeDeck?.cards.filter((card) => visibleIds.has(card.sourceMistakeId)).length ?? 0
+    return data.alternativeMistakeDeck.cards.filter((card) => visibleIds.has(card.sourceMistakeId)).length
   }, [data.alternativeMistakeDeck, visibleMistakes])
-  const autofillCandidates = useMemo(() => data.mistakes.filter(hasEmptyMistakeFields), [data.mistakes])
-  const hasMergeableFields = useMemo(() => data.mistakes.some((mistake) => Boolean(mistake.areaOfStudy?.trim())), [data.mistakes])
-  const browsedMistakes = useMemo(() => {
-    return filterMistakeLibrary(visibleMistakes, attemptMap, dueIds, { search: deferredSearch, browserFilter, category, topic, sort, examId, provider, resolution })
-  }, [visibleMistakes, attemptMap, dueIds, deferredSearch, browserFilter, category, topic, sort, examId, provider, resolution])
-  const selectedMistakes = useMemo(() => browsedMistakes.filter((mistake) => selected.has(mistake.id)), [browsedMistakes, selected])
-  const reviewableMistakes = browsedMistakes.filter((mistake) => !mistake.suspended)
+  const autofillCandidates = useMemo(() => AI_ENABLED ? data.mistakes.filter(hasEmptyMistakeFields) : [], [data.mistakes])
+  const hasMergeableFields = useMemo(() => AI_ENABLED && data.mistakes.some((mistake) => Boolean(mistake.areaOfStudy?.trim())), [data.mistakes])
+  const dueBefore = browserFilter === "due" ? now.getTime() : 0
+  const browsing = tab === "browse"
+  const needsLibrary = browsing || !!exportFormat || bulkEditOpen
+  const filtered = useMemo(() => !needsLibrary ? [] : filterMistakeLibrary(visibleMistakes, attemptMap, dueBefore, {
+    browserFilter, category, topic, sort, examId, provider, resolution,
+  }), [needsLibrary, visibleMistakes, attemptMap, dueBefore, browserFilter, category, topic, sort, examId, provider, resolution])
+  const browsedMistakes = useMemo(() => searchMistakeLibrary(filtered, attemptMap, deferredSearch), [filtered, attemptMap, deferredSearch])
+  const selectedMistakes = useMemo(() => selected.size ? browsedMistakes.filter((mistake) => selected.has(mistake.id)) : [], [browsedMistakes, selected])
+  const reviewableMistakes = useMemo(() => browsedMistakes.filter((mistake) => !mistake.suspended), [browsedMistakes])
   // ponytail: pagination bounds DOM work; use virtualisation if continuous scrolling is needed.
   const pageSize = 24
   const pageCount = Math.max(1, Math.ceil(browsedMistakes.length / pageSize))
   const currentPage = Math.min(page, pageCount - 1)
   const shownMistakes = browsedMistakes.slice(currentPage * pageSize, (currentPage + 1) * pageSize)
-  const activeMistake = browsedMistakes.find((mistake) => mistake.id === activeId) ?? null
+  const activeMistake = activeId === null ? null : browsedMistakes.find((mistake) => mistake.id === activeId) ?? null
   const worksheetMistakes = selectedMistakes.length ? selectedMistakes : browsedMistakes
-  const categories = useMemo(() => [...new Set(visibleMistakes.map((mistake) => mistake.category))].sort(), [visibleMistakes])
-  const topics = useMemo(() => [...new Set(visibleMistakes.flatMap((mistake) => mistake.areaOfStudy ? [mistake.areaOfStudy] : []))].sort(), [visibleMistakes])
+  const categories = useMemo(() => browsing ? [...new Set(visibleMistakes.map((mistake) => mistake.category))].sort() : [], [browsing, visibleMistakes])
+  const topics = useMemo(() => browsing ? [...new Set(visibleMistakes.flatMap((mistake) => mistake.areaOfStudy ? [mistake.areaOfStudy] : []))].sort() : [], [browsing, visibleMistakes])
   const exams = useMemo(() => {
+    if (!browsing) return []
     const visibleAttemptIds = new Set(visibleMistakes.map((mistake) => mistake.attemptId))
     return data.attempts.filter((attempt) => visibleAttemptIds.has(attempt.id))
-  }, [data.attempts, visibleMistakes])
+  }, [browsing, data.attempts, visibleMistakes])
   const providers = useMemo(() => [...new Set(exams.map((attempt) => attempt.provider))].filter(Boolean).sort(), [exams])
-  const examOptions = [
+  const examOptions = useMemo(() => [
     { value: "all", label: "All exams", detail: "Any linked exam or no linked exam" },
     ...(provider === "all" ? [{ value: "unlinked", label: "No linked exam", detail: "Mistakes saved without an exam" }] : []),
     ...exams.filter((exam) => provider === "all" || exam.provider === provider).map((exam) => ({ value: exam.id, label: `${exam.title} · ${exam.paper}`, detail: [exam.subject, exam.provider, exam.examYear, new Date(`${exam.completedAt}T00:00:00`).toLocaleDateString("en-AU")].filter(Boolean).join(" · ") })),
-  ]
-  const topicOptions = [{ value: "all", label: "All topics" }, ...topics.map((item) => ({ value: item, label: item }))]
+  ], [exams, provider])
+  const topicOptions = useMemo(() => [{ value: "all", label: "All topics" }, ...topics.map((item) => ({ value: item, label: item }))], [topics])
   const activeFilters = [
     ...(activeMathsExamFilter !== "all" ? [{ key: "paper", label: activeMathsExamFilter === "exam-1" ? "Exam 1" : "Exam 2", clear: () => setMathsExamFilter("all") }] : []),
     ...(search.trim() ? [{ key: "search", label: `Search: ${search.trim()}`, clear: () => setSearch("") }] : []),
@@ -641,15 +645,17 @@ export function MistakesPage({ onSaveLearning, initialStatus, skillId, workspace
     return [...groups.values()]
   }, [tab, visibleMistakes, now])
   const dueThisWeekCount = useMemo(() => {
+    if (tab !== "insights" && tab !== "schedule") return 0
     const horizon = now.getTime() + 7 * 24 * 60 * 60 * 1000
-    return visibleMistakes.filter((mistake) => !mistake.suspended && new Date(getMistakeSchedule(mistake).dueAt).getTime() <= horizon).length
-  }, [visibleMistakes, now])
+    return visibleMistakes.filter((mistake) => !mistake.suspended && Date.parse(mistake.dueAt || getMistakeSchedule(mistake).dueAt) <= horizon).length
+  }, [tab, visibleMistakes, now])
 
   const topCategory = useMemo(() => {
+    if (tab !== "insights") return
     const totals = new Map<string, number>()
     for (const mistake of visibleMistakes) if (mistake.category) totals.set(mistake.category, (totals.get(mistake.category) ?? 0) + 1)
     return [...totals].sort((a, b) => b[1] - a[1])[0]
-  }, [visibleMistakes])
+  }, [tab, visibleMistakes])
 
   async function autofillEmptyFields() {
     setAutofilling(true)
@@ -692,7 +698,7 @@ export function MistakesPage({ onSaveLearning, initialStatus, skillId, workspace
       <Tabs value={tab} onValueChange={(value) => changeTab(value as PageTab)} className="min-w-0">
         <TabsList aria-label="Mistake sections" className="max-sm:w-full max-sm:[&>button]:flex-1 max-sm:[&>button]:px-1.5 max-sm:[&>button]:text-xs">
           <TabsTrigger value="browse" className="px-3">Library</TabsTrigger>
-          <TabsTrigger value="study" className="px-3">Review{counts.due ? ` (${counts.due})` : ""}</TabsTrigger>
+          <TabsTrigger value="study" className="px-3">Review{dueCount ? ` (${dueCount})` : ""}</TabsTrigger>
           <TabsTrigger value="schedule">Schedule</TabsTrigger>
           {AI_ENABLED ? <TabsTrigger value="alternative">Alternatives{alternativeCount ? ` (${alternativeCount})` : ""}</TabsTrigger> : null}
           <TabsTrigger value="insights">{AI_ENABLED ? "Insights" : "Progress"}</TabsTrigger>
@@ -700,9 +706,9 @@ export function MistakesPage({ onSaveLearning, initialStatus, skillId, workspace
         {tab !== "study" ? <div className="flex flex-wrap items-end gap-3" role="group" aria-label="Mistake conditions">{conditions}</div> : null}
         <TabsContent value="insights" className="mt-4 grid gap-4">
       {data.mistakes.length > 0 ? <StatGrid>
-        <StatTile tone={counts.due ? "warning" : "success"} label={counts.due ? "Ready to review" : "You’re caught up"} value={counts.due} hint={<span className="inline-flex items-center gap-1 font-medium text-primary">Review now<ArrowRight aria-hidden className="size-3.5" /></span>} onClick={() => changeTab("study")} className="max-md:col-span-2" />
+        <StatTile tone={dueCount ? "warning" : "success"} label={dueCount ? "Ready to review" : "You’re caught up"} value={dueCount} hint={<span className="inline-flex items-center gap-1 font-medium text-primary">Review now<ArrowRight aria-hidden className="size-3.5" /></span>} onClick={() => changeTab("study")} className="max-md:col-span-2" />
         <StatTile label="Due in 7 days" value={dueThisWeekCount} hint="Daily load for the week ahead" onClick={() => changeTab("schedule")} />
-        <StatTile tone="success" label="Well-spaced" value={counts.mature} hint={<span className="flex items-center gap-2"><Meter value={counts.mature} max={visibleMistakes.length} className="min-w-8 flex-1" barClassName="bg-success" /><span className="shrink-0 tabular-nums">of {visibleMistakes.length}</span></span>} />
+        <StatTile tone="success" label="Well-spaced" value={progress?.matureCards ?? 0} hint={<span className="flex items-center gap-2"><Meter value={progress?.matureCards ?? 0} max={visibleMistakes.length} className="min-w-8 flex-1" barClassName="bg-success" /><span className="shrink-0 tabular-nums">of {visibleMistakes.length}</span></span>} />
         <StatTile label="Most common error" value={<span className="block truncate text-xl">{topCategory?.[0] ?? "—"}</span>} hint={topCategory ? `${count(topCategory[1], "mistake")} · ${Math.round(topCategory[1] / visibleMistakes.length * 100)}% of the library` : "Tag mistakes with a category"} className="max-md:col-span-2" />
       </StatGrid> : null}
           {progress ? <Card><CardHeader><CardTitle>Your progress</CardTitle><CardDescription>{progress.matureCards} of {progress.activeCards} active cards have reached a 21+ day interval.</CardDescription></CardHeader><CardContent className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-center lg:gap-8"><Progress value={progress.masteryPercent} aria-label="Mistake mastery" /><div className="grid grid-cols-3 gap-4 lg:gap-6"><div><p className="text-2xl font-semibold tabular-nums">{Math.round(progress.masteryPercent)}%</p><p className="text-xs text-muted-foreground">Mastery</p></div><div><p className="text-2xl font-semibold tabular-nums">{progress.recallRate === null ? "—" : Math.round(progress.recallRate) + "%"}</p><p className="text-xs text-muted-foreground">Recall · last 30 days</p></div><div><p className="text-2xl font-semibold tabular-nums">{progress.reviewsCompleted}</p><p className="text-xs text-muted-foreground">Reviews · last 30 days</p></div></div></CardContent></Card> : null}

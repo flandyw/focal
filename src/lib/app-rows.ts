@@ -21,11 +21,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /** The synced row layout of AppData; shared by the web client and the MCP server so both write identical rows. */
 export function rowsFromAppData(data: AppData): AppRow[] {
-  const rows: AppRow[] = [
-    ...data.attempts.map((item) => ({ entity: "attempts" as const, rowId: item.id, operation: "put" as const, payload: item })),
-    ...data.mistakes.map((item) => ({ entity: "mistakes" as const, rowId: item.id, operation: "put" as const, payload: item })),
-    ...data.events.map((item) => ({ entity: "events" as const, rowId: item.id, operation: "put" as const, payload: item })),
-  ]
+  return collectRows(data)
+}
+
+function collectRows(data: AppData, unchanged?: AppData): AppRow[] {
+  const rows: AppRow[] = []
+  for (const entity of ["attempts", "mistakes", "events"] as const) {
+    if (data[entity] === unchanged?.[entity]) continue
+    for (const item of data[entity]) rows.push({ entity, rowId: item.id, operation: "put", payload: item })
+  }
   if (data.classTimetable) rows.push({ entity: "timetable_config", rowId: TIMETABLE_ROW, operation: "put", payload: data.classTimetable })
   const state: Array<[string, unknown, string]> = [
     ["examProgression", data.examProgression, data.examProgression?.updatedAt ?? EPOCH],
@@ -52,7 +56,7 @@ export function rowsFromAppData(data: AppData): AppRow[] {
 
 function isDefaultValue(value: unknown): boolean {
   if (Array.isArray(value)) return value.length === 0
-  return sameValue(value, EMPTY_LEARNING_WORKSPACE)
+  return isRecord(value) && (Object.keys(value).length === 0 || sameValue(value, EMPTY_LEARNING_WORKSPACE))
 }
 
 export function sameValue(first: unknown, second: unknown): boolean {
@@ -66,8 +70,8 @@ export function sameValue(first: unknown, second: unknown): boolean {
 }
 
 export function diffAppData(previous: AppData, next: AppData): AppRow[] {
-  const before = new Map(rowsFromAppData(previous).map((row) => [logicalKey(row.entity, row.rowId), row]))
-  const after = new Map(rowsFromAppData(next).map((row) => [logicalKey(row.entity, row.rowId), row]))
+  const before = new Map(collectRows(previous, next).map((row) => [logicalKey(row.entity, row.rowId), row]))
+  const after = new Map(collectRows(next, previous).map((row) => [logicalKey(row.entity, row.rowId), row]))
   const changes: AppRow[] = []
   for (const [key, oldRow] of before) {
     const newRow = after.get(key)
@@ -88,7 +92,7 @@ const strings = (value: unknown) => Array.isArray(value) && value.every((item) =
  * `rows` must hold at most one row per entity/rowId. Fields the feed does not carry come from `base`.
  * Stoplight ratings include practice evidence. An invalid attempt or mistake is skipped, not fatal, so one bad row from another client cannot stall sync.
  */
-export function projectRows(rows: Iterable<FeedRow>, base: AppData = EMPTY_APP_DATA): { data: AppData; omitted: string[] } {
+export function projectRows(rows: Iterable<FeedRow>, base: AppData = EMPTY_APP_DATA, practice?: Pick<AppData, "attempts" | "mistakes">): { data: AppData; omitted: string[] } {
   const all = [...rows]
   const live = (entity: string) => all.filter((row) => row.entity === entity && row.operation === "put")
   const state = new Map<string, { value: unknown; updatedAt: string }>()
@@ -108,7 +112,7 @@ export function projectRows(rows: Iterable<FeedRow>, base: AppData = EMPTY_APP_D
   const value = (key: string) => state.get(key)?.value
   const stamp = (key: string) => state.get(key)?.updatedAt || EPOCH
   const omitted: string[] = []
-  let migrated = migrateAppData({ ...EMPTY_APP_DATA, attempts: live("attempts").map((row) => row.payload), mistakes: live("mistakes").map((row) => row.payload) })
+  let migrated = practice ?? migrateAppData({ ...EMPTY_APP_DATA, attempts: live("attempts").map((row) => row.payload), mistakes: live("mistakes").map((row) => row.payload) })
   if (!migrated) {
     // Slow path only when something is invalid: find and skip the offending rows.
     const attempts = live("attempts").flatMap((row) => {

@@ -16,9 +16,18 @@ function practiceWeek(now: Date): string {
 
 const recalled = (result: string) => result === "good" || result === "easy" || result === "correct"
 const shaky = (result: string) => result === "again" || result === "hard" || result === "incorrect" || result === "assisted"
+// Rating a card replaces its history. Reuse the ordering of all the other cards.
+type History = NonNullable<Mistake["reviewHistory"]>
+const orderedHistory = new WeakMap<History, History>()
 function practiceHistory(mistake: Mistake) {
-  return [...new Map((mistake.reviewHistory ?? []).map((review) => [review.id, review])).values()]
+  const history = mistake.reviewHistory
+  if (!history || history.length < 2) return history ?? []
+  const cached = orderedHistory.get(history)
+  if (cached) return cached
+  const ordered = [...new Map(history.map((review) => [review.id, review])).values()]
     .sort((a, b) => Date.parse(a.completedAt) - Date.parse(b.completedAt) || a.id.localeCompare(b.id))
+  orderedHistory.set(history, ordered)
+  return ordered
 }
 export function isRematch(mistake: Mistake): boolean {
   const last = practiceHistory(mistake).at(-1)
@@ -26,8 +35,7 @@ export function isRematch(mistake: Mistake): boolean {
 }
 export function recallStrength(mistake: Mistake): number {
   const days = new Set<string>()
-  const reviews = new Map((mistake.reviewHistory ?? []).map((review) => [review.id, review]))
-  for (const review of reviews.values()) {
+  for (const review of practiceHistory(mistake)) {
     if (recalled(review.result)) days.add(localDate(new Date(review.completedAt)))
     if (days.size === 3) break
   }
@@ -41,7 +49,7 @@ export function practiceMissionCards(mistakes: Mistake[], mission: string, now: 
     const history = practiceHistory(mistake)
     if (mission === "rematch" && !shaky(history.at(-1)?.result ?? "")) return []
     if (history.some((review, i) => localDate(new Date(review.completedAt)) === today && (mission === "confidence" ? !!review.confidence : mission === "rematch" ? i > 0 && shaky(history[i - 1].result) : true))) return []
-    return [{ mistake, due: Date.parse(getMistakeSchedule(mistake).dueAt) }]
+    return [{ mistake, due: Date.parse(mistake.dueAt || getMistakeSchedule(mistake).dueAt) }]
   }).sort((a, b) => a.due - b.due || a.mistake.id.localeCompare(b.mistake.id)).map(({ mistake }) => mistake)
 }
 
@@ -62,6 +70,7 @@ export function getPracticeProgress(mistakes: Mistake[], now = new Date()) {
   let calibrated = 0, predictions = 0, established = 0
   for (const mistake of mistakes) {
     const history = practiceHistory(mistake)
+    if (!history.length) continue
     const recallDays = new Set<string>()
     const recallDaysBefore = new Set<string>()
     let practicedBefore = false

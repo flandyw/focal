@@ -97,9 +97,13 @@ export function coalesced(run: () => Promise<void>): () => Promise<void> {
 const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("focal-outbox")
 
 /** Tell the other tabs that the outbox changed. A channel never echoes to its own sender. */
-export const announce = () => channel?.postMessage("changed")
+type Lane = "app" | "sessions"
+export const announce = (lane: Lane) => channel?.postMessage(lane)
 
-export function onAnnounce(listener: () => void): () => void {
-  channel?.addEventListener("message", listener)
-  return () => channel?.removeEventListener("message", listener)
+export function onAnnounce(lane: Lane, listener: () => void): () => void {
+  const receive = (event: MessageEvent) => {
+    if (event.data === lane || event.data === "changed") listener()
+  }
+  channel?.addEventListener("message", receive)
+  return () => channel?.removeEventListener("message", receive)
 }

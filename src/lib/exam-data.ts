@@ -327,7 +327,7 @@ function pacedMistakeDueAt(id: string, due: number, settings: MistakeReviewPrefe
   const occupied = new Map<number, number>()
   for (const m of mistakes) {
     if (m.suspended || m.id === id) continue
-    const slot = reviewDaySlot(Date.parse(getMistakeSchedule(m).dueAt), now)
+    const slot = reviewDaySlot(Date.parse(m.dueAt || getMistakeSchedule(m).dueAt), now)
     occupied.set(slot, (occupied.get(slot) ?? 0) + 1)
   }
   let slot = reviewDaySlot(due, now)
@@ -342,7 +342,7 @@ export function reduceMistakeReviews(mistakes: Mistake[], days: number, dailyTar
   if (!Number.isInteger(days) || days < 1 || days > 90 || !Number.isInteger(dailyTarget) || dailyTarget < 0 || dailyTarget > 100) throw new Error("Invalid review reduction")
   const horizon = mistakeReviewDayStart(now, days)
   const active = mistakes.filter((mistake) => !mistake.suspended)
-    .map((mistake) => ({ id: mistake.id, due: Date.parse(getMistakeSchedule(mistake).dueAt) }))
+    .map((mistake) => ({ id: mistake.id, due: Date.parse(mistake.dueAt || getMistakeSchedule(mistake).dueAt) }))
   const selected = active.filter(({ due }) => due < horizon)
     .sort((a, b) => a.due - b.due || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
   const occupied = new Map<number, number>()
@@ -553,7 +553,7 @@ export function countDueMistakes(mistakes: Mistake[], now = new Date()): number 
 export function getDueMistakes(mistakes: Mistake[], now = new Date()): Mistake[] {
   const timestamp = now.getTime()
   return mistakes.filter((mistake) => !mistake.suspended)
-    .map((mistake) => ({ mistake, dueAt: getMistakeSchedule(mistake).dueAt }))
+    .map((mistake) => ({ mistake, dueAt: mistake.dueAt || getMistakeSchedule(mistake).dueAt }))
     .filter(({ dueAt }) => Date.parse(dueAt) <= timestamp)
     .sort((first, second) => first.dueAt.localeCompare(second.dueAt))
     .map(({ mistake }) => mistake)

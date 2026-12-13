@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react"
 import type { AppData } from "./exam-data"
 import { toast } from "sonner"
+import { groupBy } from "./stoplight"
 import { saveAppData } from "./storage"
-import { supabase, withSupabaseSession } from "./supabase"
+import { FEED_PAGE_SIZE, readSyncPage, supabase, withSupabaseSession } from "./supabase"
 import type { ExamTimerSession, FocusTimerSession, SacTimerSession } from "./ongoing-timers"
 import { announce, backoffMs, classifyFailure, coalesced, onAnnounce, openIndexedDb, requestResult, transactionDone, withFlushLock } from "./outbox"
 import type { PastStudyLog } from "./pastStudy"
@@ -236,6 +237,8 @@ export async function controlSession(
   const accountId = await queueAccountId()
   if (!supabase || accountId === "guest") throw new Error("Sign in to control a shared study session.")
   if (expectedAccountId && accountId !== expectedAccountId) throw new Error("Your account changed. Reopen this session before continuing.")
+  // Old log entries need a clock anchor only if the user acts on one.
+  if (session.completed || isPlanned(session)) await rememberCanonicalTiming(accountId, [session])
   await queueCommand(accountId, {
     mutation_id: crypto.randomUUID(), session_id: session.id, expected_revision: session.revision,
     action, device_id: deviceId(), app: "examtrack", kind: session.kind, phase: session.phase ?? "focus",
@@ -371,33 +374,47 @@ async function deleteEntry(seq: number): Promise<void> {
 }
 
 /** Write-ahead: resolves once the command is on disk, not once the server has seen it. */
-async function enqueueCommand(accountId: string, command: StudySessionCommand): Promise<void> {
+async function enqueueCommands(accountId: string, commands: StudySessionCommand[]): Promise<void> {
   const { transaction, store } = await queueStore("readwrite")
   const queued = (await requestResult(store.getAll() as IDBRequest<Queued[]>)).filter((entry) => entry.accountId === accountId)
-  // The same command twice (a retried log or create) is one command.
-  if (queued.some((entry) => entry.command.mutation_id === command.mutation_id)) return void await transactionDone(transaction)
-  const ahead = queued.filter((entry) => entry.sessionId === command.session_id)
-  const last = ahead.at(-1)
-  if (last && !last.sent && last.command.action === "save_progress" && command.action === "save_progress") {
-    // Two unsent edits of one session are one edit; the later fields win. Identity and position are the earlier command's.
-    store.put({ ...last, command: { ...last.command, ...command, mutation_id: last.command.mutation_id, expected_revision: last.command.expected_revision } })
-  } else {
-    // A command applied by the server raises the revision by exactly one, so a chain of n queued
-    // commands expects the newest known revision plus n.
-    const base = Math.max(knownRevisions.get(revisionKey(accountId, command.session_id)) ?? 0, command.expected_revision)
-    store.put({ accountId, sessionId: command.session_id, command: { ...command, expected_revision: base + ahead.length },
-      sent: false, attempts: 0, retryAt: 0, rebases: 0, queuedAt: Date.now() } satisfies Queued)
+  const mutations = new Set(queued.map((entry) => entry.command.mutation_id))
+  const bySession = groupBy(queued, (entry) => entry.sessionId)
+  for (const command of commands) {
+    // The same command twice (a retried log or create) is one command.
+    if (mutations.has(command.mutation_id)) continue
+    mutations.add(command.mutation_id)
+    const ahead = bySession.get(command.session_id) ?? []
+    const last = ahead.at(-1)
+    if (last && !last.sent && last.command.action === "save_progress" && command.action === "save_progress") {
+      // Two unsent edits of one session are one edit; the later fields win. Identity and position are the earlier command's.
+      const updated = { ...last, command: { ...last.command, ...command, mutation_id: last.command.mutation_id, expected_revision: last.command.expected_revision } }
+      ahead[ahead.length - 1] = updated
+      store.put(updated)
+    } else {
+      // A command applied by the server raises the revision by exactly one, so a chain of n queued
+      // commands expects the newest known revision plus n.
+      const base = Math.max(knownRevisions.get(revisionKey(accountId, command.session_id)) ?? 0, command.expected_revision)
+      const entry = { accountId, sessionId: command.session_id, command: { ...command, expected_revision: base + ahead.length },
+        sent: false, attempts: 0, retryAt: 0, rebases: 0, queuedAt: Date.now() } satisfies Queued
+      ahead.push(entry)
+      bySession.set(command.session_id, ahead)
+      store.put(entry)
+    }
   }
   await transactionDone(transaction)
 }
 
 /** The boundary happened now, whether or not the server has heard of it; the next command measures from here. */
 async function queueCommand(accountId: string, command: StudySessionCommand): Promise<void> {
-  await enqueueCommand(accountId, command)
+  await enqueueCommands(accountId, [command])
   await commitCommandTiming(accountId, command.session_id, command.action)
-  announce()
+  await notifyQueued(accountId)
+}
+
+async function notifyQueued(accountId: string) {
+  announce("sessions")
   if (queueSink?.accountId === accountId) await queueSink.delivered([])
-  requestFlush()
+  void requestFlush()
 }
 
 const flushSessionQueue = coalesced(async () => {
@@ -429,16 +446,19 @@ async function drainSessionQueue(accountId: string): Promise<number | null> {
     if (signedInAccount !== accountId) return wake
     const now = Date.now()
     const waiting = new Set<string>()
-    let entry: Queued | undefined
+    const sent = new Set<string>()
     wake = null
     for (const candidate of await readQueue(accountId)) {
-      // A held command holds back everything after it in its own session, and only there.
+      if (signedInAccount !== accountId) return wake
+      // Keep global order. Re-read before advancing the same session, since
+      // its preceding command might have been held or rebased.
+      if (sent.has(candidate.sessionId)) break
       if (waiting.has(candidate.sessionId)) continue
       if (candidate.retryAt > now) { waiting.add(candidate.sessionId); soonest(candidate.retryAt); continue }
-      entry = candidate
-      break
+      if (!await deliver(accountId, candidate, soonest)) return wake
+      sent.add(candidate.sessionId)
     }
-    if (!entry || !await deliver(accountId, entry, soonest)) return wake
+    if (!sent.size) return wake
   }
 }
 
@@ -483,7 +503,7 @@ async function deliver(accountId: string, scanned: Queued, soonest: (at: number)
       queueSink.rejected(`A change to "${command.title || "a study session"}" was refused: ${error!.message}`)
       await queueSink.delivered([])
     }
-    announce()
+    announce("sessions")
     return true
   }
   clockAnchor = observeServerClock(result.server_now, performance.now())
@@ -505,7 +525,7 @@ async function deliver(accountId: string, scanned: Queued, soonest: (at: number)
     if (queueSink?.accountId === accountId) queueSink.rejected(refusalMessage(result.reason, command, session))
   }
   if (queueSink?.accountId === accountId) await queueSink.delivered(session ? [session] : [])
-  announce()
+  announce("sessions")
   return true
 }
 
@@ -518,6 +538,8 @@ function refusalMessage(reason: string | null, command: StudySessionCommand, ses
 
 /** What the screen shows: the server's sessions with this device's unanswered commands laid on top. */
 function overlaySessions(canonical: ReadonlyMap<string, CanonicalStudySession>, queue: readonly Queued[]): CanonicalStudySession[] {
+  const byCreated = (left: CanonicalStudySession, right: CanonicalStudySession) => left.created_at.localeCompare(right.created_at)
+  if (!queue.length) return [...canonical.values()].sort(byCreated)
   const view = new Map(canonical)
   for (const { command, queuedAt } of queue) {
     const base = view.get(command.session_id)
@@ -534,7 +556,7 @@ function overlaySessions(canonical: ReadonlyMap<string, CanonicalStudySession>, 
       // A command the overlay cannot build is still sent; the server's answer is what counts.
     }
   }
-  return [...view.values()].toSorted((left, right) => left.created_at.localeCompare(right.created_at))
+  return [...view.values()].sort(byCreated)
 }
 
 function actionFor(previous: TimerSession | undefined, next: TimerSession | undefined, kind: TimerKind): StudySessionAction {
@@ -582,41 +604,60 @@ function deviceId(): string {
   return id
 }
 
-type AccountSyncMeta = { key: string; accountId: string; cursor: number; sessions?: CanonicalStudySession[] }
+type AccountSyncMeta = { key: string; accountId: string; cursor: number; hasSnapshot?: boolean; sessions?: CanonicalStudySession[] }
 type SessionTiming = { key: string; accountId: string; sessionId: string; monotonicAt: number; timeOrigin: number; elapsedMs: number }
 const metadataKey = (accountId: string) => `account:${accountId}`
 const timingKey = (accountId: string, sessionId: string) => `${accountId}\u0000${sessionId}`
 
+// Compound keys share the existing store with the string-keyed cursor. Read
+// history once on mount and commit only changed rows alongside each new cursor.
+const sessionRange = (accountId: string) => IDBKeyRange.bound([accountId], [accountId, []], false, true)
+
 async function readSyncMeta(accountId: string): Promise<AccountSyncMeta> {
   const database = await openOutboxDatabase()
-  const transaction = database.transaction(META_STORE, "readonly")
-  const saved = await requestResult(transaction.objectStore(META_STORE).get(metadataKey(accountId)) as IDBRequest<AccountSyncMeta | undefined>)
-  await transactionDone(transaction)
-  if (saved) return saved
-  let cursor = 0
-  try {
-    cursor = Math.max(0, Number(localStorage.getItem(`${CURSOR_KEY}:${accountId}`) ?? 0) || 0)
-  } catch { /* A corrupt legacy cursor starts from a full snapshot. */ }
-  const migrated = { key: metadataKey(accountId), accountId, cursor }
-  await writeSyncMeta(migrated)
-  localStorage.removeItem(`${CURSOR_KEY}:${accountId}`)
-  return migrated
-}
-
-async function writeSyncMeta(meta: AccountSyncMeta): Promise<void> {
-  const database = await openOutboxDatabase()
   const transaction = database.transaction(META_STORE, "readwrite")
-  transaction.objectStore(META_STORE).put(meta)
+  const store = transaction.objectStore(META_STORE)
+  const key = metadataKey(accountId)
+  const saved = await requestResult(store.get(key) as IDBRequest<AccountSyncMeta | undefined>)
+  let cursor = saved?.cursor ?? 0
+  if (!saved) {
+    try {
+      cursor = Math.max(0, Number(localStorage.getItem(`${CURSOR_KEY}:${accountId}`) ?? 0) || 0)
+    } catch { /* A corrupt legacy cursor starts from a full snapshot. */ }
+  }
+  let sessions = saved?.sessions
+  if (sessions) {
+    // Migrate the old embedded array and cursor atomically, including offline.
+    store.delete(sessionRange(accountId))
+    for (const session of sessions) store.put({ key: [accountId, session.id], session })
+  } else {
+    const cached = await requestResult(store.getAll(sessionRange(accountId)) as IDBRequest<{ session: CanonicalStudySession }[]>)
+    sessions = cached.map((row) => row.session)
+  }
+  if (!saved || saved.sessions) store.put({ key, accountId, cursor })
   await transactionDone(transaction)
+  if (!saved) localStorage.removeItem(`${CURSOR_KEY}:${accountId}`)
+  return { key, accountId, cursor, sessions, hasSnapshot: saved?.hasSnapshot }
 }
 
-async function cacheSessions(accountId: string, sessions: readonly CanonicalStudySession[]): Promise<void> {
+async function cacheSessions(accountId: string, sessions: readonly CanonicalStudySession[], cursor?: number, replace = false): Promise<void> {
   const database = await openOutboxDatabase()
   const transaction = database.transaction(META_STORE, "readwrite")
   const store = transaction.objectStore(META_STORE)
   const key = metadataKey(accountId)
   const previous = await requestResult(store.get(key) as IDBRequest<AccountSyncMeta | undefined>)
-  store.put({ ...previous, key, accountId, cursor: previous?.cursor ?? 0, sessions: [...sessions] })
+  if (cursor !== undefined && (previous?.cursor ?? 0) > cursor) return
+  if (replace) {
+    store.delete(sessionRange(accountId))
+    for (const session of sessions) store.put({ key: [accountId, session.id], session })
+  } else {
+    await Promise.all(sessions.map(async (session) => {
+      const rowKey = [accountId, session.id]
+      const cached = await requestResult(store.get(rowKey) as IDBRequest<{ session: CanonicalStudySession } | undefined>)
+      if (!cached || cached.session.revision < session.revision) store.put({ key: rowKey, session })
+    }))
+  }
+  if (cursor !== undefined) store.put({ key, accountId, cursor, hasSnapshot: replace || previous?.hasSnapshot })
   await transactionDone(transaction)
 }
 
@@ -721,7 +762,7 @@ const openOutboxDatabase = () => openIndexedDb(OUTBOX_DB, 3, {
  * advanced past a sitting loses it for good: the calendar then shows an empty history and no
  * amount of polling brings the sittings back. With nothing in hand there is no tail to page
  * from, so read the whole state once. Only once: after that an empty history is a real one,
- * and re-snapshotting every poll would be a full-table read every fifteen seconds.
+ * and re-snapshotting every poll would be a full-table read every poll.
  *
  * ponytail: -1 asks the server for its materialized state instead of a log range. Upgrade
  * path if the server ever needs a cheaper "do you have any?" probe: add it there, not here.
@@ -737,8 +778,7 @@ export function useStudySessionSync(
 ): { sessions: CanonicalStudySession[]; queued: number; plan: (entries: Array<{ title: string; subjectId?: string; subjectSwitches?: SubjectSwitch[]; start: string; end: string; description?: string; topics?: string[]; blocks?: Block[] }>) => Promise<number>; control: (session: CanonicalStudySession, action: Parameters<typeof controlSession>[1]) => Promise<void>; undoContinue: (session: CanonicalStudySession, blocks: Block[]) => Promise<void>; log: (entry: PastStudyLog, id: string) => Promise<void>; edit: (session: CanonicalStudySession, patch: StudySessionEdit) => Promise<void>; remove: (session: CanonicalStudySession) => Promise<void>; restore: (source: CanonicalStudySession, id: string, savedAt: string) => Promise<void>; merge: (sessions: CanonicalStudySession[]) => Promise<void> } {
   const dataRef = useRef(data)
   useEffect(() => { dataRef.current = data }, [data])
-  const initialized = useRef(false)
-  const readWholeState = useRef(false)
+  const runningIds = useRef<string[]>([])
   const canonicalSessions = useRef(new Map<string, CanonicalStudySession>())
   /** This account's unanswered commands. A session in here belongs to this device until they are answered. */
   const queue = useRef<Queued[]>([])
@@ -746,34 +786,43 @@ export function useStudySessionSync(
   const [queued, setQueued] = useState(0)
 
   const render = useCallback(() => {
-    setSessions(overlaySessions(canonicalSessions.current, queue.current))
+    const visible = overlaySessions(canonicalSessions.current, queue.current)
+    runningIds.current = visible.filter(isRunning).map((session) => session.id)
+    setSessions(visible)
     setQueued(queue.current.length)
   }, [])
 
-  const acceptSessions = useCallback((incoming: readonly CanonicalStudySession[], replace = false) => {
-    const next = replace ? new Map<string, CanonicalStudySession>() : new Map(canonicalSessions.current)
+  const acceptSessions = useCallback((incoming: readonly CanonicalStudySession[], replace = false, pending?: Queued[]) => {
+    const next = replace ? new Map<string, CanonicalStudySession>() : canonicalSessions.current
+    const saved = incoming.length ? savedContinue() : null
+    let changed = replace
+    if (pending && (pending.length || queue.current.length)) {
+      queue.current = pending
+      changed = true
+    }
     for (const session of incoming) {
       const previous = next.get(session.id)
-      if (!previous || previous.revision <= session.revision) next.set(session.id, session)
+      if (!previous || previous.revision < session.revision || !userId) {
+        next.set(session.id, session)
+        changed = true
+      }
       // Finished again since the continue: those blocks are no longer what a discard should restore.
-      const saved = savedContinue()
       if (saved?.id === session.id && session.completed && session.revision > saved.revision) localStorage.removeItem(CONTINUED_KEY)
     }
     canonicalSessions.current = next
     if (userId) noteRevisions(userId, incoming)
-    render()
+    if (changed) render()
   }, [userId, render])
 
-  const refreshQueue = useCallback(async () => {
-    const incoming = userId ? await readQueue(userId) : []
+  // Publish the canonical answer and remove its optimistic overlay in one render.
+  const refreshQueue = useCallback(async (rows: readonly CanonicalStudySession[] = [], replace = false) => {
+    const pending = userId ? await readQueue(userId) : []
     if ((signedInAccount ?? undefined) !== userId) return
-    queue.current = incoming
-    render()
-  }, [userId, render])
+    acceptSessions(rows, replace, pending)
+  }, [userId, acceptSessions])
 
   useEffect(() => {
     if (!userId || !supabase) {
-      initialized.current = false
       canonicalSessions.current = new Map()
       queue.current = []
       try { acceptSessions(guestPastStudy(), true) }
@@ -784,7 +833,8 @@ export function useStudySessionSync(
     }
     canonicalSessions.current = new Map()
     queue.current = []
-    readWholeState.current = false
+    runningIds.current = []
+    let readWholeState = false
     setSessions([])
     signedInAccount = userId
     let cancelled = false
@@ -794,10 +844,9 @@ export function useStudySessionSync(
       const owned = new Set(queue.current.map((entry) => entry.sessionId))
       const settled = rows.filter((row) => !owned.has(row.id))
       if (settled.length === 0) return
-      await rememberCanonicalTiming(userId, settled)
+      await rememberCanonicalTiming(userId, settled.filter((row) => isRunning(row) || isPaused(row)))
       if (cancelled) return
-      const projected = await applyCanonicalSessions(settled, estimateNow(), dataRef.current)
-      if (cancelled) return
+      const projected = applyCanonicalSessions(settled, estimateNow(), dataRef.current)
       if (projected !== dataRef.current) {
         dataRef.current = projected
         saveAppData(projected)
@@ -808,10 +857,10 @@ export function useStudySessionSync(
       accountId: userId,
       delivered: async (rows) => {
         if (cancelled) return
-        acceptSessions(rows)
-        await cacheSessions(userId, [...canonicalSessions.current.values()])
+        await refreshQueue(rows)
         if (cancelled) return
-        await refreshQueue()
+        if (rows.length) await cacheSessions(userId, rows)
+        if (cancelled) return
         // The newest row the feed or an answer has brought, not the one this answer carried: the feed
         // may have delivered a later revision while the session was held back.
         await adopt(rows.flatMap((row) => canonicalSessions.current.get(row.id) ?? []))
@@ -821,49 +870,64 @@ export function useStudySessionSync(
     /** A timer that predates the outbox (or was started signed out) is not on the server: queue its start once. */
     const publishLocalTimer = async () => {
       if (cancelled) return
-      const known = new Set([...canonicalSessions.current.keys(), ...queue.current.map((entry) => entry.sessionId)])
+      const known = (id: string) => canonicalSessions.current.has(id) || queue.current.some((entry) => entry.sessionId === id)
       const exam = dataRef.current.activeExamTimer
       const sac = dataRef.current.activeSacTimer
       try {
-        if (exam?.id && !known.has(exam.id)) await saveTimerSessionChange(undefined, exam, "exam")
+        if (exam?.id && !known(exam.id)) await saveTimerSessionChange(undefined, exam, "exam")
       } catch (error) { console.warn("Could not publish the running exam to Focal:", error) }
       try {
-        if (sac?.id && !known.has(sac.id)) await saveTimerSessionChange(undefined, sac, "sac")
+        if (sac?.id && !known(sac.id)) await saveTimerSessionChange(undefined, sac, "sac")
       } catch (error) { console.warn("Could not publish the running SAC to Focal:", error) }
     }
+    // A peer tab can advance the durable cursor before this tab has seen its rows.
+    // Tail from the cursor corresponding to this tab's in-memory sessions.
+    let cursor = 0
+    const ready = readSyncMeta(userId).then((cached) => {
+      if (cancelled) return
+      cursor = cached.cursor
+      readWholeState = cached.hasSnapshot ?? false
+      if (cached.sessions?.length) acceptSessions(cached.sessions.flatMap((row) => parseCanonicalStudySession(row) ?? []))
+    }).catch((error: unknown) => {
+      // Retry from the server snapshot even if the local cache could not open.
+      console.error("Could not read the study history cache:", error)
+    })
     // A wakeup that lands mid-pull earns one more pass: the page in flight may predate its change.
     const pull = coalesced(async () => {
       if (cancelled) return
       try {
-        let cursor = (await readSyncMeta(userId)).cursor
+        await ready
+        if (cancelled) return
         for (;;) {
-          const { data: raw, error } = await withSupabaseSession(userId, () => supabase!.rpc("sync_read_changes", {
-            p_after: readCursorFor(cursor, canonicalSessions.current.size, readWholeState.current),
-            p_limit: 1000, p_expected_user_id: userId,
-          }))
+          const raw = await readSyncPage(userId, readCursorFor(cursor, canonicalSessions.current.size, readWholeState))
           if (cancelled) return
-          if (error) throw error
           if (!isRecord(raw) || typeof raw.head !== "number" || typeof raw.server_now !== "string") throw new Error("Malformed sync_read_changes response")
           if (raw.mode !== "snapshot" && raw.mode !== "changes") throw new Error("Malformed sync_read_changes mode")
-          if (raw.mode === "snapshot") readWholeState.current = true
+          if (!Array.isArray(raw.rows)) throw new Error("Malformed sync_read_changes rows")
           clockAnchor = observeServerClock(raw.server_now, performance.now())
-          const rows = raw.rows
-          const sessions = Array.isArray(rows) ? rows.flatMap((item) => {
-            if (!isRecord(item) || item.entity !== "study_sessions") return []
+          const snapshot = raw.mode === "snapshot"
+          const page = raw.rows
+          if (!snapshot && !page.length) break
+          let nextCursor = snapshot ? raw.head : cursor
+          const incoming = new Map<string, CanonicalStudySession>()
+          for (const item of page) {
+            if (!isRecord(item) || typeof item.seq !== "number") throw new Error("Malformed sync feed row")
+            if (!snapshot) nextCursor = Math.max(nextCursor, item.seq)
+            if (item.entity !== "study_sessions") continue
             const session = parseCanonicalStudySession(item.payload)
-            return session ? [session] : []
-          }) : []
-          acceptSessions(sessions, raw.mode === "snapshot")
-          await refreshQueue()
-          await adopt(sessions)
-          if (cancelled) return
-          const page = raw.mode === "changes" && Array.isArray(raw.rows) ? raw.rows : []
-          cursor = raw.mode === "snapshot" ? raw.head : page.reduce((highest, item) =>
-            isRecord(item) && typeof item.seq === "number" ? Math.max(highest, item.seq) : highest, cursor)
-          const meta = await readSyncMeta(userId)
-          if (cancelled) return
-          await writeSyncMeta({ ...meta, cursor, sessions: [...canonicalSessions.current.values()] })
-          if (raw.mode === "snapshot" || cursor >= raw.head || page.length < 1000) break
+            if (session && (incoming.get(session.id)?.revision ?? 0) < session.revision) incoming.set(session.id, session)
+          }
+          if (!snapshot && nextCursor <= cursor) throw new Error("Session feed cursor did not advance")
+          if (snapshot || incoming.size) {
+            await refreshQueue([...incoming.values()], snapshot)
+            if (cancelled) return
+            await adopt([...incoming.keys()].flatMap((id) => canonicalSessions.current.get(id) ?? []))
+            if (cancelled) return
+          }
+          await cacheSessions(userId, [...incoming.values()], nextCursor, snapshot)
+          cursor = nextCursor
+          if (snapshot) readWholeState = true
+          if (raw.mode === "snapshot" || cursor >= raw.head || page.length < FEED_PAGE_SIZE) break
         }
       } catch (error) {
         if (!cancelled) console.error("Could not pull shared study sessions:", error)
@@ -871,47 +935,50 @@ export function useStudySessionSync(
     })
 
     const start = async () => {
-      const cached = (await readSyncMeta(userId)).sessions
+      await ready
       if (cancelled) return
-      if (cached) acceptSessions(cached.flatMap((row) => parseCanonicalStudySession(row) ?? []))
       // Commands left on disk by a closed tab or a dead connection go before anything else.
       await refreshQueue()
       void requestFlush()
       await pull()
       if (cancelled) return
-      initialized.current = true
       await publishLocalTimer()
-      await pull()
     }
-    void start()
+    void start().catch((error: unknown) => console.error("Could not restore shared study sessions:", error))
 
+    // A bulk write emits one insert per row. Wake both consumers once per burst.
+    let wakeup: number | undefined
     const channel = supabase.channel(`focal-study-sessions-${userId}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "sync_log", filter: `user_id=eq.${userId}` }, () => {
-        window.dispatchEvent(new Event("examtrack:sync-wakeup"))
-        void pull()
+        if (wakeup !== undefined || cancelled) return
+        wakeup = window.setTimeout(() => {
+          wakeup = undefined
+          window.dispatchEvent(new Event("examtrack:sync-wakeup"))
+          void pull()
+        }, 75)
       })
       .subscribe()
     const onOnline = () => { void requestFlush(); void pull().then(() => publishLocalTimer()) }
     const onFocus = () => { void requestFlush(); void pull() }
     const checkpoint = () => {
       const current = dataRef.current
-      for (const session of overlaySessions(canonicalSessions.current, queue.current)) {
-        if (isRunning(session)) void checkpointSessionTiming(userId, session.id)
-      }
+      if (!runningIds.current.length && !current.activeExamTimer && !current.activeSacTimer) return
+      const ids = new Set(runningIds.current)
       for (const timer of [current.activeExamTimer, current.activeSacTimer]) {
-        if (timer?.id && timer.pausedAt === undefined) void checkpointSessionTiming(userId, timer.id)
+        if (timer?.id && timer.pausedAt === undefined) ids.add(timer.id)
       }
+      for (const id of ids) void checkpointSessionTiming(userId, id)
     }
     const onVisibility = () => {
       if (document.visibilityState === "visible") { checkpoint(); onFocus() }
     }
     // Another tab queued, sent or settled something: look again.
-    const stopAnnounce = onAnnounce(() => { void refreshQueue(); void pull(); void requestFlush() })
+    const stopAnnounce = onAnnounce("sessions", () => { void refreshQueue(); void pull(); void requestFlush() })
     // A refreshed token is what ends an auth hold.
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
       if (event === "TOKEN_REFRESHED" || event === "SIGNED_IN") void requestFlush()
     })
-    const timer = window.setInterval(onFocus, 15_000)
+    const timer = window.setInterval(() => { if (!document.hidden) onFocus() }, 30_000)
     const timingTimer = window.setInterval(checkpoint, 1_000)
     window.addEventListener("online", onOnline)
     window.addEventListener("focus", onFocus)
@@ -919,12 +986,12 @@ export function useStudySessionSync(
     document.addEventListener("visibilitychange", onVisibility)
     return () => {
       cancelled = true
-      initialized.current = false
       queueSink = null
       signedInAccount = null
       scheduleWake(null)
       stopAnnounce()
       subscription.unsubscribe()
+      clearTimeout(wakeup)
       clearInterval(timer)
       clearInterval(timingTimer)
       window.removeEventListener("online", onOnline)
@@ -966,22 +1033,33 @@ export function useStudySessionSync(
       }
       return { entry, id, blocks, metadata, session: guestSession(id, { title: entry.title, subjectId: entry.subjectId, blocks, completed: false, metadata }) }
     })
-    for (const { entry, id, blocks, metadata, session } of planned) {
-      if (userId && supabase) {
-        await submit({ mutation_id: id, session_id: id, expected_revision: 0,
-          action: "create", app: "examtrack", kind: "focus", phase: "focus", device_id: deviceId(),
-          title: entry.title, subject_id: entry.subjectId ?? null, metadata, blocks })
-      } else {
-        saveGuest([...guestPastStudy(), session])
-        acceptSessions([session])
-      }
+    if (!planned.length) return 0
+    if (userId && supabase) {
+      const device = deviceId()
+      await enqueueCommands(userId, planned.map(({ entry, id, blocks, metadata }) => ({
+        mutation_id: id, session_id: id, expected_revision: 0,
+        action: "create", app: "examtrack", kind: "focus", phase: "focus", device_id: device,
+        title: entry.title, subject_id: entry.subjectId ?? null, metadata, blocks,
+      })))
+      await notifyQueued(userId)
+    } else {
+      const created = planned.map(({ session }) => session)
+      saveGuest([...guestPastStudy(), ...created])
+      acceptSessions(created)
     }
     return planned.length
   }
 
+  function visibleSession(id: string) {
+    const base = canonicalSessions.current.get(id)
+    const pending = queue.current.filter((entry) => entry.sessionId === id)
+    if (!pending.length) return base
+    return overlaySessions(new Map(base ? [[id, base]] : []), pending)[0]
+  }
+
   /** Move or resize a session's blocks, or mark it done or not done. Any session that is not running. */
   async function edit(session: CanonicalStudySession, patch: StudySessionEdit) {
-    const current = overlaySessions(canonicalSessions.current, queue.current).find((row) => row.id === session.id) ?? session
+    const current = visibleSession(session.id) ?? session
     if (current.revision !== session.revision) throw new Error("This session changed. Reopen it before saving your changes.")
     const next = guestApply(current, patch)
     if (!userId || !supabase) {
@@ -1006,7 +1084,7 @@ export function useStudySessionSync(
   }
 
   async function restore(source: CanonicalStudySession, id: string, savedAt: string) {
-    const existing = overlaySessions(canonicalSessions.current, queue.current).find((session) => session.id === id)
+    const existing = visibleSession(id)
     if (existing && !isDeleted(existing)) return
     const blocks = sessionBlocks(source, Date.parse(savedAt)).map(({ start, end }) => ({ start, end }))
     if (!blocks.length) throw new Error(`“${source.title}” has no saved time blocks to restore.`)
@@ -1087,12 +1165,12 @@ export function useStudySessionSync(
     if (merged.length !== chosen.length || merged.some((session) => !session)) throw new Error("Could not confirm the merge. Refresh before trying again.")
     clockAnchor = observeServerClock(result.server_now, performance.now())
     acceptSessions(merged as CanonicalStudySession[])
-    await cacheSessions(userId, [...canonicalSessions.current.values()])
-    announce()
+    await cacheSessions(userId, merged as CanonicalStudySession[])
+    announce("sessions")
   }
 
   const control = async (session: CanonicalStudySession, action: Parameters<typeof controlSession>[1]) => {
-    const current = overlaySessions(canonicalSessions.current, queue.current).find((row) => row.id === session.id)
+    const current = visibleSession(session.id)
     if (!current) throw new Error("This session no longer exists. Refresh and try again.")
     if (action === "resume" && canContinue(current)) localStorage.setItem(CONTINUED_KEY, JSON.stringify({ id: current.id, revision: current.revision, blocks: blocksOf(current) }))
     if ((action === "start" || action === "resume") && current.kind === "focus" &&
@@ -1118,7 +1196,7 @@ export function useStudySessionSync(
   /** Undo a continue: finish the session, then restore the blocks it had before. If the second step fails the time is kept, not lost. */
   async function undoContinue(session: CanonicalStudySession, blocks: Block[]) {
     await control(session, "complete")
-    const finished = overlaySessions(canonicalSessions.current, queue.current).find((row) => row.id === session.id)
+    const finished = visibleSession(session.id)
     if (!finished || !finished.completed) throw new Error("The session was finished, but its continued time could not be removed. Edit it from the calendar.")
     await edit(finished, { blocks })
   }
@@ -1133,13 +1211,14 @@ function estimateNow(): number {
 
 /** The server row is the timer. No pending window to reconcile: a local edit that has not
  * been accepted by the server is simply not the timer's state yet. */
-async function applyCanonicalSessions(sessions: readonly CanonicalStudySession[], nowMs: number, current: AppData): Promise<AppData> {
+function applyCanonicalSessions(sessions: readonly CanonicalStudySession[], nowMs: number, current: AppData): AppData {
   if (sessions.length === 0) return current
   let changed = false
   let next = current
+  const focus = loadFocusSession()
   for (const session of sessions) {
     if (session.kind === "focus") {
-      adoptRemoteFocusSessionChange(session, nowMs)
+      if (focus?.id === session.id) adoptRemoteFocusSessionChange(session, focus, nowMs)
       continue
     }
     const sameExam = next.activeExamTimer?.id === session.id
@@ -1185,9 +1264,7 @@ async function applyCanonicalSessions(sessions: readonly CanonicalStudySession[]
  *  it is adopted into the store here so the change survives a closed timer page, and
  *  the event moves a mounted timer's countdown and session mirror with it. Rows for
  *  sessions this device never opened are somebody else's timer and are left alone. */
-function adoptRemoteFocusSessionChange(session: CanonicalStudySession, nowMs: number): void {
-  const local = loadFocusSession()
-  if (local?.id !== session.id) return
+function adoptRemoteFocusSessionChange(session: CanonicalStudySession, local: FocusTimerSession, nowMs: number): void {
   const closed = session.completed || isDeleted(session)
   // A deleted or finished session is terminal, so it closes the timer even when this device's optimistic revision is ahead.
   if (!closed && (session.revision ?? 0) <= (local.revision ?? 0)) return

@@ -106,15 +106,14 @@ export function setRatings(learning: LearningWorkspace, ratings: ReadonlyMap<str
 function mistakeProgress(mistake: Mistake) {
   const review = mistake.reviewHistory?.at(-1)
   const rating = review ? normalizeReviewRating(review.result) : undefined
-  return {
-    passed: rating ? rating === "good" || rating === "easy" : getMistakeSchedule(mistake).resolved,
-    reviewed: Boolean(review) || getMistakeSchedule(mistake).resolved,
-    at: review?.completedAt ?? (getMistakeSchedule(mistake).resolved ? mistake.lastReviewedAt ?? mistake.updatedAt : mistake.createdAt),
-  }
+  if (review && rating) return { passed: rating === "good" || rating === "easy", reviewed: true, at: review.completedAt }
+  const { resolved } = getMistakeSchedule(mistake)
+  return { passed: resolved, reviewed: resolved, at: resolved ? mistake.lastReviewedAt ?? mistake.updatedAt : mistake.createdAt }
 }
 
 /** Apply newer practice evidence, preserving any later manual or chatbot rating. */
 function progressStoplight(learning: LearningWorkspace, mistakes: Mistake[], now = new Date()): LearningWorkspace {
+  if (!learning.curriculumAreas.length || !mistakes.length) return learning
   const linked = new Map<string, { latest: ReturnType<typeof mistakeProgress>; timestamp: number; passed: boolean }>()
   for (const mistake of mistakes) {
     if (!mistake.itemIds?.length) continue

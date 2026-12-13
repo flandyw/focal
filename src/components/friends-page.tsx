@@ -63,23 +63,28 @@ const clock = (ms: number) => [Math.floor(ms / 3_600_000), Math.floor(ms / 60_00
 const dayKey = (date: Date) => format(date, "yyyy-MM-dd")
 const percent = (exam: SharedExam) => exam.rawScore != null && exam.rawMax ? Math.round(exam.rawScore / exam.rawMax * 100) : null
 
+// Everyone's chart uses the same local dates, including across daylight saving.
+function activityDays(midnight: number) {
+  return Array.from({ length: 84 }, (_, offset) => {
+    const date = subDays(midnight, offset)
+    return { key: dayKey(date), start: date.getTime(), end: date.setHours(24, 0, 0, 0) }
+  })
+}
+
 /** Activity for one person with the running block topped up to `now`, so live timers tick between fetches. */
-function activity(person: Person, now: Date, fetchedAt: number) {
+function activity(person: Person, now: Date, fetchedAt: number, dates: ReturnType<typeof activityDays>) {
   const live = person.studying_since ? Math.max(0, now.getTime() - fetchedAt) : 0
-  const day = (offset: number) => {
-    const date = subDays(now, offset)
-    const start = new Date(date).setHours(0, 0, 0, 0)
-    const end = new Date(date).setHours(24, 0, 0, 0)
-    const extra = person.studying_since ? Math.max(0, Math.min(now.getTime(), end) - Math.max(fetchedAt, start)) : 0
-    return (person.daily?.[dayKey(date)] ?? 0) + extra
-  }
-  const sum = (days: number) => Array.from({ length: days }, (_, offset) => day(offset)).reduce((a, b) => a + b, 0)
-  let streak = day(0) >= 60_000 ? 1 : 0
-  for (let offset = 1; offset < 84 && day(offset) >= 60_000; offset++) streak++
+  const daily = dates.map(({ key, start, end }) => {
+    const extra = live ? Math.max(0, Math.min(now.getTime(), end) - Math.max(fetchedAt, start)) : 0
+    return (person.daily?.[key] ?? 0) + extra
+  })
+  const sum = (days: number) => daily.slice(0, days).reduce((a, b) => a + b, 0)
+  let streak = daily[0] >= 60_000 ? 1 : 0
+  for (let offset = 1; offset < daily.length && daily[offset] >= 60_000; offset++) streak++
   return {
-    day, streak,
-    period: { today: day(0), week: sum(7), month: sum(30), quarter: sum(84) } as Record<Period, number>,
-    activeDays: (days: number) => Array.from({ length: days }, (_, offset) => day(offset)).filter((ms) => ms >= 60_000).length,
+    daily, day: (offset: number) => daily[offset] ?? 0, streak,
+    period: { today: daily[0], week: sum(7), month: sum(30), quarter: sum(84) } as Record<Period, number>,
+    activeDays: (days: number) => daily.slice(0, days).filter((ms) => ms >= 60_000).length,
     total: person.total_ms + live,
     session: person.studying_since ? Math.max(0, now.getTime() - new Date(person.studying_since).getTime()) : 0,
   }
@@ -227,30 +232,39 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
   const [manualCopy, setManualCopy] = useState<string | null>(null)
   const actionInFlight = useRef(false)
   const loadSequence = useRef(0)
+  const cheersSequence = useRef(0)
+  const groupsSequence = useRef(0)
   const poll = useTickingNow(30_000)
   // Live totals only move while someone studies; otherwise a once-a-second render of every row buys nothing.
   const now = useTickingNow(people.some((person) => person.studying_since) ? 1_000 : 30_000)
 
   const loadCheers = useCallback(async () => {
+    const sequence = ++cheersSequence.current
     try {
       const { data, error } = await supabase!.rpc("friends_cheers")
       if (error) throw error
+      if (sequence !== cheersSequence.current) return
       cache.cheers = (data ?? []) as Cheer[]
       setCheers(cache.cheers)
       setCheersError(false)
       setCheersLoaded(true)
     } catch {
-      setCheersError(true)
+      if (sequence === cheersSequence.current) setCheersError(true)
     }
   }, [])
 
   // Groups, exam countdowns, blocked people: optional extras, so a failure just leaves them empty.
+  const loadGroups = useCallback(async () => {
+    const sequence = ++groupsSequence.current
+    const { data, error } = await supabase!.rpc("friends_groups")
+    if (!error && sequence === groupsSequence.current) setGroups((data ?? []) as Group[])
+  }, [])
+
   const loadExtras = useCallback(async () => {
-    const [g, c, b] = await Promise.all([supabase!.rpc("friends_groups"), supabase!.rpc("friends_countdowns"), supabase!.rpc("friends_blocked")])
-    if (!g.error) setGroups((g.data ?? []) as Group[])
+    const [c, b] = await Promise.all([supabase!.rpc("friends_countdowns"), supabase!.rpc("friends_blocked"), loadGroups()])
     if (!c.error) setCountdowns((c.data ?? []) as Countdown[])
     if (!b.error) setBlocked((b.data ?? []) as BlockedPerson[])
-  }, [])
+  }, [loadGroups])
 
   const load = useCallback(async () => {
     if (!signedIn) return
@@ -297,9 +311,9 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
     try {
       const { error } = await supabase!.rpc(fn, args)
       if (error) { toast.error(error.message || failure); return false }
-      await load()
-      await loadCheers()
-      await loadExtras()
+      if (fn === "friends_cheer") await loadCheers()
+      else if (fn === "friends_group_save" || fn === "friends_group_delete") await loadGroups()
+      else await Promise.all([load(), loadCheers(), loadExtras()])
       return true
     } catch {
       toast.error(failure)
@@ -320,11 +334,18 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
   }
 
   const group = groups.find((entry) => entry.id === groupId)
-  // Stable per person (not per rank or group filter), so a colour keeps meaning everywhere.
-  const colorOf = (id: string) => personColor(Math.max(0, people.findIndex((person) => person.user_id === id)))
+  const midnight = new Date(now).setHours(0, 0, 0, 0)
+  const dates = useMemo(() => activityDays(midnight), [midnight])
+  const groupMembers = useMemo(() => group && new Set(group.members), [group])
+  // Compute each person's totals once, even when they appear in several groups.
+  const byId = useMemo(() => new Map(people.map((person, index) => [person.user_id, {
+    person, color: personColor(index),
+    stats: person.status === "me" || person.status === "friend" ? activity(person, now, fetchedAt, dates) : null,
+  }])), [people, now, fetchedAt, dates])
+  const colorOf = (id: string) => byId.get(id)?.color ?? personColor(0)
   const board = useMemo(() => {
-    const rows = people.filter((person) => (person.status === "me" || person.status === "friend") && (!group || group.members.includes(person.user_id))).map((person) => {
-      const stats = activity(person, now, fetchedAt)
+    const rows = [...byId.values()].flatMap(({ person, stats }) => {
+      if (!stats || groupMembers && !groupMembers.has(person.user_id)) return []
       return { person, stats, score: Math.floor(stats.period[period] / 60_000), rank: 0 }
     }).sort((a, b) => b.score - a.score || personName(a.person).localeCompare(personName(b.person)) || a.person.user_id.localeCompare(b.person.user_id))
     for (let index = 0; index < rows.length; index++) {
@@ -332,21 +353,21 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
       rows[index].rank = previous?.score === rows[index].score ? previous.rank : index + 1
     }
     return rows
-  }, [people, group, now, fetchedAt, period])
+  }, [byId, groupMembers, period])
   // The statistics follow the minute, not the second: live timers must not redraw every chart each tick.
   const minute = Math.floor(now.getTime() / 60_000)
   const insightRows = useMemo(() => people.flatMap((person, index): InsightRow[] => {
-    if ((person.status !== "me" && person.status !== "friend") || (group && !group.members.includes(person.user_id))) return []
-    const stats = activity(person, new Date(minute * 60_000), fetchedAt)
+    if ((person.status !== "me" && person.status !== "friend") || (groupMembers && !groupMembers.has(person.user_id))) return []
+    const stats = activity(person, new Date(minute * 60_000), fetchedAt, dates)
     return [{
       id: person.user_id, name: person.status === "me" ? "You" : personName(person), color: personColor(index), isMe: person.status === "me",
-      days: Array.from({ length: 84 }, (_, offset) => stats.day(offset)), streak: stats.streak, total: stats.total, blocks: person.today_blocks, subjects: person.subjects,
+      days: stats.daily, streak: stats.streak, total: stats.total, blocks: person.today_blocks, subjects: person.subjects,
       exams: person.exams?.flatMap((exam) => {
         const score = percent(exam)
         return score == null || !exam.completedAt ? [] : [{ title: `${exam.title ?? exam.subject ?? "Exam"}${exam.paper ? ` · ${exam.paper}` : ""}`, percent: score, at: new Date(`${exam.completedAt.slice(0, 10)}T00:00:00`).getTime() }]
       }) ?? null,
     }]
-  }), [people, group, minute, fetchedAt])
+  }), [people, groupMembers, minute, fetchedAt, dates])
 
   if (!signedIn) {
     return (
@@ -376,9 +397,11 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
   const nextRival = me ? board.findLast((entry) => entry.score > me.score) : undefined
   const selected = board.find(({ person }) => person.user_id === selectedId)
   const loading = !fetchedAt && !loadError
-  const nameOf = (id: string) => { const person = people.find((entry) => entry.user_id === id); return person?.status === "me" ? "You" : person ? personName(person) : "" }
-  const receivedCheers = cheers.filter((cheer) => cheer.recipient_id === me?.person.user_id && friends.some((person) => person.user_id === cheer.sender_id))
-  const cheered = (id: string) => cheers.some((cheer) => cheer.sender_id === me?.person.user_id && cheer.recipient_id === id && now.getTime() - new Date(cheer.created_at).getTime() < 86_400_000)
+  const nameOf = (id: string) => { const person = byId.get(id)?.person; return person?.status === "me" ? "You" : person ? personName(person) : "" }
+  const receivedCheers = cheers.filter((cheer) => cheer.recipient_id === me?.person.user_id && byId.get(cheer.sender_id)?.person.status === "friend")
+  const sentCheers = new Set(cheers.filter((cheer) => cheer.sender_id === me?.person.user_id && now.getTime() - Date.parse(cheer.created_at) < 86_400_000)
+    .map((cheer) => cheer.recipient_id))
+  const cheered = (id: string) => sentCheers.has(id)
   const cheerOff = !!pending || !cheersLoaded || cheersError
   const cheerFriend = async (person: Person) => {
     if (person.status !== "friend" || cheered(person.user_id)) return
@@ -389,7 +412,7 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
     const ok = await call("friends_group_save", { p_id: editing.id, p_name: editing.name, p_goal_minutes: Math.round((Number(editing.hours) || 0) * 60), p_members: editing.members }, "Could not save the group.")
     if (ok) { setEditing(null); toast.success("Group saved") }
   }
-  const weekOf = (id: string) => { const person = people.find((entry) => entry.user_id === id); return person ? activity(person, now, fetchedAt).period.week : 0 }
+  const weekOf = (id: string) => byId.get(id)?.stats?.period.week ?? 0
   // Promise.resolve().then also catches a missing Clipboard API, which throws synchronously.
   const copy = (text: string, done: string) => {
     setManualCopy(null)
@@ -522,7 +545,7 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
           <Panel id="friends-groups" title="Groups" action={<Button size="sm" variant="outline" disabled={!me} onClick={() => setEditing({ id: null, name: "", hours: "", members: [] })}><Plus />New group</Button>}>
             <div className="grid gap-3">
               {groups.length ? groups.map((entry) => {
-                const members = entry.members.filter((id) => people.some((person) => person.user_id === id && (person.status === "me" || person.status === "friend")))
+                const members = entry.members.filter((id) => byId.get(id)?.stats)
                 const total = members.reduce((sum, id) => sum + weekOf(id), 0)
                 const goal = entry.goal_minutes * 60_000
                 return <div key={entry.id} className="grid gap-1.5 text-sm">

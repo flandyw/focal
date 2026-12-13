@@ -6,7 +6,7 @@ import { Button } from "./ui/button"
 import { Card, CardTitle } from "./ui/card"
 import { Input } from "./ui/input"
 import { NativeSelect, NativeSelectOption } from "./ui/native-select"
-import { continuableToday, sessionBlocks, sessionItem } from "../lib/day-plan"
+import { continuableToday, sessionBlocks, sessionItem, sessionsOnDay } from "../lib/day-plan"
 import { isPaused, isRunning, studySessionSubjectSpans, type SubjectSwitch } from "../lib/sync/sessionContract"
 import { subjectNameFor } from "../lib/class-timetable"
 import { localDate } from "../lib/local-date"
@@ -161,6 +161,7 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
     return own.length ? own : VCE_SUBJECTS.map(({ id, name }) => ({ id, name }))
   }, [subjects])
 
+  const daySessions = useMemo(() => sessionsOnDay(sessions, date), [sessions, date])
   const blocks = useMemo(() => {
     const out: Block[] = []
     for (const [index, period] of classes.entries()) {
@@ -175,7 +176,7 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
       const end = event.endTime ? minuteOf(date, event.endTime) : start + 60
       if (end > 0 && start < DAY) out.push({ key: `event-${event.id}`, start, end: end > start ? end : start + 15, event, tone: "event", title: event.title, short: event.title.slice(0, 3) })
     }
-    for (const session of sessions) {
+    for (const session of daySessions) {
       sessionBlocks(session, nowMs).forEach((block, index) => {
         const start = minuteOf(date, block.start)
         const end = minuteOf(date, block.end)
@@ -194,16 +195,16 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
       })
     }
     return out.map((block) => ({ ...block, start: Math.max(0, block.start), end: Math.min(DAY, block.end) }))
-  }, [classes, events, sessions, date, nowMs])
+  }, [classes, events, daySessions, date, nowMs])
 
   const context = blocks.filter((block) => block.tone === "class" || block.tone === "event")
   const study = blocks.filter((block) => block.tone !== "class" && block.tone !== "event")
   const contextRows = pack(context.filter((block) => block.end > 0))
   const studyRows = pack(study)
-  const studied = Math.round(sessions.reduce((sum, session) => {
+  const studied = useMemo(() => Math.round(daySessions.reduce((sum, session) => {
     const projected = sessionItem(session, date, nowMs)
     return sum + (projected?.item.kind === "session" && projected.item.done ? projected.item.minutes : 0)
-  }, 0))
+  }, 0)), [daySessions, date, nowMs])
   // A planned block whose time has gone by without being ticked off.
   const missed = (block: Block) => block.tone === "todo" && block.end <= now
   const minutesOf = (items: Block[]) => Math.round(items.reduce((sum, block) => sum + block.end - block.start, 0))
@@ -270,9 +271,15 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
   const ticks = Array.from({ length: Math.floor((to - from) / step) + 2 }, (_, index) => Math.ceil(from / step) * step + index * step).filter((minute) => minute <= to)
 
   // The subject you studied most recently is the one you most likely studied again.
-  const recentSubject = useMemo(() => [...sessions]
-    .filter((session) => session.completed && options.some((option) => option.id === session.subject_id))
-    .sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0]?.subject_id ?? options[0]?.id ?? "", [sessions, options])
+  const recentSubject = useMemo(() => {
+    const ids = new Set(options.map((option) => option.id))
+    let recent: CanonicalStudySession | undefined
+    for (const session of sessions) {
+      if (!session.completed || session.subject_id === null || !ids.has(session.subject_id)) continue
+      if (!recent || session.updated_at.localeCompare(recent.updated_at) > 0) recent = session
+    }
+    return recent?.subject_id ?? options[0]?.id ?? ""
+  }, [sessions, options])
 
   const [draft, setDraft] = useState<Range | null>(null)
   const [drag, setDrag] = useState<{ anchor: number; current: number; moved: boolean } | null>(null)

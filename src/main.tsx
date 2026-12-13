@@ -1,4 +1,4 @@
-import { lazy, StrictMode, Suspense } from 'react'
+import { type ComponentType, StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ThemeProvider } from 'next-themes'
 import './index.css'
@@ -11,60 +11,70 @@ import { isStandalone, trackKeyboard } from './lib/mobile.ts'
 
 if (import.meta.env.VITE_DESKTOP) document.documentElement.dataset.desktop = ''
 
-// Only the public web root shows the site. /app resumes the last view, and
-// shortcuts, notification links and auth callbacks still boot the app directly.
-const Website = !import.meta.env.VITE_DESKTOP && location.pathname === '/' && !isStandalone()
-  && !location.search && !location.hash.includes('=') && !location.hash.startsWith('#exam-') && navigator.onLine
-  ? lazy(() => import('./components/landing-page')) : null
-if (Website) {
-  document.documentElement.dataset.surface = 'paper'
-  document.documentElement.dataset.accent = 'blue'
-} else {
-  applyAppearance()
-}
-if (import.meta.env.VITE_DESKTOP) await import("./lib/desktop")
-else if (!Website) {
-  void registerPwa()
-  watchForUpdates()
-  trackKeyboard()
-}
-
-// Reach the database a round trip sooner on the first sync after launch.
-if (!Website && import.meta.env.VITE_SUPABASE_URL) {
-  document.head.append(Object.assign(document.createElement('link'), { rel: 'preconnect', href: import.meta.env.VITE_SUPABASE_URL, crossOrigin: 'anonymous' }))
-}
-
-// Match the phone's status bar to the current surface and light/dark theme.
-const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-const syncThemeColor = () => {
-  const background = getComputedStyle(document.documentElement).getPropertyValue('--background').trim()
-  if (themeColor) themeColor.content = background
-  document.documentElement.style.background = background
-  if (Website) return
-  try { localStorage.setItem('focal:boot-background', background) } catch { /* The next launch uses the default. */ }
-}
-syncThemeColor()
-new MutationObserver(syncThemeColor).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-surface'] })
-
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <ThemeProvider attribute="class" defaultTheme="light">
-      <AppErrorBoundary>
-        {Website ? <Suspense fallback={<div className="boot" aria-hidden>focal.</div>}><Website /></Suspense> : <App />}
-      </AppErrorBoundary>
-    </ThemeProvider>
-  </StrictMode>,
-)
-
-// Give startup and sync time to settle, then warm two common next stops instead of every optional page.
-const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
-if (!Website && !connection?.saveData && !/2g|3g/.test(connection?.effectiveType ?? '')) {
-  const pages = Object.values(import.meta.glob(['./components/calendar-page.tsx', './components/study-timer-page.tsx']))
-  const idle = (next: () => void) => 'requestIdleCallback' in window ? requestIdleCallback(next) : setTimeout(next, 500)
-  const warm = () => {
-    if (document.hidden) return
-    const load = pages.shift()
-    if (load) void load().catch(() => undefined).finally(() => idle(warm))
+async function start() {
+  // Only the public web root shows the site. /app resumes the last view, and
+  // shortcuts, notification links and auth callbacks still boot the app directly.
+  let Website: ComponentType | undefined
+  if (!import.meta.env.VITE_DESKTOP && location.pathname === '/' && !isStandalone()
+    && !location.search && !location.hash.includes('=') && !location.hash.startsWith('#exam-') && navigator.onLine) {
+    try {
+      Website = (await import('./components/landing-page')).default
+    } catch {
+      // The cached app shell can still launch if the site JS or CSS is unreachable.
+    }
   }
-  setTimeout(() => idle(warm), 8000)
+  if (Website) {
+    document.documentElement.dataset.surface = 'paper'
+    document.documentElement.dataset.accent = 'blue'
+  } else {
+    applyAppearance()
+  }
+  if (import.meta.env.VITE_DESKTOP) await import("./lib/desktop")
+  else if (!Website) {
+    void registerPwa()
+    watchForUpdates()
+    trackKeyboard()
+  }
+
+  // Reach the database a round trip sooner on the first sync after launch.
+  if (!Website && import.meta.env.VITE_SUPABASE_URL) {
+    document.head.append(Object.assign(document.createElement('link'), { rel: 'preconnect', href: import.meta.env.VITE_SUPABASE_URL, crossOrigin: 'anonymous' }))
+  }
+
+  // Match the phone's status bar to the current surface and light/dark theme.
+  const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+  const syncThemeColor = () => {
+    const background = getComputedStyle(document.documentElement).getPropertyValue('--background').trim()
+    if (themeColor) themeColor.content = background
+    document.documentElement.style.background = background
+    if (Website) return
+    try { localStorage.setItem('focal:boot-background', background) } catch { /* The next launch uses the default. */ }
+  }
+  syncThemeColor()
+  new MutationObserver(syncThemeColor).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-surface'] })
+
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <ThemeProvider attribute="class" defaultTheme="light">
+        <AppErrorBoundary>
+          {Website ? <Website /> : <App />}
+        </AppErrorBoundary>
+      </ThemeProvider>
+    </StrictMode>,
+  )
+
+  // Give startup and sync time to settle, then warm two common next stops instead of every optional page.
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
+  if (!Website && !connection?.saveData && !/2g|3g/.test(connection?.effectiveType ?? '')) {
+    const pages = Object.values(import.meta.glob(['./components/calendar-page.tsx', './components/study-timer-page.tsx']))
+    const idle = (next: () => void) => 'requestIdleCallback' in window ? requestIdleCallback(next) : setTimeout(next, 500)
+    const warm = () => {
+      if (document.hidden) return
+      const load = pages.shift()
+      if (load) void load().catch(() => undefined).finally(() => idle(warm))
+    }
+    setTimeout(() => idle(warm), 8000)
+  }
 }
+
+void start()

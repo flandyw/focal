@@ -40,7 +40,7 @@ export type AtarModel = {
   /** Target minus estimated ATAR; negative once above target. */
   gap: number | null
   aggregateGap: number | null
-  targetPath: { steps: { name: string; points: number }[]; reachable: boolean } | null
+  targetPath: { steps: { id: string; name: string; score: number; points: number }[]; reachable: boolean } | null
   /** ATAR with every Focal estimate at the low/high end of its likely range; null without a Focal range. */
   range: { low: string; high: string; lowAtar: number | null; highAtar: number | null } | null
 }
@@ -157,7 +157,7 @@ export function buildAtarModel({ data, references, scaling, rows, year, target =
     targetPath = {
       reachable,
       steps: reachable ? [...scores].flatMap(([item, score]) => score > item.rawScore!
-        ? [{ name: item.study!.studyName, points: score - item.rawScore! }] : []) : [],
+        ? [{ id: item.row.id, name: item.study!.studyName, score, points: score - item.rawScore! }] : []) : [],
     }
   }
   return {
@@ -181,7 +181,7 @@ export function buildAtarHistory(input: Omit<Parameters<typeof buildAtarModel>[0
     const atar = item.atarLabel.trim() ? Number(item.atarLabel) : NaN
     return Number.isFinite(timestamp) && item.aggregate !== null ? [{ timestamp, atar: Number.isFinite(atar) ? atar : null, aggregate: item.aggregate, kind: "saved", label: item.atarLabel, name: item.name }] : []
   })
-  const current = buildAtarModel(input)
+  const current = buildAtarModel({ ...input, target: null })
   // Only dates of attempts that count as evidence; excluded attempts would plot as flat "re-estimates".
   const dates = [...new Set(current.rows.flatMap((item) => item.source === "focal" && item.prediction ? item.prediction.evidence.map((evidence) => evidence.attempt.completedAt) : []))].toSorted()
   // shortcut: one full model per practice date (O(dates × rows)); fine for a student's paper count.

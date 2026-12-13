@@ -1,69 +1,77 @@
 import { useState } from "react"
-import { Check, Circle, Target } from "lucide-react"
-import { Meter } from "../workspace-layout"
+import { Check, Target } from "lucide-react"
+import { Button } from "../ui/button"
 import { Input } from "../ui/input"
 import { Label } from "../ui/label"
+import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover"
 import { isEnglishStudy } from "../../lib/atar"
 import type { AtarModel } from "../../lib/atar-model"
+import { ConversionChart } from "./atar-charts"
 
-/** The answer first: the estimate, how sure it is, and the distance to the target. */
-export function AtarSummary({ model, onTargetChange }: { model: AtarModel; onTargetChange: (target: number | null) => void }) {
-  const { estimate, results, year } = model
+export function AtarSummary({ model, onTargetChange, onTryPath }: {
+  model: AtarModel
+  onTargetChange: (target: number | null) => void
+  onTryPath: () => void
+}) {
+  const { estimate, results, range, target, targetAggregate, targetPath, gap, aggregateGap } = model
   const hasEnglish = results.some((result) => isEnglishStudy(result.code))
-  const missingScores = Math.max(hasEnglish ? 0 : 1, 4 - results.length)
-  const emptyGuidance = missingScores
-    ? `Score ${missingScores} more ${missingScores === 1 ? "study" : "studies"}${hasEnglish ? "" : " including English"} below to get an estimate.`
-    : "These studies do not form an eligible VTAC combination. Add a study from another study area."
-  const requirements = [
-    { label: "Four or more studies with a score", met: results.length >= 4 },
-    { label: "An English-group study", met: hasEnglish },
-  ]
-
+  const missing = Math.max(hasEnglish ? 0 : 1, 4 - results.length)
   return (
-    <section aria-label="Estimated ATAR" className="grid min-w-0 items-center gap-5 rounded-xl border border-border bg-muted/50 p-5 sm:p-7 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,21rem)]">
-      <div className="min-w-0">
-        <p className="font-heading text-base font-medium text-muted-foreground">Estimated ATAR</p>
-        {estimate
-          ? <p className="mt-1 font-heading text-primary text-6xl leading-none font-semibold tracking-tight tabular-nums sm:text-7xl">{estimate.atarLabel}</p>
-          : <p className="mt-2 focal-section-title tracking-tight">Build your estimate</p>}
-        <p className="mt-3 text-sm text-muted-foreground tabular-nums text-pretty">
-          {estimate ? `Aggregate ${estimate.aggregate.toFixed(2)} · ${year} conversion${model.range ? ` · likely ${model.range.low}–${model.range.high}` : ""}` : emptyGuidance}
-        </p>
-        {estimate ? null : (
-          <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-            {requirements.map((item) => (
-              <li key={item.label} className={`flex items-center gap-2 ${item.met ? "" : "text-muted-foreground"}`}>
-                {item.met ? <Check className="size-4 text-primary" aria-hidden /> : <Circle className="size-4" aria-hidden />}
-                {item.label}<span className="sr-only">{item.met ? " (met)" : " (not yet met)"}</span>
-              </li>
-            ))}
-          </ul>
+    <section aria-label="Estimated ATAR" className="grid min-w-0 items-center gap-5 rounded-lg border bg-card p-4 tabular-nums @xl/atar:grid-cols-2 @xl/atar:p-5 @[54rem]/atar:grid-cols-[1fr_1.6fr_1.15fr]">
+      <div className="grid min-w-0 gap-1">
+        <h2 className="text-sm font-medium text-muted-foreground">Estimated ATAR</h2>
+        {estimate ? (
+          <>
+            <p className="font-heading text-5xl leading-tight tracking-tight text-primary @4xl/atar:text-6xl" aria-live="polite">{estimate.atarLabel}</p>
+            <p className="text-sm text-muted-foreground">Aggregate <strong className="font-semibold text-foreground">{estimate.aggregate.toFixed(2)}</strong></p>
+            {range ? <p className="text-xs text-muted-foreground">Likely {range.low}–{range.high}</p> : null}
+          </>
+        ) : (
+          <>
+            <p className="flex items-baseline gap-1.5 text-sm text-muted-foreground"><strong className="focal-stat-value text-primary">{results.length}</strong> {results.length === 1 ? "study" : "studies"} scored</p>
+            <div aria-hidden className="my-1 flex gap-1">{[1, 2, 3, 4].map((n) => <span key={n} className={`h-1.5 flex-1 rounded-full ${n <= results.length ? "bg-primary" : "bg-muted"}`} />)}</div>
+            <p className="text-sm text-muted-foreground text-pretty">
+              {missing ? `Score ${missing} more ${missing === 1 ? "study" : "studies"}${hasEnglish ? "" : missing === 1 ? " from the English group" : ", including an English study"}.`
+                : "Add a study from another area for an eligible combination."}
+            </p>
+          </>
         )}
       </div>
-      <div className="grid min-w-0 gap-3 rounded-lg border bg-card p-4">
-        {estimate && model.target !== null ? (
-          <div className="grid w-full gap-1 max-w-full" role="img" aria-label={`Estimate ${estimate.atarLabel} against a target of ${model.target.toFixed(2)}`}>
-            {/* A censored estimate ("<30.00") has no number to draw. */}
-            {estimate.atar !== null ? <Meter value={estimate.atar} max={model.target} className="h-2" barClassName={model.gap !== null && model.gap <= 0 ? "bg-success" : undefined} /> : null}
-            <span className="flex justify-between text-xs text-muted-foreground tabular-nums"><span>{estimate.atarLabel}</span><span>Target {model.target.toFixed(2)}</span></span>
-          </div>
-        ) : null}
-        <div className="flex flex-wrap items-center gap-3 justify-between">
-          <Label htmlFor="atar-target" className="inline-flex items-center gap-1.5"><Target aria-hidden className="size-4 text-muted-foreground" />Target ATAR</Label>
-          <AtarTargetInput key={String(model.target)} id="atar-target" target={model.target} onTargetChange={onTargetChange} />
+      <ConversionChart year={model.year} aggregate={estimate?.aggregate} atar={estimate?.atar} target={target} />
+      <div className="grid min-w-0 gap-2 @xl/atar:col-start-2 @xl/atar:row-start-1 @[54rem]/atar:col-start-3 @[54rem]/atar:border-l @[54rem]/atar:pl-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Label htmlFor="atar-target" className="inline-flex items-center gap-1.5"><Target aria-hidden className="size-4 text-primary" />Target ATAR</Label>
+          <AtarTargetInput key={String(target)} id="atar-target" target={target} onTargetChange={onTargetChange} />
         </div>
-        <p className="max-w-xs text-sm text-muted-foreground tabular-nums text-pretty" aria-live="polite">
-          {model.target === null ? "Your target also appears in Goals."
-            : model.gap === null ? `Target ${model.target.toFixed(2)}${model.targetAggregate !== null ? ` needs an aggregate of ${model.targetAggregate.toFixed(2)}` : ""}.`
-            : model.gap > 0 ? <><span className="font-medium text-foreground">{model.gap.toFixed(2)} below target.</span>{model.aggregateGap !== null ? ` ${model.aggregateGap.toFixed(2)} more aggregate needed (${model.targetAggregate!.toFixed(2)}).` : ""}</>
-            : model.gap === 0 ? <span className="font-medium text-foreground">Target reached.</span>
-            : <span className="font-medium text-foreground">Above target by {Math.abs(model.gap).toFixed(2)}.</span>}
-          {model.targetPath ? <span className="mt-1 block">
-            {model.targetPath.reachable
-              ? `Reachable with ${new Intl.ListFormat("en", { style: "long", type: "conjunction" }).format(model.targetPath.steps.map((step) => `+${step.points} in ${step.name}`))}.`
-              : "The target isn't reachable with the studies scored so far, even with study scores of 50."}
-          </span> : null}
-        </p>
+        {target === null ? (
+          <>
+            <div className="flex flex-wrap gap-1.5">
+              {[80, 90, 95, 99].map((value) => <Button key={value} size="sm" variant="outline" className="flex-1" onClick={() => onTargetChange(value)}>{value}</Button>)}
+            </div>
+            <p className="text-xs text-muted-foreground">This target syncs with Goals.</p>
+          </>
+        ) : (
+          <div className="grid gap-1 text-sm text-muted-foreground">
+            {gap !== null && gap <= 0 ? (
+              <p className="flex items-center gap-1 font-medium text-success"><Check className="size-4" />{gap === 0 ? "Target reached" : `${Math.abs(gap).toFixed(2)} above target`}</p>
+            ) : gap !== null ? <p className="font-medium text-foreground">{gap.toFixed(2)} below target</p> : null}
+            {targetAggregate !== null && target >= 30 ? (
+              <p className="text-xs">{aggregateGap !== null && aggregateGap > 0 ? `${aggregateGap.toFixed(2)} more aggregate points to reach ` : "Target aggregate "}{targetAggregate.toFixed(2)}</p>
+            ) : <p className="text-xs">The conversion table starts at ATAR 30.</p>}
+            {targetPath && target >= 30 ? targetPath.reachable ? (
+              <Popover>
+                <PopoverTrigger render={<Button size="sm" className="mt-1 h-auto w-fit max-w-full py-1.5 whitespace-normal" variant="secondary" />}>See scores to reach target</PopoverTrigger>
+                <PopoverContent align="end" className="max-w-[calc(100vw-2rem)] p-4">
+                  <p className="font-medium">One way to reach {target.toFixed(2)}</p>
+                  <ul className="grid max-h-52 gap-2 overflow-auto">
+                    {targetPath.steps.map((step) => <li className="flex justify-between gap-2" key={step.id}><span>{step.name}</span><span className="shrink-0 font-medium text-primary tabular-nums">{step.score} (+{step.points})</span></li>)}
+                  </ul>
+                  <Button size="sm" onClick={onTryPath}>Try as manual scores</Button>
+                </PopoverContent>
+              </Popover>
+            ) : <p className="text-xs">This target is out of reach with the studies scored so far.</p> : null}
+          </div>
+        )}
       </div>
     </section>
   )
@@ -81,7 +89,7 @@ function AtarTargetInput({ id, target, onTargetChange }: { id: string; target: n
     <>
       <Input
         id={id}
-        className="w-24 text-right tabular-nums"
+        className="w-26 px-2 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         type="number"
         inputMode="decimal"
         min="1"

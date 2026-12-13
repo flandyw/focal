@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react"
+import { useDeferredValue, useMemo, useRef, useState } from "react"
+import { useInView } from "framer-motion"
 import { toast } from "sonner"
 import { Save } from "lucide-react"
 import { Button } from "./ui/button"
@@ -12,7 +13,7 @@ import { AtarSummary } from "./atar/atar-summary"
 import { AtarScenariosCard } from "./atar/atar-scenarios-card"
 import { AtarWidgetCard } from "./atar/atar-widget-card"
 import { macDesktop } from "../lib/widgets"
-import { AtarTrendCard } from "./atar/atar-charts"
+import { AtarTrendCard, StudyBreakdown } from "./atar/atar-charts"
 import { atarYears, buildAtarHistory, buildAtarModel, subjectAtarRows } from "../lib/atar-model"
 import type { AppData, AssessmentReference, AtarEstimatorRow, SavedAtarEstimate } from "../lib/exam-data"
 import { atarScalingReference, normaliseScalingStudyName, type ScalingReference } from "../lib/scaling"
@@ -45,6 +46,8 @@ export function AtarEstimator({
   onTargetChange: (target: number | null) => void
   onLockScore: (subject: string, score: number | null) => void
 }) {
+  const summary = useRef<HTMLDivElement>(null)
+  const summaryVisible = useInView(summary, { initial: true })
   const years = useMemo(() => atarYears(scalingReferences), [scalingReferences])
   // Reopen on the newest saved scenario, the same one the widget shows by default.
   const [latest] = useState(() => savedEstimates.toSorted((first, second) => second.savedAt.localeCompare(first.savedAt))[0])
@@ -64,14 +67,43 @@ export function AtarEstimator({
   })
 
   const model = useMemo(() => buildAtarModel({ data, references, scaling: scalingReferences, rows, year }), [data, references, scalingReferences, rows, year])
-  const history = useMemo(() => buildAtarHistory({ data, references, scaling: scalingReferences, rows, year }), [data, references, scalingReferences, rows, year])
+  const historyRows = useDeferredValue(rows)
+  const history = useMemo(() => buildAtarHistory({ data, references, scaling: scalingReferences, rows: historyRows, year }), [data, references, scalingReferences, historyRows, year])
   const estimate = model.estimate
+  const blanks = model.rows.filter((item) => item.issue === "blank" || (item.issue === "no-estimate" && !item.prediction))
 
   const [saveOpen, setSaveOpen] = useState(false)
   const [scenarioName, setScenarioName] = useState("")
 
+  function addStudy() {
+    const row = newRow()
+    setRows((current) => [...current, row])
+    requestAnimationFrame(() => document.getElementById(`atar-study-${row.id}`)?.focus())
+  }
+
   function updateRow(id: string, patch: Partial<Row>) {
     setRows((current) => current.map((row) => row.id === id ? { ...row, ...patch } : row))
+  }
+
+  function tryScores(scores: Map<string, number>) {
+    const original = new Map<Row, Row>()
+    const next = rows.map((row) => {
+      const score = scores.get(row.id)
+      if (score === undefined) return row
+      const updated = { ...row, raw: String(score), usePrediction: false }
+      original.set(updated, row)
+      return updated
+    })
+    setRows(next)
+    toast("Manual scores applied", {
+      duration: 8000,
+      // Only restore rows that haven't since been edited or replaced by another scenario.
+      action: { label: "Undo", onClick: () => setRows((current) => current.map((row) => original.get(row) ?? row)) },
+    })
+  }
+
+  function tryTargetPath() {
+    tryScores(new Map(model.targetPath?.steps.map((step) => [step.id, step.score])))
   }
 
   function saveEstimate() {
@@ -102,6 +134,7 @@ export function AtarEstimator({
   }
 
   function loadEstimate(saved: SavedAtarEstimate) {
+    summary.current?.scrollIntoView({ block: "start" })
     setYear(saved.year)
     setRows(saved.rows.map((row) => ({ ...row })))
     const count = saved.rows.filter((row) => row.code).length
@@ -109,7 +142,7 @@ export function AtarEstimator({
   }
 
   return (
-    <div className="grid gap-5">
+    <div className="@container/atar grid min-w-0 grid-cols-1 gap-4">
       <PageHeader title="ATAR calculator">
         <Select value={String(year)} onValueChange={(value) => setYear(Number(value))}>
           <SelectTrigger className="w-32" aria-label="VTAC report year"><SelectValue>{year} VTAC</SelectValue></SelectTrigger>
@@ -117,7 +150,7 @@ export function AtarEstimator({
         </Select>
         <Popover open={saveOpen} onOpenChange={(open) => { setSaveOpen(open); if (!open) setScenarioName("") }}>
           <PopoverTrigger render={<Button disabled={!estimate} />}><Save />Save scenario</PopoverTrigger>
-          <PopoverContent align="end" className="w-72">
+          <PopoverContent align="end" className="w-72 max-w-[calc(100vw-2rem)]">
             <form className="grid gap-3" onSubmit={(event) => { event.preventDefault(); saveEstimate() }}>
               <div className="grid gap-1.5">
                 <Label htmlFor="atar-scenario-name">Scenario name <span className="font-normal text-muted-foreground">(optional)</span></Label>
@@ -132,27 +165,32 @@ export function AtarEstimator({
         </Popover>
       </PageHeader>
 
-      <AtarSummary model={model} onTargetChange={onTargetChange} />
-      <AtarStudiesCard
-        model={model}
-        studies={studies}
-        subjects={data.subjects}
-        unscaledSubjects={data.subjects.filter((subject) => !matches(subject))}
-        onUpdate={updateRow}
-        onLock={onLockScore}
-        onAdd={() => setRows((current) => [...current, newRow()])}
-        onRemove={(id) => setRows((current) => current.filter((row) => row.id !== id))}
-        onLogPractice={onLogPractice}
-      />
-      <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div ref={summary} className="min-w-0 scroll-mt-16">
+        <AtarSummary model={model} onTargetChange={onTargetChange} onTryPath={tryTargetPath} />
+      </div>
+      <div className="grid min-w-0 grid-cols-1 items-start gap-4 @[58rem]/atar:grid-cols-[minmax(0,1.9fr)_minmax(20rem,1fr)]">
+        <AtarStudiesCard
+          model={model}
+          showEstimate={!summaryVisible}
+          studies={studies}
+          subjects={data.subjects}
+          unscaledSubjects={data.subjects.filter((subject) => !matches(subject))}
+          onUpdate={updateRow}
+          onLock={onLockScore}
+          onAdd={addStudy}
+          onRemove={(id) => setRows((current) => current.filter((row) => row.id !== id))}
+          onLogPractice={onLogPractice}
+        />
+        <div className="grid min-w-0 grid-cols-1 gap-4 @[58rem]/atar:col-start-2 @[58rem]/atar:row-span-2">
+          <StudyBreakdown model={model} blanks={blanks.length} onFill={(score) => tryScores(new Map(blanks.map((item) => [item.row.id, score])))} />
+          <AtarScenariosCard saved={savedEstimates} currentEstimate={estimate} currentYear={year} onLoad={loadEstimate} onRename={renameEstimate} onDelete={deleteEstimate} />
+        </div>
         <AtarTrendCard history={history} target={model.target} />
-        <AtarScenariosCard saved={savedEstimates} currentEstimate={estimate} currentYear={year} onLoad={loadEstimate} onRename={renameEstimate} onDelete={deleteEstimate} />
       </div>
       {macDesktop() ? <AtarWidgetCard saved={savedEstimates} onLoad={loadEstimate} /> : null}
 
       <p className="max-w-[80ch] text-xs leading-relaxed text-muted-foreground">
-        Historical estimate only. Uses VTAC&apos;s published aggregate bands for {year}; scaling is interpolated from published raw scores of 20–50, so lower scores have no reference here. VTAC recalculates both each year, and course eligibility depends on prerequisites and selection requirements.{" "}
-        {estimate ? <a className="underline underline-offset-4 hover:text-foreground" href={estimate.reference.fullTableUrl} target="_blank" rel="noreferrer">View the {year} table</a> : null}
+        Estimates use {year} VTAC aggregate bands and interpolated scaling for raw scores of 20–50. VTAC recalculates both each year. Course eligibility also depends on prerequisites and selection requirements.
       </p>
     </div>
   )

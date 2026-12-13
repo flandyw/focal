@@ -93,7 +93,7 @@ export function registerPwa() {
   return registration
 }
 
-// The shell opens from cache, so check after launch, on resume, and every 30 min, at most every 5 min so app-switching
+// Check after launch, on resume, and every 30 min, at most every 5 min so app-switching
 // doesn't refetch the shell; the service worker caches a new version before this reports it.
 export function watchForUpdates() {
   if (!import.meta.env.PROD || import.meta.env.VITE_DESKTOP) return
@@ -120,11 +120,21 @@ export function watchForUpdates() {
   setInterval(() => void check(), 30 * 60_000)
 }
 
-// Through the service worker, "/" swaps in the newest shell and caches its chunks first; a plain reload would reopen the cached old shell.
-export async function reloadToLatest(path?: string) {
-  if (!import.meta.env.VITE_DESKTOP) await fetch("/", { cache: "no-store", signal: AbortSignal.timeout(10_000) }).catch(() => undefined)
-  if (path) location.assign(path)
-  else location.reload()
+// A missing page chunk is cached as a failed import for the lifetime of the document.
+// Verify the replacement before leaving the current page, especially on flaky mobile networks.
+export async function prepareReload() {
+  if (import.meta.env.VITE_DESKTOP) return true
+  try {
+    const response = await fetch("/", { cache: "no-store", signal: AbortSignal.timeout(10_000) })
+    return response.ok && (await response.text()).includes('id="root"')
+  } catch {
+    return false
+  }
+}
+
+export async function reloadToLatest() {
+  if (await prepareReload()) location.reload()
+  else toast.error("Couldn’t reach Focal. Check your connection and try again.")
 }
 
 export function timerNotificationHelp() {

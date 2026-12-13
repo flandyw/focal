@@ -1,42 +1,66 @@
 import { Component, type ErrorInfo, type ReactNode } from "react"
 import { Button } from "./ui/button"
 import { downloadAppData } from "../lib/storage"
-import { reloadToLatest } from "../lib/pwa"
+import { FocalMark } from "./focal-mark"
+import { ArrowRight, RefreshCw, WifiOff } from "lucide-react"
+import { prepareReload } from "../lib/pwa"
 import { pendingPath } from "../app/use-app-route"
 
 const LOAD_ERROR = /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS|Loading chunk .+ failed/i
 const RELOAD_KEY = "examtrack:deployment-reload:v1"
 
-let updating = false
-
-// A page's code from the previous deploy is gone: reload into the new version once per build, so a real outage can't loop.
-function updateInPlace(error: Error) {
-  if (updating) return true
-  if (!LOAD_ERROR.test(error.message) || !navigator.onLine) return false
-  try {
-    if (sessionStorage.getItem(RELOAD_KEY) === import.meta.url) return false
-    sessionStorage.setItem(RELOAD_KEY, import.meta.url)
-  } catch {
-    return false
-  }
-  updating = true
-  // After this commit, so App's unmount saves first.
-  setTimeout(() => void reloadToLatest(pendingPath))
-  return true
-}
-
 type ErrorBoundaryProps = { children: ReactNode }
-type ErrorBoundaryState = { error: Error | null; updating: boolean; backupError: string | null; exporting: boolean }
+type ErrorBoundaryState = { error: Error | null; updating: boolean; offline: boolean; backupError: string | null; exporting: boolean }
 
 export class AppErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
-  state: ErrorBoundaryState = { error: null, updating: false, backupError: null, exporting: false }
+  state: ErrorBoundaryState = { error: null, updating: false, offline: false, backupError: null, exporting: false }
+  private destination?: string
+  private reloading = false
 
   static getDerivedStateFromError(error: Error): Partial<ErrorBoundaryState> {
-    return { error, backupError: null, updating: updateInPlace(error) }
+    return { error, backupError: null, updating: LOAD_ERROR.test(error.message) }
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error(error, info.componentStack)
+    if (!LOAD_ERROR.test(error.message)) return
+    this.destination = pendingPath
+    window.addEventListener("online", this.reconnect)
+    window.addEventListener("offline", this.disconnect)
+    void this.recover()
+  }
+
+  componentWillUnmount() {
+    window.removeEventListener("online", this.reconnect)
+    window.removeEventListener("offline", this.disconnect)
+  }
+
+  private disconnect = () => this.setState({ offline: true, updating: false })
+  private reconnect = () => void this.recover(true)
+
+  private recover = async (manual = false) => {
+    if (this.reloading || this.exporting) return
+    if (!navigator.onLine) return this.disconnect()
+    this.reloading = true
+    this.setState({ updating: true, offline: false })
+    if (await prepareReload()) {
+      // A transient outage must not disable recovery for every subsequent deployment in this tab.
+      let allowed = manual
+      try {
+        const last = Number(sessionStorage.getItem(RELOAD_KEY))
+        allowed ||= !last || Date.now() - last > 60_000
+        if (allowed) sessionStorage.setItem(RELOAD_KEY, String(Date.now()))
+      } catch {
+        allowed = manual
+      }
+      if (allowed) {
+        if (this.destination) location.replace(this.destination)
+        else location.reload()
+        return
+      }
+    }
+    this.reloading = false
+    this.setState({ updating: false, offline: !navigator.onLine })
   }
 
   private exporting = false
@@ -58,33 +82,35 @@ export class AppErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundar
     }
   }
 
-  private reload = () => {
-    this.setState({ updating: true })
-    void reloadToLatest(this.state.error && LOAD_ERROR.test(this.state.error.message) ? pendingPath : undefined)
-  }
-
   render() {
-    if (!this.state.error) return this.props.children
-    if (this.state.updating) return <p role="status" className="grid min-h-dvh place-content-center p-6 text-sm text-muted-foreground">Loading the latest Focal…</p>
-    const loadError = LOAD_ERROR.test(this.state.error.message)
+    const { error, updating, offline, exporting, backupError } = this.state
+    if (!error) return this.props.children
+    const loadError = LOAD_ERROR.test(error.message)
     return (
-      <div role="alert" className="grid min-h-dvh place-content-center gap-4 p-6 text-center">
-        <div className="grid gap-2">
-          <h1 className="text-lg font-semibold">{loadError ? "Couldn’t load this page" : "Something went wrong"}</h1>
-          <p className="max-w-md text-sm text-muted-foreground">
-            {loadError
-              ? "Focal might have just updated, or your connection dropped out. Check your internet and hit Reload to grab the latest version. You can also export a backup below."
-              : "Focal ran into an unexpected snag. Your study data is stored safely on this device, and you can export a backup before reloading."}
-          </p>
-          {!loadError ? <pre className="max-w-md overflow-auto rounded-md bg-muted p-3 text-left text-xs text-muted-foreground">{this.state.error.message}</pre> : null}
+      <main className="grid min-h-dvh place-items-center px-6 py-12">
+        <div className="grid w-full max-w-sm justify-items-center gap-5 text-center">
+          {offline ? <WifiOff aria-hidden className="size-9 text-muted-foreground" /> : <FocalMark className="size-11 text-primary" />}
+          {updating ? <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+            <RefreshCw aria-hidden className="size-4 motion-safe:animate-spin" />Checking for updates…
+          </p> : <>
+            <div role="alert" className="grid gap-2">
+              <h1 className="text-xl font-semibold tracking-tight">{offline ? "You’re offline" : loadError ? "This page isn’t ready" : "Something went wrong"}</h1>
+              <p className="text-sm leading-relaxed text-muted-foreground">{offline
+                ? "This page needs a connection. Focal will try again when you’re back online."
+                : loadError ? "Focal couldn’t get the latest version of this page. Try again in a moment."
+                : "Reload Focal or export a copy of your study data before continuing."}</p>
+            </div>
+            {backupError && <p role="alert" className="text-sm text-destructive">{backupError}</p>}
+            <div className="grid w-full gap-2">
+              <Button size="lg" disabled={exporting} onClick={() => loadError ? void this.recover(true) : location.reload()}><RefreshCw />{loadError ? "Try again" : "Reload"}</Button>
+              {loadError && (this.destination ?? location.pathname) !== "/today" && <Button size="lg" variant="outline" disabled={exporting} onClick={() => location.replace("/today")}>Go to Today<ArrowRight /></Button>}
+              {!loadError && <Button variant="outline" onClick={() => this.setState({ error: null })}>Try again</Button>}
+              <Button variant="ghost" className="text-muted-foreground" disabled={exporting} onClick={this.exportBackup}>{exporting ? "Exporting…" : "Export backup"}</Button>
+            </div>
+            {!loadError && <details className="w-full text-sm text-muted-foreground"><summary>Technical details</summary><pre className="mt-2 overflow-auto text-left text-xs">{error.message}</pre></details>}
+          </>}
         </div>
-        {this.state.backupError ? <p role="alert" className="text-sm text-destructive">{this.state.backupError}</p> : null}
-        <div className="flex flex-wrap justify-center gap-2">
-          {!loadError ? <Button variant="outline" onClick={() => this.setState({ error: null })}>Try again</Button> : null}
-          <Button variant="outline" disabled={this.state.exporting} onClick={this.exportBackup}>{this.state.exporting ? "Exporting…" : "Export backup"}</Button>
-          <Button onClick={this.reload}>Reload</Button>
-        </div>
-      </div>
+      </main>
     )
   }
 }

@@ -1,3 +1,4 @@
+import { TodayPage } from "./components/today-page"
 import { setSubjects, setSubjectCompletion, setSubjectStudyScore, completeSubjectYear, currentSubjectWork } from "./lib/subject-completion"
 import { isPaused, isRunning, isPlanned, studySessionSubjects } from "./lib/sync/sessionContract"
 import { continuableToday } from "./lib/day-plan"
@@ -144,7 +145,6 @@ const ONBOARDED_KEY = "examtrack:onboarded:v1"
 type Sheet = { kind: "exam" } | { kind: "mistake"; attemptId: string | null } | { kind: "marking"; attemptId: string } | { kind: "sac"; record: SacRecord } | null
 const skillFilterSearch = (filter = "all") => filter === "all" ? "" : `?${new URLSearchParams({ filter })}`
 const SubjectOverview = lazy(() => import("./components/subject-overview").then((module) => ({ default: module.SubjectOverview })))
-const TodayPage = lazy(() => import("./components/today-page").then((module) => ({ default: module.TodayPage })))
 const CalendarPage = lazy(() =>
   import("./components/calendar-page").then((module) => ({ default: module.CalendarPage })),
 )

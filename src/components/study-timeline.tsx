@@ -10,7 +10,7 @@ import { Input } from "./ui/input"
 import { NativeSelect, NativeSelectOption } from "./ui/native-select"
 import { continuableToday, sessionBlocks, sessionItem, sessionsOnDay } from "../lib/day-plan"
 import { isPaused, isRunning, studySessionSubjectSpans, type SubjectSwitch } from "../lib/sync/sessionContract"
-import { subjectNameFor } from "../lib/class-timetable"
+import { periodSubjectName, subjectNameFor } from "../lib/class-timetable"
 import { localDate } from "../lib/local-date"
 import { studySubjectId, studySubjectOptions, subjectColor } from "../lib/studySubjects"
 import { VCE_SUBJECTS, type CalendarEvent, type TimetablePeriod } from "../lib/types"
@@ -192,7 +192,10 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
       const start = parseHhmm(period.startTime)
       const end = parseHhmm(period.endTime)
       const title = period.subject || period.period
-      if (end > start) out.push({ key: `class-${index}`, start, end, period, tone: "class", title: `${title} (class)`, short: title.slice(0, 3) })
+      if (end > start) {
+        const subject = periodSubjectName(period)
+        out.push({ key: `class-${index}`, start, end, period, tone: "class", title: `${title} (class)`, short: title.slice(0, 3), subject: subject === title ? undefined : subject })
+      }
     }
     for (const event of events) {
       if (event.deleted_at) continue

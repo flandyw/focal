@@ -1,4 +1,4 @@
-import type { AppData } from "./exam-data"
+import { migrateTimetableConfig, type AppData } from "./exam-data"
 import { projectRows, rowsFromAppData, type AppRow, type Entity } from "./app-rows"
 import { mergeLearningWorkspace } from "./learning-workspace"
 import { announce, classifyFailure, openIndexedDb, requestResult, transactionDone, withFlushLock } from "./outbox"
@@ -499,6 +499,23 @@ async function rebaseOutbox(change: PendingRow, remote: AppliedRow | null): Prom
 }
 
 export function mergeConcurrentValue(entity: Entity, rowId: string, base: unknown, local: unknown, remote: unknown): unknown {
+  if (entity === "timetable_config" && isRecord(local) && isRecord(remote)) {
+    const left = migrateTimetableConfig(local)
+    const right = migrateTimetableConfig(remote)
+    if (left && right) {
+      // Holidays have no IDs. Keep additions from either side and honour removals from the common base.
+      const before = migrateTimetableConfig(base)?.holidays ?? []
+      const holidays = right.holidays.filter((item) => !before.some((old) => sameValue(old, item)) ||
+        left.holidays.some((other) => sameValue(other, item)))
+      for (const item of left.holidays) {
+        if (!before.some((old) => sameValue(old, item)) && !holidays.some((other) => sameValue(other, item))) holidays.push(item)
+      }
+      // Both devices can create the first timetable, one just to store a holiday.
+      const initial = left.entries.length && !right.entries.length ? left : right
+      const config = isRecord(base) ? mergeObject(base, local, remote) : initial
+      return { ...config, holidays: holidays.sort((a, b) => a.startDate.localeCompare(b.startDate)) }
+    }
+  }
   if (entity === "user_state" && isRecord(local) && isRecord(remote)) {
     const before = isRecord(base) ? base.value : undefined
     if (["subjects", "completedSubjects", "trackedExamIds", "completedExamIds"].includes(rowId) &&

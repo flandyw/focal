@@ -98,12 +98,16 @@ function suggestedStudy(blocks: Block[], today: boolean, past: boolean, now: num
   return { start, end: Math.min(start + 60, LAST_MINUTE) }
 }
 
+function timelineText(text: string) {
+  return text.toLowerCase().trim().replace(/(\d)\s+(am|pm)\b/g, "$1$2")
+}
+
 function timelineFilter(value: string, query: string, keywords: string[] = []) {
   // Keep the draft reachable with Enter even when nothing on this day matches.
   if (value === "add") return 0.5
   if (value.startsWith("log-")) return 0.25
-  const text = keywords.join(" ").toLowerCase()
-  const words = query.toLowerCase().trim().replace(/(\d)\s+(am|pm)\b/g, "$1$2").split(/\s+/)
+  const text = timelineText(keywords.join(" "))
+  const words = timelineText(query).split(/\s+/)
   return words.every((word) => text.includes(word)) ? 1 : 0
 }
 

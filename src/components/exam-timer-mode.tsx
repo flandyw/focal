@@ -136,7 +136,7 @@ function shouldShowPaper(subjectName: string, options: string[]) {
   return isTwoPaperMathematics(subjectName) || options.length === 0 || options.some((option) => /\b(?:exam|paper)\s*[12]\b/i.test(option))
 }
 
-export function ExamTimerMode({ progression, onProgressionChange, attempts, references, studies, preferredSubjects, initialExam, activeSession, saveStatus, syncAction, onLeave, onSessionChange, onSave }: ExamTimerModeProps) {
+export function ExamTimerMode({ progression, activeSubject, onProgressionChange, attempts, references, studies, preferredSubjects, initialExam, activeSession, saveStatus, syncAction, onLeave, onSessionChange, onSave }: ExamTimerModeProps) {
   const session = activeSession ?? null
   const now = useTickingNow(session && session.pausedAt === undefined ? 1000 : 30_000)
   const defaultSubject = initialExam?.subject ?? firstPreferredSubject(references.map((item) => item.studyName), preferredSubjects)
@@ -399,7 +399,7 @@ export function ExamTimerMode({ progression, onProgressionChange, attempts, refe
               </CardDescription>
             </CardHeader>
             <CardContent className="grid gap-5">
-              <ExamProgressionPanel compact progression={progression} onProgressionChange={onProgressionChange} attempts={attempts} subjects={preferredSubjects} onSelect={applySuggestion} />
+              <ExamProgressionPanel compact progression={progression} activeSubject={activeSubject} onProgressionChange={onProgressionChange} attempts={attempts} subjects={preferredSubjects} onSelect={applySuggestion} />
               {suggestions.length ? <section className="grid gap-2" aria-labelledby="official-suggestions-title">
                 <h3 id="official-suggestions-title" className="text-sm font-medium">VCAA papers</h3>
                 <div className="grid grid-cols-2 gap-2">

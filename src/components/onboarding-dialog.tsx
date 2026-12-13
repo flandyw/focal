@@ -59,10 +59,10 @@ export function OnboardingDialog({ subjects, selectedSubjects, completedSubjects
           {selectedSubjects.length > 0 && <div>
             <p role="status" className="text-xs font-medium text-muted-foreground">{selectedSubjects.length} selected · Saved automatically</p>
             <ul className="mt-1 divide-y">
-              {selectedSubjects.map((subject) => {
+              {selectedSubjects.toSorted((a, b) => Number(finished(a)) - Number(finished(b))).map((subject) => {
                 const completed = finished(subject)
-                return <li key={subject} className="flex items-center gap-2 py-1.5">
-                  <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: subjectColor(subject) }} />
+                return <li key={subject} className={`flex items-center gap-2 py-1.5 ${completed ? "text-muted-foreground" : ""}`}>
+                  <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: completed ? "currentColor" : subjectColor(subject) }} />
                   <span className="min-w-0 flex-1 wrap-anywhere font-medium">{subject}</span>
                   {completed && <Input key={subjectCompletionYears[subject]} className="w-20" aria-label={`Completion year for ${subject}`} type="number" min={1900} max={9999} defaultValue={subjectCompletionYears[subject]} onBlur={(event) => {
                     const next = Number(event.target.value)

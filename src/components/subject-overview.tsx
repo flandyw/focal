@@ -3,7 +3,7 @@ import { ArrowRight, ChartLine, CircleCheck, FileText, GraduationCap, ListChecks
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import { Button } from "./ui/button"
 import { ChartContainer, ChartTooltip } from "./ui/chart"
-import { count } from "../lib/utils"
+import { cn, count } from "../lib/utils"
 import { PageHeader } from "./page-header"
 import { AIOverview } from "./ai-overview"
 import { Delta, EmptyState, Meter, Panel, Ring, StatGrid, StatTile, WorkspacePage } from "./workspace-layout"
@@ -17,8 +17,9 @@ const percent = (attempt: ExamAttempt) => Math.round((attempt.rawScore / attempt
 const shortDate = (date: string) => parseISO(date).toLocaleDateString("en-AU", { day: "numeric", month: "short" })
 const mean = (values: number[]) => values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : null
 
-export function SubjectOverview({ subjects, onChoose, subject, attempts, learning, now, dueMistakes, onNavigate, onOpenSkills, onReview, onOpenAttempt, onLogExam }: {
+export function SubjectOverview({ subjects, activeSubject, onChoose, subject, attempts, learning, now, dueMistakes, onNavigate, onOpenSkills, onReview, onOpenAttempt, onLogExam }: {
   subjects: string[]
+  activeSubject: (name: string) => boolean
   onChoose: (name: string) => void
   subject: string
   attempts: ExamAttempt[]
@@ -66,11 +67,20 @@ export function SubjectOverview({ subjects, onChoose, subject, attempts, learnin
           {subjects.map((name) => {
             const papers = marked.filter((attempt) => subjectKey(attempt.subject) === subjectKey(name))
             const mark = mean(papers.map(percent))
-            const colour = subjectColor(name)
-            return <button key={name} className="group grid min-w-0 content-between gap-4 max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-center max-sm:gap-1 max-sm:py-3 rounded-lg border bg-card p-4 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring" onClick={() => onChoose(name)}>
-              <span className="flex items-center justify-between max-sm:col-start-2 max-sm:row-span-2 max-sm:row-start-1"><span aria-hidden className="size-2 rounded-full max-sm:hidden" style={{background:colour}}/><ArrowRight className="size-4 text-muted-foreground group-hover:text-primary" /></span>
-              <span className="flex items-center gap-2 font-heading text-base leading-tight wrap-anywhere max-sm:col-start-1"><span aria-hidden className="size-2 shrink-0 rounded-full sm:hidden" style={{background:colour}}/>{name}</span>
-              <span className="text-xs text-muted-foreground">{mark == null ? "No marked papers" : mark + "% avg · " + count(papers.length,"paper")}</span>
+            const completed = !activeSubject(name)
+            const indicator = completed
+              ? <CircleCheck aria-hidden className="size-4" />
+              : <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: subjectColor(name) }} />
+            return <button key={name} className={cn(
+              "group grid min-w-0 content-between gap-4 max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-center max-sm:gap-1 max-sm:py-3 rounded-lg border p-4 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
+              completed ? "border-border/60 bg-card/30 text-muted-foreground hover:text-foreground focus-visible:text-foreground" : "bg-card",
+            )} onClick={() => onChoose(name)}>
+              <span className="flex items-center justify-between max-sm:col-start-2 max-sm:row-span-2 max-sm:row-start-1">
+                <span className="flex max-sm:hidden">{indicator}</span>
+                <ArrowRight className="size-4 text-muted-foreground group-hover:text-primary" />
+              </span>
+              <span className="flex items-center gap-2 font-heading text-base leading-tight wrap-anywhere max-sm:col-start-1"><span className="flex shrink-0 sm:hidden">{indicator}</span>{name}</span>
+              <span className="text-xs text-muted-foreground">{completed ? "Completed" : mark == null ? "No marked papers" : mark + "% avg · " + count(papers.length,"paper")}</span>
             </button>
           })}
         </nav>

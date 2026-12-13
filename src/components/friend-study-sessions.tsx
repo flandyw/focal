@@ -61,7 +61,7 @@ export function FriendStudySessions({ userId, friends = [], sessions = [], compa
   const [invitees, setInvitees] = useState<string[]>([])
   const [confirmEnd, setConfirmEnd] = useState<Room | null>(null)
   const [task, setTask] = useState("")
-  const now = useTickingNow(1000)
+  const now = useTickingNow(rooms.length ? 1000 : 10_000)
 
   const load = useCallback(async () => {
     if (!supabase) return

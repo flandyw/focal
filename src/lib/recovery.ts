@@ -63,9 +63,10 @@ export async function deleteRecovery(owner: string, id: string): Promise<void> {
   await transactionDone(transaction)
 }
 
-const missing = <T extends { id: string }>(before: T[], after: T[]) => {
-  const ids = new Set(after.map((item) => item.id))
-  return before.filter((item) => !ids.has(item.id))
+const missing = <T extends { id: string }>(before: T[], after: T[], active?: (item: T) => boolean) => {
+  if (before === after || !before.length) return []
+  const ids = new Set((active ? after.filter(active) : after).map((item) => item.id))
+  return before.filter((item) => !ids.has(item.id) && (!active || active(item)))
 }
 const unarchived = <T extends { archivedAt?: string }>(items: T[]) => items.filter((item) => !item.archivedAt)
 
@@ -73,19 +74,19 @@ export function deletedSince(before: AppData, after: AppData, beforeSessions: Ca
   const mistakes = missing(before.mistakes, after.mistakes)
   const deletedAttempts = missing(before.attempts, after.attempts)
   const parentIds = new Set(mistakes.map((mistake) => mistake.attemptId))
-  const attempts = [...new Map([...deletedAttempts, ...before.attempts.filter((attempt) => parentIds.has(attempt.id))].map((attempt) => [attempt.id, attempt])).values()]
+  const attempts = !parentIds.size ? deletedAttempts : [...new Map([...deletedAttempts, ...before.attempts.filter((attempt) => parentIds.has(attempt.id))].map((attempt) => [attempt.id, attempt])).values()]
   const data: AppData = {
     ...EMPTY_APP_DATA, attempts, mistakes,
     sacRecords: missing(before.sacRecords, after.sacRecords),
-    events: missing(before.events.filter((event) => !event.deleted_at), after.events.filter((event) => !event.deleted_at)),
+    events: missing(before.events, after.events, (event) => !event.deleted_at),
     atarEstimates: missing(before.atarEstimates, after.atarEstimates),
     learning: { ...EMPTY_APP_DATA.learning,
-      tasks: missing(unarchived(before.learning.tasks), unarchived(after.learning.tasks)),
-      curriculumAreas: missing(unarchived(before.learning.curriculumAreas), unarchived(after.learning.curriculumAreas)),
-      goals: missing(unarchived(before.learning.goals), unarchived(after.learning.goals)),
+      tasks: missing(before.learning.tasks, after.learning.tasks, (item) => !item.archivedAt),
+      curriculumAreas: missing(before.learning.curriculumAreas, after.learning.curriculumAreas, (item) => !item.archivedAt),
+      goals: missing(before.learning.goals, after.learning.goals, (item) => !item.archivedAt),
     },
   }
-  const sessions = missing(beforeSessions.filter((session) => !isDeleted(session)), afterSessions.filter((session) => !isDeleted(session)))
+  const sessions = missing(beforeSessions, afterSessions, (session) => !isDeleted(session))
   const count = deletedAttempts.length + mistakes.length + data.sacRecords.length + data.events.length + data.atarEstimates.length + data.learning.tasks.length + data.learning.curriculumAreas.length + data.learning.goals.length + sessions.length
   return count ? { data, sessions, count } : null
 }

@@ -2,7 +2,7 @@ import type { AppData } from "./exam-data"
 import { projectRows, rowsFromAppData, type AppRow, type Entity } from "./app-rows"
 import { mergeLearningWorkspace } from "./learning-workspace"
 import { announce, classifyFailure, openIndexedDb, requestResult, transactionDone, withFlushLock } from "./outbox"
-import { supabase, withSupabaseSession } from "./supabase"
+import { FEED_PAGE_SIZE, readSyncPage, supabase, withSupabaseSession } from "./supabase"
 
 const DB_NAME = "examtrack-app-sync"
 const DB_VERSION = 1
@@ -29,7 +29,7 @@ type PendingRow = AppRow & {
   /** The server refused this change outright; it is held (never dropped) until then. */
   retryAt?: number
 }
-type AccountMeta = { key: string; accountId: string; cursor: number; head: number; lamport: number; bootstrapped: boolean; feedVersion?: number }
+type AccountMeta = { key: string; accountId: string; cursor: number; head: number; lamport: number; bootstrapped: boolean; feedVersion?: number; projectionVersion?: number; practiceVersion?: number }
 // Bump when APP_ENTITIES grows: rows of a newly understood entity were skipped by earlier cursors.
 const FEED_VERSION = 3
 type OwnerMeta = { key: string; accountId: string }
@@ -78,26 +78,53 @@ function defaultMeta(accountId: string): AccountMeta {
   return { key: accountMetaKey(accountId), accountId, cursor: 0, head: 0, lamport: 0, bootstrapped: false, feedVersion: FEED_VERSION }
 }
 
-async function queueAppChanges(accountId: string, changes: readonly AppRow[]): Promise<void> {
-  if (!changes.length) return
+// The prefix ends in NUL, so the next prefix bounds every key for this owner.
+const rowRange = (prefix: string) => IDBKeyRange.bound(`${prefix}\u0000`, `${prefix}\u0001`, false, true)
+
+const practiceRow = (row: { entity: string }) => row.entity === "attempts" || row.entity === "mistakes"
+
+function invalidateProjection(meta: AccountMeta, practice: boolean) {
+  meta.projectionVersion = (meta.projectionVersion ?? 0) + 1
+  if (practice) meta.practiceVersion = meta.projectionVersion
+}
+
+async function readApplied(store: IDBObjectStore, keys: Iterable<string>) {
+  const rows = await Promise.all(Array.from(keys, (key) => requestResult(store.get(key) as IDBRequest<AppliedRow | undefined>)))
+  const found = new Map<string, AppliedRow>()
+  for (const row of rows) if (row) found.set(row.key, row)
+  return found
+}
+
+function latestPending(accountId: string, allPending: PendingRow[]) {
+  const pending = new Map<string, PendingRow>()
+  for (const entry of allPending) {
+    if (entry.accountId !== accountId) continue
+    const key = logicalKey(entry.entity, entry.rowId)
+    if ((pending.get(key)?.lamport ?? -1) < entry.lamport) pending.set(key, entry)
+  }
+  return pending
+}
+
+async function queueAppChanges(accountId: string, changes: readonly AppRow[], bootstrap = false): Promise<void> {
+  if (!changes.length && !bootstrap) return
   const db = await openDatabase()
   const transaction = db.transaction([OUTBOX, ROWS, META], "readwrite")
   const outbox = transaction.objectStore(OUTBOX)
   const applied = transaction.objectStore(ROWS)
   const metadata = transaction.objectStore(META)
-  const [allPending, allRows, savedMeta] = await Promise.all([
+  const [allPending, appliedRows, savedMeta] = await Promise.all([
     requestResult(outbox.getAll() as IDBRequest<PendingRow[]>),
-    requestResult(applied.getAll() as IDBRequest<AppliedRow[]>),
+    readApplied(applied, changes.map((change) => rowKey(accountId, change.entity, change.rowId))),
     requestResult(metadata.get(accountMetaKey(accountId)) as IDBRequest<AccountMeta | undefined>),
   ])
-  const pending = allPending.filter((item) => item.accountId === accountId)
-  const appliedRows = new Map(allRows.filter((item) => item.accountId === accountId).map((row) => [logicalKey(row.entity, row.rowId), row]))
-  let meta = savedMeta ?? defaultMeta(accountId)
+  const meta = savedMeta ?? defaultMeta(accountId)
+  if (bootstrap && meta.bootstrapped) return
+  const pending = latestPending(accountId, allPending)
   for (const change of changes) {
-    const key = logicalKey(change.entity, change.rowId)
-    const existing = pending.filter((item) => logicalKey(item.entity, item.rowId) === key)
-    const unattempted = [...existing].reverse().find((item) => !item.attempted)
-    const base = unattempted ?? existing.at(-1)
+    const key = rowKey(accountId, change.entity, change.rowId)
+    const base = pending.get(logicalKey(change.entity, change.rowId))
+    // A local edit made during the initial pull supersedes the startup snapshot.
+    if (bootstrap && base) continue
     const canonical = appliedRows.get(key)
     const queued: PendingRow = {
       ...change,
@@ -109,10 +136,12 @@ async function queueAppChanges(accountId: string, changes: readonly AppRow[]): P
       attempted: false,
       queuedAt: Date.now(),
     }
-    if (unattempted) outbox.delete(unattempted.changeId)
+    if (base && !base.attempted) outbox.delete(base.changeId)
     outbox.put(queued)
-    pending.push(queued)
+    pending.set(logicalKey(change.entity, change.rowId), queued)
   }
+  if (bootstrap) meta.bootstrapped = true
+  invalidateProjection(meta, changes.some(practiceRow))
   metadata.put(meta)
   await transactionDone(transaction)
 }
@@ -132,44 +161,32 @@ export async function appSyncHealth(accountId: string): Promise<{ cursor: number
 
 export async function syncAppData(data: AppData, userId: string, deviceId = appSyncDeviceId()): Promise<AppData> {
   if (!supabase || !userId) return data
-  return synchronize(data, userId, deviceId)
-}
-
-async function synchronize(data: AppData, userId: string, deviceId: string): Promise<AppData> {
-  await pull(userId)
-  let meta = await readMeta(userId)
+  const meta = await readMeta(userId)
+  // Bootstrap against current state, without replaying every historical edit.
   if (!meta.bootstrapped) {
+    await pull(userId, -1)
     await bootstrap(data, userId)
-    meta = await readMeta(userId)
   }
-  await flushAppOutbox(userId, deviceId)
-  await pull(userId)
-  // ponytail: no localStorage write here; the caller owns persistence, and a late projection must not clobber newer state.
+  const sent = await flushAppOutbox(userId, deviceId)
+  if (sent) announce("app")
+  if (meta.bootstrapped || sent) {
+    const cursor = meta.bootstrapped ? meta.cursor : (await readMeta(userId)).cursor
+    await pull(userId, meta.bootstrapped && meta.feedVersion !== FEED_VERSION ? -1 : cursor)
+  }
   return projectAppRows(data, userId)
 }
 
-async function pull(userId: string): Promise<void> {
-  if (!supabase) return
-  let meta = await readMeta(userId)
-  if (meta.feedVersion !== FEED_VERSION) {
-    // Re-read the feed once so events and timetable rows written before this client knew them arrive.
-    meta = { ...meta, cursor: 0, feedVersion: FEED_VERSION }
-    await writeMeta(meta)
-  }
-  let cursor = meta.cursor
+async function pull(userId: string, cursor: number): Promise<void> {
   for (let pageNumber = 0; pageNumber < 100; pageNumber++) {
-    const { data, error } = await withSupabaseSession(userId, () => supabase!.rpc("sync_read_changes", {
-      p_after: cursor, p_limit: 500, p_expected_user_id: userId,
-    }))
-    if (error) throw error
+    const data = await readSyncPage(userId, cursor)
     if (!isRecord(data) || !Array.isArray(data.rows) || typeof data.head !== "number" || (data.mode !== "changes" && data.mode !== "snapshot"))
       throw new Error("Malformed sync_read_changes response")
     const rows = data.rows.flatMap(parseChange)
     if (rows.length !== data.rows.length) throw new Error("Malformed sync feed row")
+    if (!rows.length && data.mode === "changes" && cursor === data.head) break
     cursor = data.mode === "snapshot" ? data.head : rows.reduce((value, row) => Math.max(value, row.seq), cursor)
     await persistFeedPage(userId, rows, cursor, data.head, data.mode === "snapshot")
-    meta = await readMeta(userId)
-    if (data.mode === "snapshot" || cursor >= data.head || rows.length < 500) break
+    if (data.mode === "snapshot" || cursor >= data.head || rows.length < FEED_PAGE_SIZE) break
   }
 }
 
@@ -191,29 +208,33 @@ async function persistFeedPage(accountId: string, changes: VersionedChange[], cu
   const transaction = db.transaction([ROWS, META], "readwrite")
   const rows = transaction.objectStore(ROWS)
   const metadata = transaction.objectStore(META)
-  const [allRows, savedMeta] = await Promise.all([
-    requestResult(rows.getAll() as IDBRequest<AppliedRow[]>),
-    requestResult(metadata.get(accountMetaKey(accountId)) as IDBRequest<AccountMeta | undefined>),
-  ])
-  const byKey = new Map(allRows.filter((item) => item.accountId === accountId).map((row) => [row.key, row]))
-  if (replace) {
-    for (const row of byKey.values()) rows.delete(row.key)
-    byKey.clear()
-  }
-  for (const change of changes.toSorted((a, b) => a.seq - b.seq)) {
+  const latest = new Map<string, VersionedChange>()
+  for (const change of changes) {
     if (!APP_ENTITIES.has(change.entity)) continue
     const key = rowKey(accountId, change.entity, change.row_id)
-    const current = byKey.get(key)
-    if (current && compareVersion(current, change) >= 0) continue
-    const applied: AppliedRow = { key, accountId, entity: change.entity as Entity, rowId: change.row_id,
-      operation: change.operation, payload: change.payload, seq: change.seq, lamport: change.lamport,
-      clientId: change.client_id, updatedAt: change.updated_at }
-    byKey.set(key, applied)
-    rows.put(applied)
+    const previous = latest.get(key)
+    if (!previous || compareVersion({ lamport: previous.lamport, clientId: previous.client_id }, change) < 0) latest.set(key, change)
   }
+  const [existing, savedMeta] = await Promise.all([
+    replace ? undefined : readApplied(rows, latest.keys()),
+    requestResult(metadata.get(accountMetaKey(accountId)) as IDBRequest<AccountMeta | undefined>),
+  ])
   const meta = savedMeta ?? defaultMeta(accountId)
-  const largestLamport = Math.max(meta.lamport, ...changes.map((change) => change.lamport), 0)
-  metadata.put({ ...meta, cursor, head, lamport: largestLamport })
+  // A different tab may already have processed a newer page.
+  if (meta.feedVersion === FEED_VERSION && meta.cursor > cursor) return
+  if (replace) rows.delete(rowRange(accountId))
+  let changed = replace
+  for (const [key, change] of latest) {
+    const current = existing?.get(key)
+    if (current && (current.seq > change.seq || compareVersion(current, change) >= 0)) continue
+    rows.put({ key, accountId, entity: change.entity as Entity, rowId: change.row_id,
+      operation: change.operation, payload: change.payload, seq: change.seq, lamport: change.lamport,
+      clientId: change.client_id, updatedAt: change.updated_at } satisfies AppliedRow)
+    changed = true
+  }
+  const lamport = changes.reduce((highest, change) => Math.max(highest, change.lamport), meta.lamport)
+  if (changed) invalidateProjection(meta, replace || changes.some(practiceRow))
+  metadata.put({ ...meta, cursor, head, feedVersion: FEED_VERSION, lamport })
   await transactionDone(transaction)
 }
 
@@ -224,25 +245,24 @@ function compareVersion(left: Pick<AppliedRow, "lamport" | "clientId">, right: P
 }
 
 async function bootstrap(data: AppData, accountId: string): Promise<void> {
-  const db = await openDatabase()
-  const read = db.transaction([ROWS], "readonly")
-  const rows = await requestResult(read.objectStore(ROWS).getAll() as IDBRequest<AppliedRow[]>)
-  await transactionDone(read)
-  const canonical = new Map(rows.filter((row) => row.accountId === accountId).map((row) => [logicalKey(row.entity, row.rowId), row]))
   const local = rowsFromAppData(data)
+  const tombstones = readLegacyTombstones()
+  const db = await openDatabase()
+  const read = db.transaction(ROWS, "readonly")
+  const rows = local.length || Object.keys(tombstones).length
+    ? await requestResult(read.objectStore(ROWS).getAll(rowRange(accountId)) as IDBRequest<AppliedRow[]>)
+    : []
+  await transactionDone(read)
+  const canonical = new Map(rows.map((row) => [logicalKey(row.entity, row.rowId), row]))
   const toQueue: AppRow[] = []
   for (const row of local) {
     const remote = canonical.get(logicalKey(row.entity, row.rowId))
     if (!remote) { toQueue.push(row); continue }
-    if (remote.operation === "delete") {
-      if (legacyStamp(row) > remote.updatedAt) toQueue.push(row)
-      continue
-    }
     if (legacyStamp(row) > remote.updatedAt) toQueue.push(row)
   }
-  for (const [kind, tombstones] of Object.entries(readLegacyTombstones())) {
+  for (const [kind, entries] of Object.entries(tombstones)) {
     if (kind !== "attempts" && kind !== "mistakes" && kind !== "events") continue
-    for (const [id, deletedAt] of Object.entries(tombstones)) {
+    for (const [id, deletedAt] of Object.entries(entries)) {
       const remote = canonical.get(logicalKey(kind, id))
       if (!remote || remote.operation !== "delete") {
         const remoteStamp = remote?.updatedAt ?? ""
@@ -250,9 +270,7 @@ async function bootstrap(data: AppData, accountId: string): Promise<void> {
       }
     }
   }
-  await queueAppChanges(accountId, toQueue)
-  const meta = await readMeta(accountId)
-  await writeMeta({ ...meta, bootstrapped: true })
+  await queueAppChanges(accountId, toQueue, true)
 }
 
 function readLegacyTombstones(): Record<string, Record<string, string>> {
@@ -269,6 +287,7 @@ function readLegacyTombstones(): Record<string, Record<string, string>> {
  * forever, so dropping the local entry cannot let a stale device resurrect the item.
  */
 function pruneLegacyTombstones(tombstones: Record<string, Record<string, string>>, rows: AppliedRow[]): void {
+  if (!Object.keys(tombstones).length) return
   const live = new Map(rows.filter((row) => row.operation === "put").map((row) => [logicalKey(row.entity, row.rowId), row.updatedAt]))
   let changed = false
   for (const [entity, entries] of Object.entries(tombstones)) {
@@ -276,6 +295,10 @@ function pruneLegacyTombstones(tombstones: Record<string, Record<string, string>
       const updatedAt = live.get(logicalKey(entity, id))
       if (updatedAt !== undefined && deletedAt > updatedAt) continue
       delete entries[id]
+      changed = true
+    }
+    if (!Object.keys(entries).length) {
+      delete tombstones[entity]
       changed = true
     }
   }
@@ -293,30 +316,17 @@ function isTombstoned(entity: Entity, rowId: string, rowUpdatedAt: string, tombs
   return typeof deletedAt === "string" && deletedAt > rowUpdatedAt
 }
 
-/**
- * Write-ahead. A change is durable in the outbox before the network is touched, so closing the
- * tab, losing the connection or crashing mid-request cannot lose it, and the projection (which
- * keeps pending rows local) cannot resurrect a deleted row or revert an edit while it is in
- * flight. Delivery starts at once; whatever does not land stays queued for synchronize().
- */
+/** Only local persistence belongs on the edit queue. Delivery runs on the sync queue. */
 export async function pushAppChanges(accountId: string, changes: readonly AppRow[]): Promise<void> {
-  if (!changes.length) return
   await queueAppChanges(accountId, changes)
-  announce()
-  if (!supabase) return
-  try {
-    await flushAppOutbox(accountId)
-  } catch (error) {
-    console.warn("Sync change stays queued:", error)
-  }
-  announce()
+  announce("app")
 }
 
 /**
  * Sends everything that is due, one flusher at a time across tabs. A stale answer rebases the
  * entry into a new one, so a few passes settle a burst of concurrent edits from other devices.
  */
-function flushAppOutbox(accountId: string, deviceId = appSyncDeviceId()): Promise<void> {
+function flushAppOutbox(accountId: string, deviceId: string): Promise<boolean> {
   return withFlushLock(`focal-app-outbox:${accountId}`, async () => {
     for (let pass = 0; pass < 4; pass++) {
       const now = Date.now()
@@ -327,9 +337,10 @@ function flushAppOutbox(accountId: string, deviceId = appSyncDeviceId()): Promis
         seen.add(key)
         return (entry.retryAt ?? 0) <= now
       })
-      if (!due.length) return
+      if (!due.length) return pass > 0
       await flush(due, accountId, deviceId)
     }
+    return true
   })
 }
 
@@ -362,10 +373,11 @@ async function flush(changes: PendingRow[], accountId: string, deviceId: string)
   if (error) {
     // Network, server or auth trouble: nothing is wrong with the changes, so all of them wait.
     if (classifyFailure(status, error) !== "reject") throw error
-    // The server refused something. A batch fails as a whole, so find the offender by sending
-    // alone; one bad row must not hold the rest of the account's edits hostage.
+    // The server refused something. A batch fails as a whole, so bisect it to isolate the offender; one bad row must not hold the rest of the account's edits hostage.
     if (changes.length > 1) {
-      for (const change of changes) await flush([change], accountId, deviceId)
+      const middle = Math.floor(changes.length / 2)
+      await flush(changes.slice(0, middle), accountId, deviceId)
+      await flush(changes.slice(middle), accountId, deviceId)
       return
     }
     console.error("The server refused a sync change; it is held and retried later:", changes[0], error)
@@ -381,9 +393,11 @@ async function flush(changes: PendingRow[], accountId: string, deviceId: string)
   }
   await settleAcknowledged(accountId, deviceId, changes.flatMap((change) =>
     acknowledged.has(change.changeId) ? [{ change, seq: acknowledged.get(change.changeId)! }] : []))
+  if (!data.stale.length) return
+  const byId = new Map(changes.map((change) => [change.changeId, change]))
   for (const item of data.stale) {
     if (!isRecord(item) || typeof item.change_id !== "string") throw new Error("Malformed stale sync result")
-    const stale = changes.find((change) => change.changeId === item.change_id)
+    const stale = byId.get(item.change_id)
     if (!stale) continue
     const current = isRecord(item.current) ? parseAppliedRow(accountId, item.current) : null
     await rebaseOutbox(stale, current)
@@ -398,26 +412,34 @@ async function flush(changes: PendingRow[], accountId: string, deviceId: string)
 async function settleAcknowledged(accountId: string, deviceId: string, acknowledged: Array<{ change: PendingRow; seq: number }>): Promise<void> {
   if (!acknowledged.length) return
   const db = await openDatabase()
-  const transaction = db.transaction([OUTBOX, ROWS], "readwrite")
+  const transaction = db.transaction([OUTBOX, ROWS, META], "readwrite")
   const outbox = transaction.objectStore(OUTBOX)
   const rows = transaction.objectStore(ROWS)
-  const queued = await requestResult(outbox.getAll() as IDBRequest<PendingRow[]>)
+  const metadata = transaction.objectStore(META)
+  const [queued, applied, savedMeta] = await Promise.all([
+    requestResult(outbox.getAll() as IDBRequest<PendingRow[]>),
+    readApplied(rows, acknowledged.map(({ change }) => rowKey(accountId, change.entity, change.rowId))),
+    requestResult(metadata.get(accountMetaKey(accountId)) as IDBRequest<AccountMeta | undefined>),
+  ])
+  const meta = savedMeta ?? defaultMeta(accountId)
+  invalidateProjection(meta, acknowledged.some(({ change }) => practiceRow(change)))
+  metadata.put(meta)
+  const unsent = new Map(queued.filter((item) => item.accountId === accountId && !item.attempted)
+    .map((item) => [rowKey(accountId, item.entity, item.rowId), item]))
   for (const { change, seq } of acknowledged) {
     outbox.delete(change.changeId)
     if (seq <= 0) continue // The feed pull will record it.
     const payload = change.operation === "put" ? change.payload : null
     const key = rowKey(accountId, change.entity, change.rowId)
-    const current = await requestResult(rows.get(key) as IDBRequest<AppliedRow | undefined>)
+    const current = applied.get(key)
+    // A receipt supplies a sequence, not the server Lamport clock. The local
+    // counter can be ahead after folding edits. Let the feed fill it in.
     if (!current || current.seq < seq) rows.put({ key, accountId, entity: change.entity, rowId: change.rowId,
-      operation: change.operation, payload, seq, lamport: change.lamport, clientId: deviceId,
+      operation: change.operation, payload, seq, lamport: 0, clientId: deviceId,
       updatedAt: new Date().toISOString() } satisfies AppliedRow)
     // Later unsent edits to this row were made on top of this one: they build on it, not on its predecessor.
-    for (const later of queued) {
-      if (later.accountId === accountId && !later.attempted && later.changeId !== change.changeId &&
-          logicalKey(later.entity, later.rowId) === logicalKey(change.entity, change.rowId)) {
-        outbox.put({ ...later, expectedSeq: seq, basePayload: payload })
-      }
-    }
+    const later = unsent.get(key)
+    if (later) outbox.put({ ...later, expectedSeq: seq, basePayload: payload })
   }
   await transactionDone(transaction)
 }
@@ -453,6 +475,9 @@ async function rebaseOutbox(change: PendingRow, remote: AppliedRow | null): Prom
     const current = await requestResult(rows.get(remote.key) as IDBRequest<AppliedRow | undefined>)
     if (!current || current.seq < remote.seq) rows.put(remote)
   }
+  const meta = metaValue ?? defaultMeta(change.accountId)
+  invalidateProjection(meta, practiceRow(change))
+  metadata.put(meta)
   const currentPayload = remote?.operation === "put" ? remote.payload : null
   const remoteDeleted = remote?.operation === "delete"
   if (latest.operation === "delete" && remoteDeleted) {
@@ -464,7 +489,6 @@ async function rebaseOutbox(change: PendingRow, remote: AppliedRow | null): Prom
     await transactionDone(transaction)
     return
   }
-  const meta = metaValue ?? defaultMeta(change.accountId)
   const rebased: PendingRow = {
     ...latest, changeId: crypto.randomUUID(), expectedSeq: remote?.seq ?? 0,
     basePayload: currentPayload, payload: merged, lamport: ++meta.lamport, attempted: false, queuedAt: Date.now(), retryAt: undefined,
@@ -568,45 +592,69 @@ async function readMeta(accountId: string): Promise<AccountMeta> {
   return meta ?? defaultMeta(accountId)
 }
 
-async function writeMeta(meta: AccountMeta): Promise<void> {
-  const db = await openDatabase()
-  const transaction = db.transaction([META], "readwrite")
-  transaction.objectStore(META).put(meta)
-  await transactionDone(transaction)
-}
+// Never skip the first projection in a tab. Other tabs advance this version
+// atomically with row and outbox edits, even if they consumed the feed first.
+const projectedVersions = new WeakMap<AppData, { accountId: string; version: number }>()
+
+// Non-practice edits (e.g. scheduling an event) can reuse both validated collections.
+const projectedPractice = new WeakMap<AppData["attempts"], { accountId: string; version: number; mistakes: AppData["mistakes"] }>()
 
 async function projectAppRows(data: AppData, accountId: string): Promise<AppData> {
   const db = await openDatabase()
-  const transaction = db.transaction([ROWS, OUTBOX], "readonly")
+  const transaction = db.transaction([ROWS, OUTBOX, META], "readonly")
+  const meta = await requestResult(transaction.objectStore(META).get(accountMetaKey(accountId)) as IDBRequest<AccountMeta>)
+  const last = projectedVersions.get(data)
+  const version = meta.projectionVersion ?? 0
+  if (last?.accountId === accountId && last.version === version) return data
+  const tombstones = readLegacyTombstones()
+  const practice = projectedPractice.get(data.attempts)
+  const reusePractice = practice?.accountId === accountId && practice.version === (meta.practiceVersion ?? 0) &&
+    practice.mistakes === data.mistakes && !Object.keys(tombstones).length
+  const rows = transaction.objectStore(ROWS)
   const [allRows, allPending] = await Promise.all([
-    requestResult(transaction.objectStore(ROWS).getAll() as IDBRequest<AppliedRow[]>),
+    reusePractice
+      ? Promise.all(["events", "timetable_config", "user_state"].map((entity) => {
+          const range = rowRange(`${accountId}\u0000${entity}`)
+          return requestResult(rows.getAll(range) as IDBRequest<AppliedRow[]>)
+        })).then((groups) => groups.flat())
+      : requestResult(rows.getAll(rowRange(accountId)) as IDBRequest<AppliedRow[]>),
     requestResult(transaction.objectStore(OUTBOX).getAll() as IDBRequest<PendingRow[]>),
   ])
   await transactionDone(transaction)
-  const pendingKeys = new Set(allPending.filter((entry) => entry.accountId === accountId).map((entry) => logicalKey(entry.entity, entry.rowId)))
-  const tombstones = readLegacyTombstones()
-  const meta = await readMeta(accountId)
-  if (meta.bootstrapped && meta.cursor >= meta.head) pruneLegacyTombstones(tombstones, allRows.filter((row) => row.accountId === accountId))
-  // Rows with unsent local changes keep the local value; everything else comes from the feed.
-  const remote = allRows.filter((row) => row.accountId === accountId && !pendingKeys.has(logicalKey(row.entity, row.rowId)) &&
+  // A restart can lose the debounced localStorage save. The durable outbox has
+  // the newest pending value (including deletes), even with an empty snapshot.
+  const pending = latestPending(accountId, allPending)
+  if (meta.bootstrapped && meta.cursor >= meta.head) pruneLegacyTombstones(tombstones, allRows)
+  const remote = allRows.filter((row) => !pending.has(logicalKey(row.entity, row.rowId)) &&
     !(row.operation === "put" && isTombstoned(row.entity, row.rowId, row.updatedAt, tombstones)))
-  const local = rowsFromAppData(data).filter((row) => pendingKeys.has(logicalKey(row.entity, row.rowId)))
-    .map((row) => ({ ...row, seq: Number.MAX_SAFE_INTEGER }))
-  const { data: projected, omitted } = projectRows([...remote, ...local], data)
+  const local = Array.from(pending.values(), (row) => ({ ...row, seq: Number.MAX_SAFE_INTEGER }))
+  const { data: projected, omitted } = projectRows([...remote, ...local], data, reusePractice ? data : undefined)
   if (omitted.length) console.warn("Skipped invalid synced rows:", omitted)
-  return projected
+  // Preserve unchanged collections so remote edits don't invalidate unrelated views.
+  if (sameValue(data.attempts, projected.attempts)) projected.attempts = data.attempts
+  if (sameValue(data.mistakes, projected.mistakes)) projected.mistakes = data.mistakes
+  if (sameValue(data.learning, projected.learning)) projected.learning = data.learning
+  const result = sameValue(data, projected) ? data : projected
+  projectedVersions.set(result, { accountId, version })
+  if (!pending.size && !omitted.length && !Object.keys(tombstones).length) {
+    projectedPractice.set(result.attempts, { accountId, version: meta.practiceVersion ?? 0, mistakes: result.mistakes })
+  }
+  return result
 }
 
 export function recordLocalChanges(previous: AppData, next: AppData, now = new Date().toISOString()): void {
+  const changed = (["attempts", "mistakes", "events"] as const).filter((entity) => previous[entity] !== next[entity])
+  if (!changed.length) return
   try {
     const raw = localStorage.getItem(TOMBSTONE_KEY)
     const tombstones = (raw ? JSON.parse(raw) : {}) as Record<string, Record<string, string>>
-    for (const entity of ["attempts", "mistakes", "events"] as const) {
+    for (const entity of changed) {
       tombstones[entity] ??= {}
       const previousIds = new Set(previous[entity].map((item) => item.id))
       const nextIds = new Set(next[entity].map((item) => item.id))
       for (const id of previousIds) if (!nextIds.has(id)) tombstones[entity][id] = now
       for (const id of nextIds) if (!previousIds.has(id)) delete tombstones[entity][id]
+      if (!Object.keys(tombstones[entity]).length) delete tombstones[entity]
     }
     localStorage.setItem(TOMBSTONE_KEY, JSON.stringify(tombstones))
   } catch {

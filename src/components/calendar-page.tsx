@@ -197,7 +197,7 @@ export function CalendarPage({
 
   const source = useMemo(() => ({ ...data, sessions }), [data, sessions])
   const days = useMemo(() => buildCalendarMonth(month, source, timetable, now), [month, source, timetable, now])
-  const plan = useMemo(() => buildDayPlan(selected, source, timetable, now.getTime()), [selected, source, timetable, now])
+  const plan = useMemo(() => days.find((day) => day.date === selected) ?? buildDayPlan(selected, source, timetable, now.getTime()), [days, selected, source, timetable, now])
   const overdue = useMemo(
     () => (selected >= localDate(now) ? overdueTasks(data.learning.tasks, localDate(now)) : []),
     [data.learning.tasks, selected, now],

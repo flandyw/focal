@@ -13,7 +13,7 @@ import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigg
 import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group"
 import { AIOverview } from "./ai-overview"
 import { Delta, EmptyState, Meter } from "./workspace-layout"
-import { addTask, buildDayPlan, buildDayPlans, continuableToday, isDayItemDone, setTaskStatus, type DayPlanSource } from "../lib/day-plan"
+import { addTask, buildDayPlan, buildDayPlans, continuableToday, isDayItemDone, sessionsOnDay, setTaskStatus, type DayPlanSource } from "../lib/day-plan"
 import { isCompletedSac } from "../lib/sac"
 import { isPaused, isRunning, type CanonicalStudySession } from "../lib/sync/sessionContract"
 import type { LearningWorkspace, LearningWorkspaceUpdate } from "../lib/learning-workspace"
@@ -82,10 +82,16 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
   const [adding, setAdding] = useState(false)
   const today = localDate(new Date(now))
   // Exam and SAC time already has its own rows; include focus sessions without counting assessments twice.
-  const source = useMemo(() => ({ ...data, sessions: sessions.filter((session) => session.kind === "focus") }), [data, sessions])
-  const plan = useMemo(() => buildDayPlan(today, source, timetable, now), [today, source, timetable, now])
-  const focusSession = sessions.filter((session) => session.kind === "focus" && (isRunning(session) || isPaused(session) || continuableToday(session, now)))
-    .toSorted((a, b) => Number(isRunning(b)) - Number(isRunning(a)) || Number(isPaused(b)) - Number(isPaused(a)) || b.updated_at.localeCompare(a.updated_at))[0]
+  const focus = useMemo(() => sessions.filter((session) => session.kind === "focus"), [sessions])
+  const { learning, attempts, sacRecords, events, trackedExamIds } = data
+  // Reviews have their own count on Today. Neither plan needs the full deck.
+  const work = useMemo(() => ({ learning, attempts, sacRecords, sessions: focus, mistakes: [], trackedExamIds: [] }),
+    [learning, attempts, sacRecords, focus])
+  const daySessions = useMemo(() => sessionsOnDay(focus, today), [focus, today])
+  const plan = useMemo(() => buildDayPlan(today, { ...work, sessions: daySessions, events, trackedExamIds }, timetable, now),
+    [today, work, daySessions, events, trackedExamIds, timetable, now])
+  const focusSession = useMemo(() => focus.filter((session) => isRunning(session) || isPaused(session) || continuableToday(session, now))
+    .sort((a, b) => Number(isRunning(b)) - Number(isRunning(a)) || Number(isPaused(b)) - Number(isPaused(a)) || b.updated_at.localeCompare(a.updated_at))[0], [focus, now])
   // Keep the actual sitting in place of a task already covered by the timer.
   const items = plan.items.filter((item) => item.kind !== "mistakes" && !(item.kind === "task" && (item.covered || item.status === "skipped")))
   const finished = (item: typeof items[number]) => isDayItemDone(item) && !(item.kind === "session" && item.live)
@@ -100,12 +106,12 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
       date.setDate(date.getDate() - index - 1)
       return date
     })
-    const history = buildDayPlans(dates.map(localDate), { ...source, mistakes: [], events: [] }, null)
+    const history = buildDayPlans(dates.map(localDate), work, null)
     const week = dates.slice(0, 6).map((date, index) => ({ date, minutes: history[index].completedMinutes })).reverse()
     let streak = 0
     while (history[streak]?.completedMinutes > 0) streak++
     return { week, streak }
-  }, [today, source])
+  }, [today, work])
   const todayMinutes = plan.completedMinutes
   const days = [...week, { date: new Date(now), minutes: todayMinutes }]
   const weekMinutes = days.reduce((sum, day) => sum + day.minutes, 0)
@@ -130,7 +136,7 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
     const sorted = data.attempts.filter((attempt) => attempt.rawMax > 0).sort((a, b) => b.completedAt.localeCompare(a.completedAt))
     const percent = (attempt: (typeof sorted)[number]) => Math.round((attempt.rawScore / attempt.rawMax) * 100)
     return sorted.slice(0, 4).map((attempt, index) => {
-      const previous = sorted.slice(index + 1).find((other) => other.subject === attempt.subject)
+      const previous = sorted.find((other, position) => position > index && other.subject === attempt.subject)
       return { attempt, score: percent(attempt), delta: previous ? percent(attempt) - percent(previous) : null }
     })
   }, [data.attempts])

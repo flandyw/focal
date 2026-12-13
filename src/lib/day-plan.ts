@@ -48,12 +48,10 @@ export type DayPlan = {
   dueMistakes: number
 }
 
-export type CalendarDay = {
-  date: string
+export type CalendarDay = DayPlan & {
   day: number
   inMonth: boolean
   isToday: boolean
-  items: DayItem[]
   load: number
   /** Total study load on the day: what is still to do plus what was banked. */
   minutes: number
@@ -222,6 +220,13 @@ function timedBlocks(session: CanonicalStudySession, now: number) {
   }))
 }
 
+/** Closed blocks never move between ticks. Keep open timers in the candidate list across midnight. */
+export function sessionsOnDay(sessions: CanonicalStudySession[], date: string) {
+  const { first, last } = dayBounds(date)
+  return sessions.filter((session) => isRunning(session) ||
+    timedBlocks(session, first).some((block) => block.live || block.start < last && block.end > first))
+}
+
 function projectSession(session: CanonicalStudySession, intervals: ReturnType<typeof timedBlocks>, { first, last }: ReturnType<typeof dayBounds>, now: number, clock?: Intl.DateTimeFormat): DayItem | null {
   let blocks: { start: number; end: number }[] | undefined
   for (const block of intervals) {
@@ -300,10 +305,12 @@ export function buildDayPlans(dates: string[], data: DayPlanSource, timetable: T
       if (day.date >= span.first && day.date <= span.last) day.items.push(eventItem(event, day.date, span))
     }
   }
+  const first = days.reduce((min, day) => Math.min(min, day.first), Infinity)
+  const last = days.reduce((max, day) => Math.max(max, day.last), -Infinity)
   const clock = data.sessions?.length ? new Intl.DateTimeFormat("en-AU", timeOptions) : undefined
   for (const session of data.sessions ?? []) {
     const intervals = timedBlocks(session, now)
-    if (!intervals.length) continue
+    if (!intervals.some((block) => block.start < last && (block.end > first || block.live && block.end === first))) continue
     for (const day of days) {
       const item = projectSession(session, intervals, day, now, clock)
       if (item) day.items.push(item)
@@ -399,10 +406,9 @@ export function buildCalendarMonth(month: Date, data: DayPlanSource, timetable: 
     const plan = plans[index]
     const key = plan.date
     return {
-      date: key,
+      ...plan,
       day: date.getDate(),
       inMonth: date.getMonth() === month.getMonth(),
-      items: plan.items,
       load: plan.items.length,
       minutes: plan.plannedMinutes + plan.completedMinutes,
       isToday: key === today,

@@ -73,7 +73,9 @@ export function isCurrentSubject(data: Pick<AppData, "completedSubjects">, subje
 }
 
 export function currentSubjectWork(data: AppData): AppData {
-  const active = (subject?: string | null) => isCurrentSubject(data, subject)
+  if (!data.completedSubjects.length) return data
+  const completed = new Set(data.completedSubjects.filter((name) => name.trim()).map(subjectKey))
+  const active = (subject?: string | null) => !subject || !completed.has(subjectKey(subject))
   const attemptSubjects = new Map(data.attempts.map((attempt) => [attempt.id, attempt.subject]))
   return {
     ...data,

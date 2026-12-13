@@ -1,5 +1,6 @@
 import { readSubjectCompletions, validCompletionYear, validStudyScore } from "./subject-completion.js"
 import type { CalendarEvent, TimetableConfig } from "./types"
+import { parseLocalDate } from "./class-timetable-core.js"
 import { isExamProgression, type ExamProgression } from "./exam-progression.js"
 import { isExamDifficultySettings, type ExamDifficultySettings } from "./exam-difficulty.js"
 import { isSacRecord, migrateSacRecords, type SacRecord } from "./sac.js"
@@ -1184,8 +1185,16 @@ export function migrateCalendarEvents(value: unknown): CalendarEvent[] {
   })
 }
 
-export function isTimetableConfig(value: unknown): value is TimetableConfig {
+function isTimetableConfig(value: unknown): value is TimetableConfig {
   return isRecord(value) && Array.isArray(value.entries) && typeof value.day1Starts === "string" && Array.isArray(value.holidays)
+}
+
+export function migrateTimetableConfig(value: unknown): TimetableConfig | undefined {
+  if (!isTimetableConfig(value)) return
+  const holidays = value.holidays.filter((item) => item && typeof item.name === "string" && item.name.trim() &&
+    typeof item.startDate === "string" && typeof item.endDate === "string" && item.startDate <= item.endDate &&
+    parseLocalDate(item.startDate) && parseLocalDate(item.endDate))
+  return holidays.length === value.holidays.length ? value : { ...value, holidays }
 }
 
 export function migrateAppData(value: unknown): AppData | null {
@@ -1226,7 +1235,7 @@ export function migrateAppData(value: unknown): AppData | null {
     mistakeReviewPreferences: data.mistakeReviewPreferences && typeof data.mistakeReviewPreferences === "object" ? normalizeMistakeReviewPreferences(data.mistakeReviewPreferences as Partial<MistakeReviewPreferences>) : undefined,
     learning: migrateLearningWorkspace(data.learning),
     events: migrateCalendarEvents(data.events),
-    classTimetable: isTimetableConfig(data.classTimetable) ? data.classTimetable : undefined,
+    classTimetable: migrateTimetableConfig(data.classTimetable),
   }
   return isAppData(migrated) ? migrated : null
 }

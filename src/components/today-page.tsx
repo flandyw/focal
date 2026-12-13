@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react"
 import { parseISO } from "date-fns"
-import { ArrowRight, CalendarDays, Check, ChevronRight, FileText, Flame, Layers, ListChecks, Pencil, Play, Plus, Target } from "lucide-react"
+import { ArrowRight, CalendarDays, Check, ChevronRight, FileText, Flame, Layers, ListChecks, Pencil, Play, Plus, Sun, Target } from "lucide-react"
 import { Checkbox } from "./ui/checkbox"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./ui/dialog"
 import { StudyLandscape } from "./study-landscape"
@@ -18,6 +18,8 @@ import { isCompletedSac } from "../lib/sac"
 import { isPaused, isRunning, type CanonicalStudySession } from "../lib/sync/sessionContract"
 import type { LearningWorkspace, LearningWorkspaceUpdate } from "../lib/learning-workspace"
 import { localDate } from "../lib/local-date"
+import { holidaysOn } from "../lib/class-timetable"
+import type { TimetableConfig } from "../lib/types"
 import { formatExamLabel, isUpcoming, type Timetable } from "../lib/timetable"
 import type { AppView } from "../lib/app-view"
 import { cn, count } from "../lib/utils"
@@ -66,7 +68,7 @@ function StudyTargetPopover({ preferences, onChange }: { preferences: StudyPrefe
 
 export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavigate, onStartFocus, onOpenAttempt, onOpenSac, onChange, subjects, onReview, onStartTour }: {
   now: number
-  data: DayPlanSource
+  data: DayPlanSource & { classTimetable?: TimetableConfig }
   sessions: CanonicalStudySession[]
   timetable: Timetable | null
   dueMistakes: number
@@ -81,6 +83,7 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
 }) {
   const [adding, setAdding] = useState(false)
   const today = localDate(new Date(now))
+  const holiday = holidaysOn(today, data.classTimetable?.holidays).map((item) => item.name).join(", ")
   // Exam and SAC time already has its own rows; include focus sessions without counting assessments twice.
   const focus = useMemo(() => sessions.filter((session) => session.kind === "focus"), [sessions])
   const { learning, attempts, sacRecords, events, trackedExamIds } = data
@@ -148,12 +151,18 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
   return (
     <div className="@container flex flex-col gap-5 sm:gap-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-x-4 gap-y-0.5 sm:flex-row sm:items-baseline">
+        <div className="flex min-w-0 flex-1 flex-col gap-x-4 gap-y-0.5 sm:flex-row sm:flex-wrap sm:items-baseline">
           <h1 className="focal-page-title">Today</h1>
           <time dateTime={today} className="text-sm text-muted-foreground sm:text-base">
             <span className="hidden @sm:inline">{currentTime.toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long" })}</span>
             <span className="@sm:hidden">{currentTime.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" })}</span>
           </time>
+          {holiday ? (
+            <Button variant="ghost" size="sm" className="max-w-full self-start bg-chart-4/10 sm:self-center" onClick={() => onNavigate("calendar")} title={holiday}>
+              <Sun aria-hidden className="text-chart-4" />
+              <span className="truncate">{holiday}</span>
+            </Button>
+          ) : null}
         </div>
         <Button onClick={() => focusSession ? onStartFocus(undefined, focusSession.title, focusSession.id) : onStartFocus(undefined, "")} title={focusSession?.title} className="gap-2 max-sm:px-3">
           <Play aria-hidden className="size-3.5 fill-current" />{focusSession ? isRunning(focusSession) ? "Open timer" : "Resume study" : "Start studying"}

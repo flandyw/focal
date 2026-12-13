@@ -119,7 +119,7 @@ function eventTypeLabel(type: string) {
 }
 
 /** Local first and last day an event touches; an end at exactly midnight belongs to the day before. */
-function eventDays(event: CalendarEvent): { first: string; last: string } {
+export function eventDays(event: CalendarEvent): { first: string; last: string } {
   const start = new Date(event.startTime)
   const end = event.endTime ? new Date(event.endTime) : start
   const last = end.getTime() > start.getTime() ? new Date(end.getTime() - 1) : start

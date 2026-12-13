@@ -351,7 +351,7 @@ export function getDay1StartsForDate(
   return remaining === 0 ? localDate(cursor) : null
 }
 
-function parseLocalDate(value: string): Date | null {
+export function parseLocalDate(value: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
   if (!match) return null
   const year = Number(match[1])

@@ -1,4 +1,6 @@
-import type { AppData } from "./exam-data"
+import { migrateTimetableConfig, type AppData } from "./exam-data"
+import { parseLocalDate } from "./class-timetable-core"
+import type { SchoolHoliday, TimetableConfig } from "./types"
 import { projectRows, rowsFromAppData, type AppRow, type Entity } from "./app-rows"
 import { mergeLearningWorkspace } from "./learning-workspace"
 import { announce, classifyFailure, openIndexedDb, requestResult, transactionDone, withFlushLock } from "./outbox"
@@ -499,6 +501,15 @@ async function rebaseOutbox(change: PendingRow, remote: AppliedRow | null): Prom
 }
 
 export function mergeConcurrentValue(entity: Entity, rowId: string, base: unknown, local: unknown, remote: unknown): unknown {
+  if (entity === "timetable_config" && isRecord(local) && isRecord(remote)) {
+    const left = migrateTimetableConfig(local)
+    const right = migrateTimetableConfig(remote)
+    if (left && right) {
+      const holidays = mergeHolidays(migrateTimetableConfig(base)?.holidays ?? [], left.holidays, right.holidays)
+      const config = isRecord(base) ? mergeObject(base, local, remote) : firstTimetable(left, right)
+      return { ...config, holidays }
+    }
+  }
   if (entity === "user_state" && isRecord(local) && isRecord(remote)) {
     const before = isRecord(base) ? base.value : undefined
     if (["subjects", "completedSubjects", "trackedExamIds", "completedExamIds"].includes(rowId) &&
@@ -542,6 +553,38 @@ export function mergeConcurrentValue(entity: Entity, rowId: string, base: unknow
   }
   if (isRecord(base) && isRecord(local) && isRecord(remote)) return mergeObject(base, local, remote)
   return sameValue(remote, base) ? local : remote
+}
+
+function firstTimetable(local: TimetableConfig, remote: TimetableConfig) {
+  // Competing imports must keep the winning periods, cycle and anchor together.
+  if (local.entries.length && remote.entries.length) return remote
+  const timetable = local.entries.length ? local : remote
+  const other = timetable === local ? remote : local
+  // ponytail: a holiday alone creates a ten-day cycle anchored to that week's
+  // Monday. An explicit Monday with the same defaults is indistinguishable.
+  function defaultCycle(config: TimetableConfig) {
+    return (config.cycleLength ?? 10) === 10 && !config.weekendTimetables && !config.dayToWeekday &&
+      !config.currentDayOverride && parseLocalDate(config.day1Starts)?.getDay() === 1
+  }
+  if (!defaultCycle(timetable) || defaultCycle(other)) return timetable
+  if (timetable.entries.some((entry) => entry?.dayLabel > (other.cycleLength ?? 10))) return timetable
+  return { ...other, entries: timetable.entries }
+}
+
+function mergeHolidays(base: SchoolHoliday[], local: SchoolHoliday[], remote: SchoolHoliday[]) {
+  const includes = (list: SchoolHoliday[], item: SchoolHoliday) => list.some((other) => sameValue(item, other))
+  const kept = base.filter((item) => includes(local, item) && includes(remote, item))
+  const removedByBoth = base.filter((item) => !includes(local, item) && !includes(remote, item))
+  const localAdds = local.filter((item) => !includes(base, item))
+  const remoteAdds = remote.filter((item) => !includes(base, item))
+  // ponytail: holidays have no IDs. One same-name replacement on both sides
+  // is a reschedule; keep the saved dates. Ambiguous edits need stable IDs.
+  const independent = localAdds.filter((item) => {
+    if (includes(remoteAdds, item)) return false
+    const sameName = (other: SchoolHoliday) => other.name === item.name
+    return ![removedByBoth, localAdds, remoteAdds].every((list) => list.filter(sameName).length === 1)
+  })
+  return [...kept, ...remoteAdds, ...independent].sort((a, b) => a.startDate.localeCompare(b.startDate))
 }
 
 function mergeById(base: unknown[], local: unknown[], remote: unknown[], prepend: boolean): unknown[] | undefined {

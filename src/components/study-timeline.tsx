@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react"
-import { CalendarPlus, Check, CheckCheck, ChevronLeft, ChevronRight, Crosshair, Merge, MousePointer2, Minus, Play, Plus, RotateCcw, Scissors, Timer, Trash2, X, ZoomIn } from "lucide-react"
+import { CalendarPlus, Check, CheckCheck, ChevronLeft, ChevronRight, Crosshair, History, Merge, MousePointer2, Minus, Play, Plus, RotateCcw, Scissors, Search, Timer, Trash2, X, ZoomIn } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "./ui/button"
+import { SearchAddMenu } from "./search-add-menu"
+import { CommandGroup, CommandItem } from "./ui/command"
 import { Card, CardTitle } from "./ui/card"
 import { Input } from "./ui/input"
 import { NativeSelect, NativeSelectOption } from "./ui/native-select"
@@ -81,6 +83,28 @@ const duration = (minutes: number) => {
 const snap = (minute: number) => Math.round(minute / SNAP) * SNAP
 const clamp = (minute: number) => Math.min(LAST_MINUTE, Math.max(0, minute))
 
+/** Look for a free hour, falling back to an editable draft with the usual overlap warning. */
+function suggestedStudy(blocks: Block[], today: boolean, past: boolean, now: number): Range {
+  if (past) return { start: 16 * 60, end: 17 * 60 }
+  const halfHour = Math.ceil(now / 30) * 30
+  const next = halfHour < LAST_MINUTE ? halfHour : Math.min(Math.ceil(now), LAST_MINUTE - 1)
+  const preferred = today ? next : 16 * 60
+  let start = preferred
+  for (const block of blocks) {
+    if (block.start >= start + 60) break
+    start = Math.max(start, Math.ceil(block.end))
+  }
+  if (start + 60 > LAST_MINUTE) start = preferred
+  return { start, end: Math.min(start + 60, LAST_MINUTE) }
+}
+
+function timelineFilter(value: string, query: string, keywords: string[] = []) {
+  // Keep the draft reachable with Enter even when nothing on this day matches.
+  if (value === "add") return 0.5
+  if (value.startsWith("log-")) return 0.25
+  const text = keywords.join(" ").toLowerCase()
+  return query.toLowerCase().trim().split(/\s+/).every((word) => text.includes(word)) ? 1 : 0
+}
 
 /** Keep subject hues consistent, with theme-aware surfaces and readable text. */
 function subjectStyle(block: Block, dim: boolean) {
@@ -174,7 +198,7 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
       if (event.deleted_at) continue
       const start = minuteOf(date, event.startTime)
       const end = event.endTime ? minuteOf(date, event.endTime) : start + 60
-      if (end > 0 && start < DAY) out.push({ key: `event-${event.id}`, start, end: end > start ? end : start + 15, event, tone: "event", title: event.title, short: event.title.slice(0, 3) })
+      if (end > 0 && start < DAY) out.push({ key: `event-${event.id}`, start, end: end > start ? end : start + 15, event, tone: "event", title: event.title, short: event.title.slice(0, 3), subject: event.subjectId ? subjectNameFor(event.subjectId) : undefined })
     }
     for (const session of daySessions) {
       sessionBlocks(session, nowMs).forEach((block, index) => {
@@ -282,6 +306,8 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
   }, [sessions, options])
 
   const [draft, setDraft] = useState<Range | null>(null)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const details = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<{ anchor: number; current: number; moved: boolean } | null>(null)
   const [editing, setEditing] = useState<{ kind: "start" | "end" | "move"; offset: number } | null>(null)
   const [adjust, setAdjust] = useState<{ key: string; kind: "start" | "end" | "move"; offset: number; range: Range; moved: boolean; saving: boolean } | null>(null)
@@ -318,10 +344,6 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
     setSubjectId((current) => current || recentSubject)
     setError("")
     requestAnimationFrame(() => titleInput.current?.focus())
-  }
-
-  function quick(minutes: number) {
-    open({ start: Math.max(0, Math.floor(now) - minutes), end: Math.floor(now) })
   }
 
   function zoomBy(factor: number) {
@@ -372,7 +394,7 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
     setDrag(null)
     if (drag.moved && drag.current !== drag.anchor) return open({ start: Math.min(drag.anchor, drag.current), end: Math.max(drag.anchor, drag.current) })
     // A tap just after you finished studying means "I just did this": end it now.
-    if (isToday && drag.anchor <= now && drag.anchor + 30 > now) return quick(30)
+    if (isToday && drag.anchor <= now && drag.anchor + 30 > now) return open({ start: Math.max(0, Math.floor(now) - 30), end: Math.floor(now) })
     // A tap makes a block sized for the zoom: ten minutes when zoomed right in, half an hour otherwise.
     open({ start: drag.anchor, end: drag.anchor + (span <= 60 ? 10 : span <= 120 ? 15 : 30) })
   }
@@ -664,6 +686,33 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
   const relative = isToday ? "Today" : date === shiftDate(localDate(new Date(nowMs)), -1) ? "Yesterday" : date === shiftDate(localDate(new Date(nowMs)), 1) ? "Tomorrow" : null
 
   const pastDay = date < localDate(new Date(nowMs))
+  const chronological = useMemo(() => blocks.toSorted((a, b) => a.start - b.start), [blocks])
+  const suggested = suggestedStudy(chronological, isToday, pastDay, now)
+  const logEnd = Math.floor(now)
+  const logLengths = logEnd < QUICK_LOGS[0] ? [logEnd] : QUICK_LOGS.filter((minutes) => minutes <= logEnd)
+  const addLabel = suggested.end <= now ? "Log study" : "Plan study"
+  const blockLabel = (block: Block) => ({ class: "Class", event: "Event", done: "Done", todo: missed(block) ? "Missed" : "Planned", live: "Studying now" })[block.tone]
+
+  function addStudy(query: string, range = suggested) {
+    setSearchOpen(false)
+    setRazor(false)
+    if (query) {
+      setTitle(query)
+      const id = studySubjectId(query)
+      if (options.some((option) => option.id === id)) setSubjectId(id)
+    }
+    open(range)
+  }
+
+  function showBlock(block: Block) {
+    setSearchOpen(false)
+    selectionMode(false)
+    setConfirmRemove(false)
+    setSelected(block.key)
+    zoomTo(block)
+    requestAnimationFrame(() => details.current?.focus())
+  }
+
   const hint = selecting ? "Click study sessions to select them, then merge" : razor ? "Click a study block where you want to cut it" : `Drag across the track to ${isToday ? "log or plan study" : pastDay ? "log study" : "plan study"}`
   const siblings = picked?.session ? blocks.filter((block) => block.session === picked.session) : []
   const swatch = (block: Block, className?: string) => (
@@ -690,16 +739,64 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
           {!isToday ? <Button onClick={() => onDateChange(localDate(new Date()))} size="xs" variant="outline">Today</Button> : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {isToday ? (
-            <>
-              <Button onClick={() => { const next = Math.ceil(now / 30) * 30; open({ start: next, end: next + 60 }) }} size="sm" variant="outline"><Plus />{timerVisible ? "Add block" : "Plan study"}</Button>
-              {!timerVisible && <Button onClick={() => onStartFocus(undefined, "")} size="sm"><Timer />Start timer</Button>}
-            </>
-          ) : (
-            <Button onClick={() => open({ start: 16 * 60, end: 17 * 60 })} size="sm" variant="outline"><Plus />{pastDay ? "Log study" : "Add study"}</Button>
-          )}
+          <div role="group" aria-label="Search or add to timeline" className="flex items-center rounded-md border bg-card p-0.5 shadow-xs">
+            <Button size="sm" variant="ghost" className="gap-2 font-normal text-muted-foreground sm:h-7" aria-haspopup="dialog" aria-expanded={searchOpen} onClick={() => setSearchOpen(true)} disabled={busy || !!adjust}>
+              <Search />Search or add
+            </Button>
+            <Button size="icon-sm" variant="ghost" className="bg-primary/10 text-primary hover:bg-primary/20 hover:text-primary sm:size-7" title={addLabel} aria-label={addLabel} onClick={() => addStudy("")} disabled={busy || !!adjust}><Plus /></Button>
+          </div>
+          {isToday && !timerVisible && <Button onClick={() => onStartFocus(undefined, "")} size="sm"><Timer />Start timer</Button>}
         </div>
       </div>
+
+      <SearchAddMenu open={searchOpen} onOpenChange={setSearchOpen} placeholder="Find or name a block" filter={timelineFilter}>
+        {(query) => <>
+          <CommandGroup heading="Quick add">
+            <CommandItem value="add" onSelect={() => addStudy(query)} className="gap-3 py-2">
+              <span className="grid size-8 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">{suggested.end <= now ? <History aria-hidden /> : <CalendarPlus aria-hidden />}</span>
+              <span className="flex min-w-0 flex-col">
+                <span className="truncate font-medium">{addLabel}{query && ` “${query}”`}</span>
+                <span className="text-xs text-muted-foreground tabular-nums">{dayLabel} · {clock(suggested.start)}–{clock(suggested.end)}</span>
+              </span>
+            </CommandItem>
+          </CommandGroup>
+          {isToday && logEnd > 0 && (
+            <CommandGroup value="recent" heading={<span className="block truncate">Log {query ? `“${query}”` : "study"} ending now</span>} className="[&_[cmdk-group-items]]:flex [&_[cmdk-group-items]]:flex-wrap [&_[cmdk-group-items]]:gap-1.5 [&_[cmdk-group-items]]:px-2">
+              {lastEnd > 0 && now - lastEnd >= 5 && now - lastEnd <= 6 * 60 && (
+                <CommandItem value="log-since" onSelect={() => addStudy(query, { start: Math.ceil(lastEnd), end: logEnd })} className="border text-xs tabular-nums data-selected:border-primary">
+                  Since {clock(lastEnd)}
+                </CommandItem>
+              )}
+              {logLengths.map((minutes) => (
+                <CommandItem key={minutes} value={`log-${minutes}`} onSelect={() => addStudy(query, { start: logEnd - minutes, end: logEnd })} className="border text-xs tabular-nums data-selected:border-primary">
+                  {duration(minutes)}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          )}
+          {chronological.length > 0 && <CommandGroup heading={dayLabel}>
+            {chronological.map((block) => {
+              const times = `${clock(block.start)}–${clock(block.end)}`
+              const label = blockLabel(block)
+              return (
+                <CommandItem key={block.key} value={block.key} keywords={[block.title, block.subject ?? "", block.short, label, times, hhmm(block.start), hhmm(block.end)]} onSelect={() => showBlock(block)} className="gap-3 py-2">
+                  {swatch(block)}
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate font-medium">{block.title}</span>
+                    <span className="truncate text-xs text-muted-foreground">{[block.subject, label].filter(Boolean).join(" · ")}</span>
+                  </span>
+                  <span className="flex shrink-0 flex-col items-end gap-1.5 text-xs tabular-nums">
+                    {times}
+                    <span aria-hidden className="relative h-1 w-24 rounded-full bg-foreground/10">
+                      <span className="absolute inset-y-0 min-w-1 rounded-full bg-primary" style={{ left: `${block.start / DAY * 100}%`, width: `${(block.end - block.start) / DAY * 100}%`, backgroundColor: block.color }} />
+                    </span>
+                  </span>
+                </CommandItem>
+              )
+            })}
+          </CommandGroup>}
+        </>}
+      </SearchAddMenu>
 
       {/* Totals double as the legend: each figure wears the swatch of the blocks it counts. */}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 sm:px-5">
@@ -781,7 +878,7 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
 
           {/* Study lane: the drag target. */}
           <div
-            aria-keyshortcuts="+ - 0 C V ArrowLeft ArrowRight PageUp PageDown" aria-label="Study timeline. Drag to select a time range."
+            aria-keyshortcuts="+ - 0 C V / ArrowLeft ArrowRight PageUp PageDown" aria-label="Study timeline. Drag to select a time range."
             style={{ height: studyRows.rows * 56 + 16 }}
             className="relative cursor-crosshair touch-pan-y overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
             tabIndex={0}
@@ -789,6 +886,7 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
               // Leave modified keys (copy, browser back…) to the browser; Shift still reaches "+".
               if (busy || adjust || event.ctrlKey || event.metaKey || event.altKey) return
               if (event.key === "Escape") selectionMode(false)
+              else if (event.key === "/") { event.preventDefault(); setSearchOpen(true) }
               else if (event.key === "c" || event.key === "v") { selectionMode(false); setRazor(event.key === "c") }
               else if (event.key === "+" || event.key === "=") zoomBy(0.5)
               else if (event.key === "-") zoomBy(2)
@@ -883,18 +981,7 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
       </div>
 
       <div className="grid gap-3 px-4 py-3 sm:px-5 sm:pb-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-muted-foreground">{hint}</p>
-          {isToday ? (
-            <div aria-label="Quick log study" className="flex flex-wrap items-center gap-1" role="group">
-              <span className="mr-1 text-xs text-muted-foreground">Just studied?</span>
-              {lastEnd > 0 && now - lastEnd >= 5 && now - lastEnd <= 6 * 60 ? (
-                <Button onClick={() => open({ start: lastEnd, end: Math.floor(now) })} size="xs" variant="outline">Since {clock(lastEnd)}</Button>
-              ) : null}
-              {QUICK_LOGS.map((minutes) => <Button className="tabular-nums" key={minutes} onClick={() => quick(minutes)} size="xs" variant="secondary">{duration(minutes)}</Button>)}
-            </div>
-          ) : null}
-        </div>
+        <p className="text-xs text-muted-foreground">{hint}</p>
 
         {/* Blocks too narrow to label on the track, as one line of chips rather than a card each. */}
         {blocks.length ? (
@@ -938,13 +1025,13 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
         ) : null}
 
         {picked && !selecting ? (
-          <div aria-label="Selected block" className="grid gap-2.5 rounded-lg border bg-card p-3" role="region">
+          <div ref={details} tabIndex={-1} aria-label="Selected block" className="grid gap-2.5 rounded-lg border bg-card p-3 focus-visible:ring-2 focus-visible:ring-ring" role="region">
             <div className="flex items-start gap-2.5">
               {swatch(picked, "mt-1.5")}
               <div className="min-w-0 flex-1">
                 <p className="wrap-anywhere text-sm font-medium">{picked.title}</p>
                 <p className="wrap-anywhere text-xs text-muted-foreground tabular-nums">
-                  {[picked.subject, `${clock(picked.start)}–${clock(picked.end)}`, duration(picked.end - picked.start), { class: "Class", event: "Event", done: "Done", todo: missed(picked) ? "Missed" : "Planned", live: "Studying now" }[picked.tone]].filter(Boolean).join(" · ")}
+                  {[picked.subject, `${clock(picked.start)}–${clock(picked.end)}`, duration(picked.end - picked.start), blockLabel(picked)].filter(Boolean).join(" · ")}
                 </p>
               </div>
               <Button aria-label="Close details" onClick={() => setSelected(null)} size="icon-xs" variant="ghost"><X /></Button>

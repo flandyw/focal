@@ -1,4 +1,4 @@
-import { Fragment, lazy, Suspense, useEffect, useState } from "react"
+import { Fragment, lazy, Suspense, useState } from "react"
 import { Sun, ArrowUpRight, Calculator, LayoutGrid, MoreHorizontal, FileText, BookOpen, CalendarDays, CalendarRange, ChartColumn, ChartNoAxesCombined, ChevronDown, CircleUserRound, GraduationCap, Layers, Library, ListChecks, Plus, Search, Settings2, Target, Timer, TrendingUp, Users, UsersRound } from "lucide-react"
 import { toast } from "sonner"
 import { motion } from "framer-motion"
@@ -46,7 +46,6 @@ const navHighlight = (active: boolean) => active ? <motion.span aria-hidden layo
 
 type SessionSync = ReturnType<typeof useStudySessionSync>
 const AppCommandMenu = lazy(() => import("./app-command-menu").then((module) => ({ default: module.AppCommandMenu })))
-const MobileSearch = lazy(() => import("./app-command-menu").then((module) => ({ default: module.MobileSearch })))
 
 const NAVIGATION_ICONS = {
   today: Sun, subjects: BookOpen,
@@ -193,7 +192,6 @@ export function AppSidebar({
   onLogPastStudy,
   onStartExam,
   onLogMistake,
-  onSearch,
   commandOpen,
   onCommandOpenChange,
 }: {
@@ -211,15 +209,11 @@ export function AppSidebar({
   onLogPastStudy: () => void
   onStartExam: () => void
   onLogMistake: () => void
-  onSearch: () => void
   commandOpen: boolean
   onCommandOpenChange: (open: boolean) => void
 }) {
-  const { isMobile, setOpen, setOpenMobile } = useSidebar()
+  const { setOpenMobile } = useSidebar()
   const appearance = useAppearance()
-  useEffect(() => {
-    if (commandOpen && !isMobile) setOpen(true)
-  }, [commandOpen, isMobile, setOpen])
   const [commandLoaded, setCommandLoaded] = useState(false)
   if (commandOpen && !commandLoaded) setCommandLoaded(true)
   const accountLabel = user?.email || "Account"
@@ -233,20 +227,20 @@ export function AppSidebar({
     setOpenMobile(false)
   }
 
-  function run(action: () => void) {
-    setOpenMobile(false)
-    action()
-  }
-
-  const searchButton = <Button variant="ghost" aria-label="Search" onClick={() => run(onSearch)} className="h-9 justify-start gap-2.5 rounded-md border-sidebar-border bg-card px-3 font-normal text-sidebar-foreground/90 hover:bg-sidebar-accent hover:text-sidebar-foreground/90 group-data-[collapsible=icon]:hidden">
-    <Search className="size-4 shrink-0 opacity-70" strokeWidth={1.5} aria-hidden />
-    <span className="flex-1 text-left text-[0.8125rem]">Search</span>
-    <kbd className="rounded-xs border border-sidebar-border px-1.5 font-sans text-[0.625rem] text-sidebar-foreground/80" aria-hidden>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
-  </Button>
-
   return (
     <>
-    {isMobile && commandLoaded && <Suspense fallback={null}><MobileSearch open={commandOpen} onOpenChange={onCommandOpenChange} icons={NAVIGATION_ICONS} onViewChange={navigate} onLogExam={() => run(onLogExam)} onLogPastStudy={() => run(onLogPastStudy)} onLogMistake={() => run(onLogMistake)} onStartExam={() => run(onStartExam)} /></Suspense>}
+    {commandLoaded && <Suspense fallback={null}>
+      <AppCommandMenu
+        open={commandOpen}
+        onOpenChange={onCommandOpenChange}
+        icons={NAVIGATION_ICONS}
+        onViewChange={navigate}
+        onLogExam={onLogExam}
+        onLogPastStudy={onLogPastStudy}
+        onLogMistake={onLogMistake}
+        onStartExam={onStartExam}
+      />
+    </Suspense>}
     <Sidebar side={appearance.sidebarSide} collapsible="icon" className="focal-navigation">
       <SidebarHeader className="gap-4 px-4 pt-5 pb-1 group-data-[collapsible=icon]:px-2">
         <div className="flex items-center group-data-[collapsible=icon]:justify-center">
@@ -263,27 +257,24 @@ export function AppSidebar({
         </div>
         <SidebarMenu>
           <SidebarMenuItem>
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<SidebarMenuButton tooltip="Quick add" data-tour="add" className="h-9 gap-2.5 rounded-md border border-sidebar-border bg-card px-3 font-semibold text-foreground shadow-xs" />}>
-                <Plus aria-hidden />
-                <span className="min-w-0 flex-1 truncate text-left group-data-[collapsible=icon]:hidden">Quick add</span>
-                <ChevronDown aria-hidden className="size-3! opacity-60 group-data-[collapsible=icon]:hidden" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent className="w-52">
-                <DropdownMenuItem onClick={() => run(onLogExam)}>Log exam</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => run(onLogPastStudy)}>Log past study</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => run(onLogMistake)}>Log mistake</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => run(onStartExam)}>Start timed paper</DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => run(onSearch)}>Search actions</DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <SidebarMenuButton
+              tooltip="Search or add"
+              aria-label="Search or add"
+              aria-haspopup="dialog"
+              aria-expanded={commandOpen}
+              data-tour="add"
+              onClick={() => { setOpenMobile(false); onCommandOpenChange(true) }}
+              className="h-10 gap-2.5 border border-sidebar-border bg-card px-2.5 text-foreground shadow-xs group-data-[collapsible=icon]:justify-center"
+            >
+              <Search aria-hidden className="text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate text-[13px] font-medium group-data-[collapsible=icon]:hidden">Search or add</span>
+              <kbd aria-hidden className="hidden font-sans text-[11px] text-muted-foreground group-data-[collapsible=icon]:hidden lg:block">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
+              <span className="grid size-6 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground group-data-[collapsible=icon]:hidden"><Plus aria-hidden /></span>
+            </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent className="gap-5 px-4 pt-2 pb-3 group-data-[collapsible=icon]:gap-2 group-data-[collapsible=icon]:overflow-y-auto group-data-[collapsible=icon]:px-2">
-        {!isMobile && (commandOpen || commandLoaded) ? <Suspense fallback={searchButton}><AppCommandMenu open={commandOpen} onOpenChange={onCommandOpenChange} onViewChange={navigate} onLogExam={() => run(onLogExam)} onLogPastStudy={() => run(onLogPastStudy)} onLogMistake={() => run(onLogMistake)} onStartExam={() => run(onStartExam)} /></Suspense> : searchButton}
-        <Button variant="ghost" aria-label="Search" onClick={() => { setOpen(true); onSearch() }} className="hidden h-8 rounded-xs text-sidebar-foreground/90 hover:bg-sidebar-accent group-data-[collapsible=icon]:flex"><Search className="size-4 opacity-70" strokeWidth={1.5} aria-hidden /></Button>
         {NAVIGATION_GROUPS.map((group) => {
           const items = [...group.items].filter((item) => !appearance.hiddenLinks.includes(item.id)).sort((a, b) => (appearance.linkOrder.indexOf(a.id) + 1 || 100) - (appearance.linkOrder.indexOf(b.id) + 1 || 100))
           if (!items.length) return null

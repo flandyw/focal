@@ -106,7 +106,7 @@ function timelineFilter(value: string, query: string, keywords: string[] = []) {
   // Keep the draft reachable with Enter even when nothing on this day matches.
   if (value === "add") return 0.5
   if (value.startsWith("log-")) return 0.25
-  const text = timelineText(keywords.join(" "))
+  const text = keywords.map(timelineText).join(" ")
   const words = timelineText(query).split(/\s+/)
   return words.every((word) => text.includes(word)) ? 1 : 0
 }

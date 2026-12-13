@@ -1,5 +1,5 @@
 import { Fragment, lazy, Suspense, useEffect, useState } from "react"
-import { Sun, ArrowUpRight, Calculator, LayoutGrid, MoreHorizontal, FileText, BookOpen, CalendarDays, CalendarRange, ChartColumn, ChartNoAxesCombined, ChevronDown, CircleUserRound, GraduationCap, Layers, Library, ListChecks, MessageSquare, Plus, Search, Settings2, Target, Timer, TrendingUp, Users, UsersRound } from "lucide-react"
+import { Sun, ArrowUpRight, Calculator, LayoutGrid, MoreHorizontal, FileText, BookOpen, CalendarDays, CalendarRange, ChartColumn, ChartNoAxesCombined, ChevronDown, CircleUserRound, GraduationCap, Layers, Library, ListChecks, Plus, Search, Settings2, Target, Timer, TrendingUp, Users, UsersRound } from "lucide-react"
 import { toast } from "sonner"
 import { motion } from "framer-motion"
 import { Button } from "./ui/button"
@@ -49,7 +49,7 @@ const AppCommandMenu = lazy(() => import("./app-command-menu").then((module) => 
 const MobileSearch = lazy(() => import("./app-command-menu").then((module) => ({ default: module.MobileSearch })))
 
 const NAVIGATION_ICONS = {
-  today: Sun, subjects: BookOpen, chat: MessageSquare,
+  today: Sun, subjects: BookOpen,
   calendar: CalendarDays, exams: FileText, focus: Timer, mistakes: Layers,
   timetable: CalendarRange, sacs: GraduationCap, library: Library,
   progress: ChartNoAxesCombined, stoplight: ListChecks, goals: Target,

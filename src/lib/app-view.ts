@@ -3,7 +3,6 @@ const APP_VIEW_STORAGE_KEY = "examtrack:view:v1"
 const APP_VIEWS = [
   "today",
   "calendar",
-  "chat",
   "exams",
   "focus",
   "mistakes",
@@ -23,7 +22,7 @@ const APP_VIEWS = [
 
 export type AppView = (typeof APP_VIEWS)[number]
 
-function isAppView(value: unknown): value is AppView {
+export function isAppView(value: unknown): value is AppView {
   return typeof value === "string" && APP_VIEWS.includes(value as AppView)
 }
 

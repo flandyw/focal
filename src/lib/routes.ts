@@ -18,7 +18,6 @@ const VIEW_PATHS: Record<AppView, string> = {
   atar: "/progress/predictions/atar",
   vcaa: "/progress/benchmarks",
   friends: "/friends",
-  chat: "/chat",
   settings: "/settings",
 }
 

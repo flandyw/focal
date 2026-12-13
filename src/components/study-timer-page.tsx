@@ -334,7 +334,9 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
   }
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== " " || event.repeat || sessionBusy || !(event.target instanceof HTMLElement) || event.target.closest("input, textarea, select, button, a, [role='combobox'], [role='slider'], [contenteditable='true']") || document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')) return
+      if (event.key !== " " || event.repeat || sessionBusy || !(event.target instanceof HTMLElement)) return
+      if (event.target.closest("input, textarea, select, button, a, [role='combobox'], [role='slider'], [contenteditable='true'], aside [role='tabpanel']")) return
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')) return
       event.preventDefault()
       toggleTimer()
     }

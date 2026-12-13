@@ -52,8 +52,10 @@ export function useAppRoute(embedded: boolean, onBack: (route: AppRoute | null, 
     if (embedded) return
     return handleBack<unknown>((next) => {
       const route = parseRoute(location.pathname)
+      const valid = Boolean(route) || isAppView(next)
       const nextView: AppView = route?.view ?? (isAppView(next) ? next : "today")
-      fromBack.current = true
+      if (valid) fromBack.current = true
+      else history.replaceState({ view: nextView }, "", routePath({ view: nextView }))
       setNavView(nextView)
       startTransition(() => {
         onBack(route, location.search)

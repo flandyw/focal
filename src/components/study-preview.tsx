@@ -37,9 +37,7 @@ function startPreview(frame: HTMLIFrameElement, entry: string, theme: string) {
     const target = (event.target as Element).closest('a[href^="#"]')?.getAttribute("href")
     if (!target) return
     event.preventDefault()
-    const section = doc.getElementById(target.slice(1))
-    section?.focus()
-    section?.scrollIntoView()
+    win.location.replace("about:srcdoc" + target)
   })
   storage.setItem("theme", theme)
   const { data, sessions } = previewData()

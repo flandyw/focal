@@ -70,10 +70,10 @@ const parseHhmm = (value: string) => {
   const [h, m] = value.split(":").map(Number)
   return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : NaN
 }
-const clock = (minute: number) => {
+const clock = (minute: number, showMinutes = false) => {
   const h = Math.floor(minute / 60) % 24
   const m = Math.round(minute % 60)
-  return `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""}${h < 12 ? "am" : "pm"}`
+  return `${h % 12 || 12}${m || showMinutes ? `:${String(m).padStart(2, "0")}` : ""}${h < 12 ? "am" : "pm"}`
 }
 const duration = (minutes: number) => {
   if (minutes > 0 && minutes < 1) return minutes < 1 / 60 ? "<1s" : `${Math.round(minutes * 60)}s`
@@ -103,7 +103,8 @@ function timelineFilter(value: string, query: string, keywords: string[] = []) {
   if (value === "add") return 0.5
   if (value.startsWith("log-")) return 0.25
   const text = keywords.join(" ").toLowerCase()
-  return query.toLowerCase().trim().split(/\s+/).every((word) => text.includes(word)) ? 1 : 0
+  const words = query.toLowerCase().trim().replace(/(\d)\s+(am|pm)\b/g, "$1$2").split(/\s+/)
+  return words.every((word) => text.includes(word)) ? 1 : 0
 }
 
 /** Keep subject hues consistent, with theme-aware surfaces and readable text. */
@@ -782,7 +783,13 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
               const times = `${clock(block.start)}–${clock(block.end)}`
               const label = blockLabel(block)
               return (
-                <CommandItem key={block.key} value={block.key} keywords={[block.title, block.subject ?? "", block.short, label, times, hhmm(block.start), hhmm(block.end)]} onSelect={() => showBlock(block)} className="gap-3 py-2">
+                <CommandItem
+                  key={block.key}
+                  value={block.key}
+                  keywords={[block.title, block.subject ?? "", block.short, label, times, hhmm(block.start), hhmm(block.end), clock(block.start, true), clock(block.end, true)]}
+                  onSelect={() => showBlock(block)}
+                  className="gap-3 py-2"
+                >
                   {swatch(block)}
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate font-medium">{block.title}</span>

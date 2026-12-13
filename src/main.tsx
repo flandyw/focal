@@ -17,6 +17,10 @@ async function showHomepage() {
   // Explicit site links are still shareable. Other hashes belong to the app or auth callbacks.
   if (location.hash) return ['#top', '#preview', '#features', '#faq', '#download'].includes(location.hash)
 
+  // Back from /app should restore the homepage even when the browser evicted it from memory.
+  const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
+  if (navigation?.type === 'back_forward') return true
+
   // Focal's saved view, guest sessions, onboarding and study data share this prefix.
   // Check keys only, so returning users can boot without parsing data or waiting on auth.
   try {

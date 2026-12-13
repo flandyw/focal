@@ -3,7 +3,6 @@ const APP_VIEW_STORAGE_KEY = "examtrack:view:v1"
 const APP_VIEWS = [
   "today",
   "calendar",
-  "chat",
   "exams",
   "focus",
   "mistakes",

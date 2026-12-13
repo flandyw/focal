@@ -1,4 +1,5 @@
 import { migrateTimetableConfig, type AppData } from "./exam-data"
+import type { SchoolHoliday } from "./types"
 import { projectRows, rowsFromAppData, type AppRow, type Entity } from "./app-rows"
 import { mergeLearningWorkspace } from "./learning-workspace"
 import { announce, classifyFailure, openIndexedDb, requestResult, transactionDone, withFlushLock } from "./outbox"
@@ -503,13 +504,7 @@ export function mergeConcurrentValue(entity: Entity, rowId: string, base: unknow
     const left = migrateTimetableConfig(local)
     const right = migrateTimetableConfig(remote)
     if (left && right) {
-      // Holidays have no IDs. Keep additions from either side and honour removals from the common base.
-      const before = migrateTimetableConfig(base)?.holidays ?? []
-      const holidays = right.holidays.filter((item) => !before.some((old) => sameValue(old, item)) ||
-        left.holidays.some((other) => sameValue(other, item)))
-      for (const item of left.holidays) {
-        if (!before.some((old) => sameValue(old, item)) && !holidays.some((other) => sameValue(other, item))) holidays.push(item)
-      }
+      const holidays = mergeHolidays(migrateTimetableConfig(base)?.holidays ?? [], left.holidays, right.holidays)
       // On first sync the saved cycle wins. Carry over offline periods even if
       // the other device has only configured its cycle and holidays so far.
       const config = isRecord(base) ? mergeObject(base, local, remote) : { ...right }
@@ -517,7 +512,7 @@ export function mergeConcurrentValue(entity: Entity, rowId: string, base: unknow
         config.entries = left.entries
         if (left.entries.some((entry) => entry.dayLabel > (right.cycleLength ?? 10))) config.cycleLength = left.cycleLength ?? 10
       }
-      return { ...config, holidays: holidays.sort((a, b) => a.startDate.localeCompare(b.startDate)) }
+      return { ...config, holidays }
     }
   }
   if (entity === "user_state" && isRecord(local) && isRecord(remote)) {
@@ -563,6 +558,22 @@ export function mergeConcurrentValue(entity: Entity, rowId: string, base: unknow
   }
   if (isRecord(base) && isRecord(local) && isRecord(remote)) return mergeObject(base, local, remote)
   return sameValue(remote, base) ? local : remote
+}
+
+function mergeHolidays(base: SchoolHoliday[], local: SchoolHoliday[], remote: SchoolHoliday[]) {
+  const includes = (list: SchoolHoliday[], item: SchoolHoliday) => list.some((other) => sameValue(item, other))
+  const kept = base.filter((item) => includes(local, item) && includes(remote, item))
+  const removedByBoth = base.filter((item) => !includes(local, item) && !includes(remote, item))
+  const localAdds = local.filter((item) => !includes(base, item))
+  const remoteAdds = remote.filter((item) => !includes(base, item))
+  // ponytail: holidays have no IDs. One same-name replacement on both sides
+  // is a reschedule; keep the saved dates. Ambiguous edits need stable IDs.
+  const independent = localAdds.filter((item) => {
+    if (includes(remoteAdds, item)) return false
+    const sameName = (other: SchoolHoliday) => other.name === item.name
+    return ![removedByBoth, localAdds, remoteAdds].every((list) => list.filter(sameName).length === 1)
+  })
+  return [...kept, ...remoteAdds, ...independent].sort((a, b) => a.startDate.localeCompare(b.startDate))
 }
 
 function mergeById(base: unknown[], local: unknown[], remote: unknown[], prepend: boolean): unknown[] | undefined {

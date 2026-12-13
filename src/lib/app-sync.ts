@@ -1,4 +1,5 @@
 import { migrateTimetableConfig, type AppData } from "./exam-data"
+import { defaultClassTimetable } from "./class-timetable"
 import type { SchoolHoliday } from "./types"
 import { projectRows, rowsFromAppData, type AppRow, type Entity } from "./app-rows"
 import { mergeLearningWorkspace } from "./learning-workspace"
@@ -505,13 +506,14 @@ export function mergeConcurrentValue(entity: Entity, rowId: string, base: unknow
     const right = migrateTimetableConfig(remote)
     if (left && right) {
       const holidays = mergeHolidays(migrateTimetableConfig(base)?.holidays ?? [], left.holidays, right.holidays)
-      // On first sync the saved cycle wins. Carry over offline periods even if
-      // the other device has only configured its cycle and holidays so far.
-      const config = isRecord(base) ? mergeObject(base, local, remote) : { ...right }
-      if (!isRecord(base) && !right.entries.length && left.entries.length) {
-        config.entries = left.entries
-        if (left.entries.some((entry) => entry.dayLabel > (right.cycleLength ?? 10))) config.cycleLength = left.cycleLength ?? 10
-      }
+      if (isRecord(base)) return { ...mergeObject(base, local, remote), holidays }
+      // Either device can create the first timetable just to save a holiday.
+      // Merge against the form defaults so periods and cycle settings travel independently.
+      const defaults = defaultClassTimetable()
+      const config = mergeObject({ ...defaults }, { ...defaults, ...left }, { ...defaults, ...right })
+      const periods = right.entries.length ? right : left
+      const cycle = Number(config.cycleLength)
+      if (periods.entries.some((entry) => entry?.dayLabel > cycle)) config.cycleLength = periods.cycleLength ?? 10
       return { ...config, holidays }
     }
   }

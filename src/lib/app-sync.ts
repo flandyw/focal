@@ -1,6 +1,6 @@
 import { migrateTimetableConfig, type AppData } from "./exam-data"
-import { defaultClassTimetable } from "./class-timetable"
-import type { SchoolHoliday } from "./types"
+import { parseLocalDate } from "./class-timetable-core"
+import type { SchoolHoliday, TimetableConfig } from "./types"
 import { projectRows, rowsFromAppData, type AppRow, type Entity } from "./app-rows"
 import { mergeLearningWorkspace } from "./learning-workspace"
 import { announce, classifyFailure, openIndexedDb, requestResult, transactionDone, withFlushLock } from "./outbox"
@@ -506,14 +506,7 @@ export function mergeConcurrentValue(entity: Entity, rowId: string, base: unknow
     const right = migrateTimetableConfig(remote)
     if (left && right) {
       const holidays = mergeHolidays(migrateTimetableConfig(base)?.holidays ?? [], left.holidays, right.holidays)
-      if (isRecord(base)) return { ...mergeObject(base, local, remote), holidays }
-      // Either device can create the first timetable just to save a holiday.
-      // Merge against the form defaults so periods and cycle settings travel independently.
-      const defaults = defaultClassTimetable()
-      const config = mergeObject({ ...defaults }, { ...defaults, ...left }, { ...defaults, ...right })
-      const periods = right.entries.length ? right : left
-      const cycle = Number(config.cycleLength)
-      if (periods.entries.some((entry) => entry?.dayLabel > cycle)) config.cycleLength = periods.cycleLength ?? 10
+      const config = isRecord(base) ? mergeObject(base, local, remote) : firstTimetable(left, right)
       return { ...config, holidays }
     }
   }
@@ -560,6 +553,22 @@ export function mergeConcurrentValue(entity: Entity, rowId: string, base: unknow
   }
   if (isRecord(base) && isRecord(local) && isRecord(remote)) return mergeObject(base, local, remote)
   return sameValue(remote, base) ? local : remote
+}
+
+function firstTimetable(local: TimetableConfig, remote: TimetableConfig) {
+  // Competing imports must keep the winning periods, cycle and anchor together.
+  if (local.entries.length && remote.entries.length) return remote
+  const timetable = local.entries.length ? local : remote
+  const other = timetable === local ? remote : local
+  // ponytail: a holiday alone creates a ten-day cycle anchored to that week's
+  // Monday. An explicit Monday with the same defaults is indistinguishable.
+  function defaultCycle(config: TimetableConfig) {
+    return (config.cycleLength ?? 10) === 10 && !config.weekendTimetables && !config.dayToWeekday &&
+      !config.currentDayOverride && parseLocalDate(config.day1Starts)?.getDay() === 1
+  }
+  if (!defaultCycle(timetable) || defaultCycle(other)) return timetable
+  if (timetable.entries.some((entry) => entry?.dayLabel > (other.cycleLength ?? 10))) return timetable
+  return { ...other, entries: timetable.entries }
 }
 
 function mergeHolidays(base: SchoolHoliday[], local: SchoolHoliday[], remote: SchoolHoliday[]) {

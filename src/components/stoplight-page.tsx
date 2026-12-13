@@ -140,7 +140,7 @@ export function StoplightPage({ data, subjects, scopedSubject, now, filterQuery,
           check: draft.check,
           type: draft.type,
           rating: draft.rating,
-          ratedAt: ratingChanged ? (draft.rating ? timestamp : undefined) : item.ratedAt,
+          ratedAt: ratingChanged ? timestamp : item.ratedAt,
           updatedAt: timestamp,
         }
       }),

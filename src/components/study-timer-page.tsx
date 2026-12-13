@@ -47,7 +47,7 @@ import { cn } from "../lib/utils"
 import { StudySessionDialog } from "./study-session-dialog"
 import type { StudySessionEdit, SubjectSwitch } from "../lib/sync/sessionContract"
 import type { FocusSessionSink } from "../lib/focus-session"
-import { continuableToday, sessionItem } from "../lib/day-plan"
+import { continuableToday, sessionItem, sessionsOnDay } from "../lib/day-plan"
 import { localDate } from "../lib/local-date"
 import { isPaused, isRunning, isPlanned, studySessionPlan, studySessionSubjects, studySessionSwitches, studySessionActiveMilliseconds, withSubjectSwitch, type StudySessionAction, type CanonicalStudySession } from "../lib/sync/sessionContract"
 import { useTickingNow } from "../hooks/use-ticking-now"
@@ -174,9 +174,9 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
   const [intent, setIntent] = useState(() => loadFocusSession()?.title ?? preset?.intent ?? loadOpenBlock()?.intent ?? "")
 
   const localSessionId = loadFocusSession()?.id
-  const activeSession = (sessions ?? [])
+  const activeSession = useMemo(() => (sessions ?? [])
     .filter((session) => session.kind === "focus" && (isRunning(session) || isPaused(session)))
-    .toSorted((left, right) => Number(isRunning(right)) - Number(isRunning(left)) || right.updated_at.localeCompare(left.updated_at))[0]
+    .toSorted((left, right) => Number(isRunning(right)) - Number(isRunning(left)) || right.updated_at.localeCompare(left.updated_at))[0], [sessions])
   const sharedSession = activeSession?.id === localSessionId ? undefined : activeSession
   const local = useStudyTimer({ subject, intent, onSessionChange, enabled: !sharedSession })
   const { settings, blocks, blocksToday, focusSecondsToday, updateSettings } = local
@@ -188,18 +188,24 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
   const [sharedFailure, setSharedFailure] = useState<{ key: string; message: string } | null>(null)
   const now = useTickingNow(sharedSession && isRunning(sharedSession) ? 1000 : 60_000)
   const planned = useMemo(() => (sessions ?? []).filter((session) => session.kind === "focus" && isPlanned(session))
-    .toSorted((a, b) => Date.parse(studySessionPlan(a).blocks[0]?.start ?? "9999-01-01") - Date.parse(studySessionPlan(b).blocks[0]?.start ?? "9999-01-01")), [sessions])
-  const todayEnd = new Date(now); todayEnd.setHours(24, 0, 0, 0)
-  const todayStart = new Date(now); todayStart.setHours(0, 0, 0, 0)
-  const visiblePlans = planned.filter((session) => {
-    const plan = studySessionPlan(session)
-    const text = [session.title, ...studySessionSubjects(session).flatMap((id) => [id, subjectNameFor(id)]), plan.description, ...plan.topics].join(" ").toLowerCase()
-    if (!text.includes(planSearch.trim().toLowerCase())) return false
-    if (planFilter === "overdue") return !!plan.blocks.length && Date.parse(plan.blocks.at(-1)!.end) < now.getTime()
-    if (planFilter === "today") return plan.blocks.some((block) => Date.parse(block.start) < todayEnd.getTime() && Date.parse(block.end) > todayStart.getTime())
-    if (planFilter === "upcoming") return plan.blocks.some((block) => Date.parse(block.end) >= now.getTime())
+    .map((session) => {
+      const plan = studySessionPlan(session)
+      const start = Date.parse(plan.blocks[0]?.start ?? "9999-01-01")
+      const text = [session.title, ...studySessionSubjects(session).flatMap((id) => [id, subjectNameFor(id)]), plan.description, ...plan.topics].join(" ").toLowerCase()
+      return { session, plan, start, text }
+    }).sort((a, b) => a.start - b.start), [sessions])
+  const today = localDate(now)
+  const todayStart = new Date(now).setHours(0, 0, 0, 0)
+  const todayEnd = new Date(now).setHours(24, 0, 0, 0)
+  const query = planSearch.trim().toLowerCase()
+  const cutoff = planFilter === "upcoming" || planFilter === "overdue" ? now.getTime() : 0
+  const visiblePlans = useMemo(() => planned.filter(({ plan, text }) => {
+    if (!text.includes(query)) return false
+    if (planFilter === "overdue") return !!plan.blocks.length && Date.parse(plan.blocks.at(-1)!.end) < cutoff
+    if (planFilter === "today") return plan.blocks.some((block) => Date.parse(block.start) < todayEnd && Date.parse(block.end) > todayStart)
+    if (planFilter === "upcoming") return plan.blocks.some((block) => Date.parse(block.end) >= cutoff)
     return true
-  })
+  }), [planned, query, planFilter, cutoff, todayEnd, todayStart])
   const blockedPlan = examActive ? "Stop the exam timer before starting a plan."
     // A break is not a session, so a plan or Continue can take over from one.
     : localSessionId || activeSession || (local.state.running && (local.state.studyOvertime || local.state.mode === "work" || local.state.mode === "free")) ? "Finish your current session before starting a plan." : ""
@@ -359,11 +365,7 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
     : `${displayMode}. ${statusLabel}.`
   const blockNumber = state.cycles % settings.longBreakEvery + 1
 
-  const todaysBlocks = useMemo(() => {
-    const dayStart = new Date(now.getTime())
-    dayStart.setHours(0, 0, 0, 0)
-    return blocks.filter((block) => block.endedAt >= dayStart.getTime()).reverse()
-  }, [blocks, now])
+  const todaysBlocks = useMemo(() => blocks.filter((block) => block.endedAt >= todayStart).reverse(), [blocks, todayStart])
 
   // The timer mirrors each of its own work blocks into a shared sitting, so the sittings are
   // a superset of these blocks and the local list would double every minute. Signed in, the
@@ -373,19 +375,21 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
   // ponytail: a block logged while signed out and never replayed is not in the shared record,
   // so it drops off this list once the account signs in. Upgrade path: replay local blocks to
   // the server on sign-in rather than letting the two records overlap.
+  const daySessions = useMemo(() => sessionsOnDay(sessions ?? [], today), [sessions, today])
   const todaysSittings = useMemo(() => {
-    const today = localDate(now)
-    return (sessions ?? []).flatMap((session) => {
+    return daySessions.flatMap((session) => {
       const projected = sessionItem(session, today, now.getTime())
       if (!projected || projected.item.kind !== "session" || !(projected.item.done || projected.item.live)) return []
       return [projected.item]
     })
-  }, [now, sessions])
+  }, [now, daySessions, today])
   const todaysRecord = todaysSittings.length > 0 ? todaysSittings : null
   // Finished study from today can be picked up again: the same session, its time kept.
+  const recent = useMemo(() => (sessions ?? []).filter((session) =>
+    session.completed_at && Date.parse(session.completed_at) >= todayStart - 2 * 3_600_000), [sessions, todayStart])
   const continuable = useMemo(() => {
-    return new Map((sessions ?? []).filter((session) => continuableToday(session, now.getTime())).map((session) => [session.id, session]))
-  }, [now, sessions])
+    return new Map(recent.filter((session) => continuableToday(session, now.getTime())).map((session) => [session.id, session]))
+  }, [now, recent])
   const lastFinished = [...continuable.values()].toSorted((a, b) => b.completed_at!.localeCompare(a.completed_at!))[0]
   const timerIdle = !sharedSession && (onBreak || (!state.running && !state.studyOvertime && state.overtimeSeconds === 0 && (isFreeStudy || state.secondsLeft === state.totalSeconds)))
   const offerContinue = timerIdle && !blockedPlan && onControlSession && lastFinished ? lastFinished : undefined
@@ -674,8 +678,7 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
                 {planError && <p role="alert" className="text-destructive">{planError}</p>}
                 {visiblePlans.length ? (
                   <div className="divide-y [overflow-wrap:anywhere]">
-                    {visiblePlans.slice(0, planLimit).map((session) => {
-                      const plan = studySessionPlan(session)
+                    {visiblePlans.slice(0, planLimit).map(({ session, plan }) => {
                       return (
                         <article key={session.id} className="grid gap-2 py-3 first:pt-0 last:pb-1">
                           <div>

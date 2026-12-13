@@ -158,8 +158,10 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
     setSheet(null)
   })
   // Every app-data change, local or synced, picks up stoplight evidence before it renders or syncs.
-  const [data, setData] = useReducer((current: AppData, update: SetStateAction<AppData>) => withStoplightProgress(typeof update === "function" ? update(current) : update),
-    undefined, () => withStoplightProgress(typeof localStorage === "undefined" ? EMPTY_APP_DATA : loadAppData()))
+  const [data, setData] = useReducer((current: AppData, update: SetStateAction<AppData>) => {
+    const next = typeof update === "function" ? update(current) : update
+    return next.mistakes === current.mistakes && next.learning === current.learning ? next : withStoplightProgress(next)
+  }, undefined, () => withStoplightProgress(typeof localStorage === "undefined" ? EMPTY_APP_DATA : loadAppData()))
   const [chosenSubject, setChosenSubject] = useState<string | null>(() => {
     if (initialRoute?.subject) return initialRoute.subject
     try { return localStorage.getItem("examtrack:subject:v1") } catch { return null }
@@ -281,22 +283,23 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
   const activeSubject = useCallback((subject?: string | null) => isCurrentSubject({ completedSubjects }, subject), [completedSubjects])
   const currentWork = useMemo(() => ({
     ...currentSubjectWork(data),
-    attempts: data.attempts.filter((attempt) => activeSubject(attempt.subject)),
+    attempts: completedSubjects.length ? data.attempts.filter((attempt) => activeSubject(attempt.subject)) : data.attempts,
     mistakeInsights: data.mistakeInsights?.subject ? undefined : data.mistakeInsights,
-  }), [data, activeSubject])
-  const currentSessions = useMemo(() => studySessionSync.sessions.filter((session) =>
+  }), [data, activeSubject, completedSubjects.length])
+  const currentSessions = useMemo(() => !completedSubjects.length ? studySessionSync.sessions : studySessionSync.sessions.filter((session) =>
     isRunning(session) || isPaused(session) || activeSubject(session.subject_id) || studySessionSubjects(session).some(activeSubject)
-  ), [studySessionSync.sessions, activeSubject])
+  ), [studySessionSync.sessions, activeSubject, completedSubjects.length])
   const currentTimetable = useMemo(() => timetable && { ...timetable, exams: timetable.exams.filter((exam) => activeSubject(exam.subject)) }, [timetable, activeSubject])
   const selectedSubject = view === "mistakes" ? mistakesSubject : chosenSubject ?? (data.subjects.length === 1 && currentWork.subjects.length ? currentWork.subjects[0] : "all")
   const globalView = ["today", "calendar", "chat", "timetable", "predictor", "atar", "settings", "focus", "friends"].includes(view)
   const subjectScoped = !globalView && selectedSubject !== "all"
   const showSubjectMenu = !globalView && view !== "mistakes"
   const mistakeSubjects = useMemo(() => {
+    if (view !== "mistakes") return []
     const attemptSubjects = new Map(data.attempts.map((attempt) => [attempt.id, attempt.subject]))
     return studySubjectOptions(data.mistakes.flatMap((mistake) => attemptSubjects.get(mistake.attemptId) ?? mistake.subject ?? [])).map((subject) => subject.name)
       .toSorted((a, b) => Number(activeSubject(b)) - Number(activeSubject(a)) || a.localeCompare(b))
-  }, [data.attempts, data.mistakes, activeSubject])
+  }, [view, data.attempts, data.mistakes, activeSubject])
   // An explicit subject selection opens its history, including completed work.
   const workspace = useMemo(() => selectedSubject === "all" ? currentWork : subjectWorkspace(data, selectedSubject), [currentWork, data, selectedSubject])
   const pageData = subjectScoped ? workspace : currentWork
@@ -306,13 +309,13 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
   const pageStudies = useMemo(() => subjectScoped ? resourceStudies.filter((study) => sameStudySubject(study.studyName, selectedSubject)) : currentStudies, [subjectScoped, resourceStudies, selectedSubject, currentStudies])
   const pageSubjects = useMemo(() => subjectScoped ? [selectedSubject] : [...new Set((view === "settings" ? references : currentReferences).map((reference) => reference.studyName))], [subjectScoped, selectedSubject, view, references, currentReferences])
   const pageTimetable = useMemo(() => subjectScoped && timetable ? { ...timetable, exams: timetable.exams.filter((exam) => sameStudySubject(exam.subject, selectedSubject)) } : currentTimetable, [subjectScoped, timetable, selectedSubject, currentTimetable])
-  const subjectOptions = useMemo(() => studySubjectOptions([
+  const subjectOptions = useMemo(() => !showSubjectMenu ? [] : studySubjectOptions([
     ...data.subjects, ...data.attempts.map((attempt) => attempt.subject),
     ...data.sacRecords.map((record) => record.subject), ...data.mistakes.flatMap((mistake) => mistake.subject ? [mistake.subject] : []), ...data.learning.curriculumAreas.map((item) => item.subject),
     ...data.learning.goals.flatMap((goal) => goal.subject ? [goal.subject] : []),
     ...studySessionSync.sessions.flatMap(studySessionSubjects),
     ...references.map((reference) => reference.studyName), ...(selectedSubject === "all" ? [] : [selectedSubject]),
-  ]).map((subject) => subject.name), [data.subjects, data.attempts, data.sacRecords, data.mistakes, data.learning.curriculumAreas, data.learning.goals, studySessionSync.sessions, references, selectedSubject])
+  ]).map((subject) => subject.name), [showSubjectMenu, data.subjects, data.attempts, data.sacRecords, data.mistakes, data.learning.curriculumAreas, data.learning.goals, studySessionSync.sessions, references, selectedSubject])
   const subjectValue = subjectOptions.find((subject) => sameStudySubject(subject, selectedSubject)) ?? selectedSubject
   const mySubjects = useMemo(() => subjectOptions
     .filter((subject) => isPreferredSubject(subject, data.subjects) || (subjectScoped && subject === subjectValue))
@@ -969,7 +972,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
 
   // One subject picker: the mobile top bar and, on desktop, a quiet control above the page heading.
   const allSubjectsLabel = completedSubjects.length ? "All current subjects" : "All subjects"
-  const subjectMenu = (
+  const subjectMenu = showSubjectMenu && (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="sm" aria-label={`Subject: ${subjectScoped ? subjectValue : allSubjectsLabel}`} className="min-w-0 shrink text-muted-foreground" />}>
         {subjectScoped && activeSubject(subjectValue) && <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: subjectColor(studySubjectId(subjectValue)) }} />}

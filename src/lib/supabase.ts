@@ -61,3 +61,22 @@ export async function withSupabaseSession<T extends { status: number; error: { c
   // A 401 did not apply the request. Keep its original mutation ID for the retry.
   return request()
 }
+
+// Both sync lanes tail the same feed. Share only a live request for the same
+// owner and cursor. A later wakeup must be able to see a newer head.
+export const FEED_PAGE_SIZE = 1000
+const reads = new Map<string, Promise<unknown>>()
+
+export function readSyncPage(accountId: string, cursor: number): Promise<unknown> {
+  const key = `${accountId}:${cursor}`
+  const pending = reads.get(key)
+  if (pending) return pending
+  const page = withSupabaseSession(accountId, () => supabase!.rpc("sync_read_changes", {
+    p_after: cursor, p_limit: FEED_PAGE_SIZE, p_expected_user_id: accountId,
+  })).then(({ data, error }) => {
+    if (error) throw error
+    return data
+  }).finally(() => reads.delete(key))
+  reads.set(key, page)
+  return page
+}

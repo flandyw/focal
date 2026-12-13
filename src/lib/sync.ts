@@ -3,7 +3,7 @@ import type { User } from "@supabase/supabase-js"
 import { EMPTY_APP_DATA, type AppData } from "./exam-data"
 import { passwordRecoveryRequested, supabase } from "./supabase"
 import { onAnnounce } from "./outbox"
-import { appSyncHealth, associateAppSyncAccount, diffAppData, pushAppChanges, recordLocalChanges, sameValue, syncAppData } from "./app-sync"
+import { appSyncHealth, associateAppSyncAccount, diffAppData, pushAppChanges, recordLocalChanges, syncAppData } from "./app-sync"
 
 const OWNER_KEY = "examtrack:sync:owner:v1"
 
@@ -12,11 +12,6 @@ function ownerBackupKey(owner: string) {
 }
 
 export type SyncStatus = "unconfigured" | "restoring" | "reconnecting" | "sign-in-required" | "signed-out" | "syncing" | "synced" | "pending" | "error"
-
-/** Folio reviews change scheduling payloads without changing collection IDs or counts. */
-function equalAppData(first: AppData, second: AppData) {
-  return sameValue(first, second)
-}
 
 export function useSupabaseSync(data: AppData, setData: Dispatch<SetStateAction<AppData>>) {
   const [user, setUser] = useState<User | null>(null)
@@ -30,6 +25,7 @@ export function useSupabaseSync(data: AppData, setData: Dispatch<SetStateAction<
   const queueFailed = useRef(false)
   const syncTask = useRef<Promise<unknown>>(Promise.resolve())
   const [refresh, setRefresh] = useState(0)
+  const syncedRefresh = useRef<number | null>(null)
   const recoverAuth = useRef<() => Promise<void>>(async () => {})
   const signingOut = useRef(false)
 
@@ -46,7 +42,7 @@ export function useSupabaseSync(data: AppData, setData: Dispatch<SetStateAction<
     window.addEventListener("examtrack:sync-wakeup", refreshSync)
     document.addEventListener("visibilitychange", refreshSync)
     const interval = window.setInterval(refreshSync, 30_000)
-    const stopAnnounce = onAnnounce(refreshSync)
+    const stopAnnounce = onAnnounce("app", refreshSync)
     return () => {
       stopAnnounce()
       window.removeEventListener("online", refreshSync)
@@ -68,16 +64,15 @@ export function useSupabaseSync(data: AppData, setData: Dispatch<SetStateAction<
         recordLocalChanges(old, data)
         return
       }
-      // Write-ahead: durable in the outbox first, then sent at once. Whatever the server does not
-      // take stays queued and the sync loop below retries it.
-      await pushAppChanges(accountId, diffAppData(old, data))
-      if (activeAccount.current !== accountId) return
+      const changes = diffAppData(old, data)
+      if (changes.length) {
+        syncedRefresh.current = null
+        setStatus("syncing")
+        await pushAppChanges(accountId, changes)
+        if (activeAccount.current !== accountId) return
+      }
       previous.current = data
       queueFailed.current = false
-      const health = await appSyncHealth(accountId)
-      setPendingCount(health.pending)
-      if (health.pending) setStatus("pending")
-      setRefresh((value) => value + 1)
     }).catch((error: unknown) => {
       queueFailed.current = true
       setStatus("error")
@@ -92,17 +87,20 @@ export function useSupabaseSync(data: AppData, setData: Dispatch<SetStateAction<
       await queueTask.current
       if (queueFailed.current) throw new Error("Local sync changes could not be saved")
       if (cancelled || activeAccount.current !== user.id) return null
-      setStatus("syncing")
+      // Applying the last projection and timer-only edits need no extra round trip.
+      if (syncedRefresh.current === refresh) return null
       const merged = await syncAppData(data, user.id)
       const health = await appSyncHealth(user.id)
       if (cancelled || activeAccount.current !== user.id) return null
+      syncedRefresh.current = refresh
       setPendingCount(health.pending)
       setStatus(health.pending || health.cursor < health.head ? "pending" : "synced")
+      if (merged === data) return data
       // Decide against React's real current state: a ref updated after render misses an edit still waiting to render.
       setData((current) => {
         if (current !== data) return current // Edited while this sync ran; the next sync merges it.
         previous.current = merged
-        return equalAppData(current, merged) ? current : merged
+        return merged
       })
       return merged
     })
@@ -184,6 +182,9 @@ export function useSupabaseSync(data: AppData, setData: Dispatch<SetStateAction<
       // Keep callbacks synchronous; recovery runs after the SDK's notification finishes.
       if (disposed) return
       if (event === "PASSWORD_RECOVERY") setPasswordRecovery("ready")
+      // Supabase emits SIGNED_IN on refocus even for the already connected
+      // user. The focus listener has already requested a feed refresh.
+      if (event === "SIGNED_IN" && connected && session?.user.id === activeAccount.current) return
       if (session) { acceptUser(session.user); return }
       if (event === "INITIAL_SESSION") { void Promise.resolve().then(restore); return }
       if (event === "SIGNED_OUT") {

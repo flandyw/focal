@@ -1,5 +1,5 @@
 import { useDeferredValue, useMemo, useState } from "react"
-import { CalendarPlus, ClipboardCopy, ChevronDown, FileJson, GraduationCap, Plus, Link2, TrafficCone } from "lucide-react"
+import { Archive, CalendarPlus, ClipboardCopy, ChevronDown, FileJson, GraduationCap, Pencil, Plus, Link2, TrafficCone } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "./ui/badge"
@@ -13,8 +13,9 @@ import { PageHeader } from "./page-header"
 import { StoplightAddDialog, type SkillDraft } from "./stoplight-add"
 import { StoplightImportDialog } from "./stoplight-import"
 import { StoplightReviseDialog } from "./stoplight-revise"
-import { Panel, Ring, StatGrid, StatTile, WorkspacePage } from "./workspace-layout"
+import { ArchivedItems, Panel, Ring, StatGrid, StatTile, WorkspacePage } from "./workspace-layout"
 import { AI_ENABLED, downloadExamFile } from "../lib/host"
+import { canonicalNow } from "../lib/study-session-sync"
 import type { AppData } from "../lib/exam-data"
 import type { CurriculumArea, LearningWorkspaceUpdate, StoplightRating } from "../lib/learning-workspace"
 import { formatChatGPTProgress, type ChatGPTProgress } from "../lib/mistake-ai-core"
@@ -54,6 +55,8 @@ function evidenceText(evidence: ItemEvidence) {
 }
 
 const skillLabel = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase()
+const matchesSkill = (a: Pick<CurriculumArea, "subject" | "group" | "name">, b: Pick<CurriculumArea, "subject" | "group" | "name">) =>
+  sameStudySubject(a.subject, b.subject) && skillLabel(itemGroup(a as CurriculumArea)) === skillLabel(itemGroup(b as CurriculumArea)) && skillLabel(a.name) === skillLabel(b.name)
 
 export function StoplightPage({ data, subjects, scopedSubject, now, filterQuery, onFilterChange, onChange, onApplyLinks, onRelatedMistakes, onPlan }: {
   onPlan: (subject: string) => void
@@ -76,7 +79,10 @@ export function StoplightPage({ data, subjects, scopedSubject, now, filterQuery,
   const needle = useDeferredValue(query.trim().toLowerCase())
   const [importOpen, setImportOpen] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
+  const [editing, setEditing] = useState<CurriculumArea | null>(null)
   const [viewing, setViewing] = useState<CurriculumArea | null>(null)
+  const archivedItems = useMemo(() => data.learning.curriculumAreas.filter((item) => item.archivedAt), [data.learning.curriculumAreas])
+  const groupsForSubject = (target: string) => [...new Set(items.filter((item) => sameStudySubject(item.subject, target)).map(itemGroup))].toSorted((a, b) => a.localeCompare(b))
   const [revising, setRevising] = useState(false)
   const [linking, setLinking] = useState(false)
   const [progress, setProgress] = useState<ChatGPTProgress | null>(null)
@@ -102,10 +108,9 @@ export function StoplightPage({ data, subjects, scopedSubject, now, filterQuery,
   }
 
   function addSkill(draft: SkillDraft) {
-    const timestamp = new Date().toISOString()
-    const skill = { ...draft, id: crypto.randomUUID(), createdAt: timestamp, updatedAt: timestamp }
-    const matches = (item: CurriculumArea) => sameStudySubject(item.subject, skill.subject) &&
-      skillLabel(itemGroup(item)) === skillLabel(itemGroup(skill)) && skillLabel(item.name) === skillLabel(skill.name)
+    const timestamp = canonicalNow().toISOString()
+    const skill: CurriculumArea = { ...draft, id: crypto.randomUUID(), createdAt: timestamp, updatedAt: timestamp }
+    const matches = (item: CurriculumArea) => matchesSkill(item, skill)
     if (items.some(matches)) return "A skill with this name already exists in this subject and group."
     onChange((current) => activeItems(current).some(matches) ? current : {
       ...current, curriculumAreas: [...current.curriculumAreas, skill], updatedAt: timestamp,
@@ -114,6 +119,68 @@ export function StoplightPage({ data, subjects, scopedSubject, now, filterQuery,
     setQuery("")
     if (filter !== "all" && filter !== "unrated") onFilterChange("all")
     toast.success("Skill added")
+  }
+
+  function editSkill(draft: SkillDraft) {
+    if (!editing) return
+    const editingId = editing.id
+    const collides = (item: CurriculumArea) => item.id !== editingId && matchesSkill(item, draft)
+    if (items.some(collides)) return "A skill with this name already exists in this subject and group."
+    const timestamp = canonicalNow().toISOString()
+    onChange((current) => activeItems(current).some(collides) ? current : {
+      ...current,
+      curriculumAreas: current.curriculumAreas.map((item) => {
+        if (item.id !== editingId) return item
+        const ratingChanged = draft.rating !== item.rating
+        return {
+          ...item,
+          subject: draft.subject,
+          name: draft.name,
+          group: draft.group,
+          check: draft.check,
+          type: draft.type,
+          rating: draft.rating,
+          ratedAt: ratingChanged ? (draft.rating ? timestamp : undefined) : item.ratedAt,
+          updatedAt: timestamp,
+        }
+      }),
+      updatedAt: timestamp,
+    })
+    setChosen(draft.subject)
+    toast.success("Skill updated")
+  }
+
+  function archiveSkill(item: CurriculumArea) {
+    const timestamp = canonicalNow().toISOString()
+    onChange((current) => ({
+      ...current,
+      curriculumAreas: current.curriculumAreas.map((area) => area.id === item.id ? { ...area, archivedAt: timestamp, updatedAt: timestamp } : area),
+      updatedAt: timestamp,
+    }))
+    if (viewing?.id === item.id) setViewing(null)
+    toast.success("Skill archived", { duration: 8000, action: { label: "Undo", onClick: () => restoreSkill(item.id, item.subject, true) } })
+  }
+
+  function restoreSkill(id: string, targetSubject?: string, fromUndo = false) {
+    if (!fromUndo) {
+      const target = data.learning.curriculumAreas.find((item) => item.id === id)
+      if (target && items.some((item) => item.id !== id && matchesSkill(item, target))) {
+        toast.error("An active skill with this name already exists in this group.")
+        return
+      }
+    }
+    const timestamp = canonicalNow().toISOString()
+    onChange((current) => {
+      const candidate = current.curriculumAreas.find((item) => item.id === id)
+      if (!candidate || activeItems(current).some((item) => item.id !== id && matchesSkill(item, candidate))) return current
+      return {
+        ...current,
+        curriculumAreas: current.curriculumAreas.map((item) => item.id === id ? { ...item, archivedAt: undefined, updatedAt: timestamp } : item),
+        updatedAt: timestamp,
+      }
+    })
+    if (targetSubject) setChosen(targetSubject)
+    toast.success("Skill restored")
   }
 
   async function shareChecklist() {
@@ -234,19 +301,25 @@ export function StoplightPage({ data, subjects, scopedSubject, now, filterQuery,
                           </div>
                         ) : null}
                       </div>
-                      <div role="radiogroup" aria-label={`Rate ${item.name}`} className="flex flex-wrap gap-1 max-sm:[&>*]:flex-auto" onKeyDown={(event) => {
-                        const offset = ["ArrowRight", "ArrowDown"].includes(event.key) ? 1 : ["ArrowLeft", "ArrowUp"].includes(event.key) ? -1 : 0
-                        if (!offset) return
-                        event.preventDefault()
-                        const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
-                        const next = buttons[(buttons.indexOf(document.activeElement as HTMLButtonElement) + offset + buttons.length) % buttons.length]
-                        next.focus()
-                        next.click()
-                      }}>
-                        {RATINGS.map(({ id, label, meaning }) => (
-                          <Button key={id} role="radio" tabIndex={item.rating === id || !item.rating && id === "red" ? 0 : -1} aria-checked={item.rating === id} title={meaning} size="sm" variant="outline"
-                            className={cn(item.rating === id && SELECTED[id])} onClick={() => onChange((current) => setRating(current, item.id, id))}>{label}</Button>
-                        ))}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <div role="radiogroup" aria-label={`Rate ${item.name}`} className="flex flex-wrap gap-1 max-sm:flex-1 max-sm:[&>*]:flex-auto" onKeyDown={(event) => {
+                          const offset = ["ArrowRight", "ArrowDown"].includes(event.key) ? 1 : ["ArrowLeft", "ArrowUp"].includes(event.key) ? -1 : 0
+                          if (!offset) return
+                          event.preventDefault()
+                          const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
+                          const next = buttons[(buttons.indexOf(document.activeElement as HTMLButtonElement) + offset + buttons.length) % buttons.length]
+                          next.focus()
+                          next.click()
+                        }}>
+                          {RATINGS.map(({ id, label, meaning }) => (
+                            <Button key={id} role="radio" tabIndex={item.rating === id || !item.rating && id === "red" ? 0 : -1} aria-checked={item.rating === id} title={meaning} size="sm" variant="outline"
+                              className={cn(item.rating === id && SELECTED[id])} onClick={() => onChange((current) => setRating(current, item.id, id))}>{label}</Button>
+                          ))}
+                        </div>
+                        <div className="flex shrink-0 items-center gap-0.5">
+                          <Button size="icon-sm" variant="ghost" aria-label={`Edit ${item.name}`} title="Edit skill" onClick={() => setEditing(item)}><Pencil /></Button>
+                          <Button size="icon-sm" variant="ghost" aria-label={`Archive ${item.name}`} title="Archive skill" onClick={() => archiveSkill(item)}><Archive /></Button>
+                        </div>
                       </div>
                     </li>
                   )
@@ -259,7 +332,25 @@ export function StoplightPage({ data, subjects, scopedSubject, now, filterQuery,
         <Empty className="min-h-64 rounded-xl border bg-primary/5"><EmptyHeader><EmptyMedia variant="icon"><TrafficCone /></EmptyMedia><EmptyTitle>What do you need to revise?</EmptyTitle><EmptyDescription>Add a topic or import a checklist. Mark each skill red, amber or green to decide what to practise next.</EmptyDescription></EmptyHeader><div className="flex flex-wrap justify-center gap-2"><Button onClick={() => setAddOpen(true)}><Plus />Add skill</Button><Button variant="outline" onClick={() => setImportOpen(true)}><FileJson />Import checklist</Button></div></Empty>
       )}
 
-      {addOpen ? <StoplightAddDialog subjects={[...subjects, ...itemSubjects, ...data.subjects]} preferredSubjects={data.subjects} defaultSubject={scopedSubject || subject || data.subjects[0] || ""} scopedSubject={scopedSubject} onClose={() => setAddOpen(false)} onSave={addSkill} /> : null}
+      {archivedItems.length ? (
+        <ArchivedItems label="Archived skills" count={archivedItems.length}>
+          {archivedItems.map((item) => (
+            <div key={item.id} className="flex items-center justify-between gap-3 px-4 py-2">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium">{item.name}</p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {scopedSubject ? itemGroup(item) : `${item.subject} · ${itemGroup(item)}`}
+                  {item.rating ? ` · ${RATINGS.find((entry) => entry.id === item.rating)?.label ?? item.rating}` : ""}
+                </p>
+              </div>
+              <Button size="sm" variant="ghost" aria-label={`Restore ${item.name}`} onClick={() => restoreSkill(item.id, item.subject)}>Restore</Button>
+            </div>
+          ))}
+        </ArchivedItems>
+      ) : null}
+
+      {addOpen ? <StoplightAddDialog subjects={[...subjects, ...itemSubjects, ...data.subjects]} preferredSubjects={data.subjects} defaultSubject={scopedSubject || subject || data.subjects[0] || ""} scopedSubject={scopedSubject} groupsForSubject={groupsForSubject} onClose={() => setAddOpen(false)} onSave={addSkill} /> : null}
+      {editing ? <StoplightAddDialog key={editing.id} item={editing} subjects={[...subjects, ...itemSubjects, ...data.subjects]} preferredSubjects={data.subjects} defaultSubject={editing.subject} scopedSubject={scopedSubject} groupsForSubject={groupsForSubject} onClose={() => setEditing(null)} onSave={editSkill} /> : null}
       <StoplightImportDialog key={String(importOpen)} open={importOpen} subjects={subjects} preferredSubjects={data.subjects} defaultSubject={scopedSubject || subject || data.subjects[0] || ""} scopedSubject={scopedSubject} onOpenChange={setImportOpen} onImport={importItems} />
       <StoplightReviseDialog key={`${revising}${subject}`} open={revising} subject={subject} items={subjectItems} evidence={evidence} onOpenChange={setRevising} onApply={applyRatings} />
       <Dialog open={Boolean(viewing)} onOpenChange={(open) => { if (!open) setViewing(null) }}>

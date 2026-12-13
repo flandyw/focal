@@ -211,7 +211,8 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
 }: AnalyticsViewProps) {
  const reduceMotion = useReducedMotion() === true
  const [section, setSection] = useState(attempts.length ? "results" : "habits")
- const [range, setRange] = useState<AnalyticsRange>(30)
+ const completedSubject = !isCurrentSubject({ completedSubjects }, subject)
+ const [range, setRange] = useState<AnalyticsRange>(completedSubject ? 0 : 30)
  // null is the live rolling view. The period is derived from the ticking clock, so a picked current
  // week/month keeps growing until it ends, then stays as that complete period.
  const [picked, setPicked] = useState<PickedDay | null>(null)
@@ -360,6 +361,7 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  // First use: nothing has ever been studied or logged. An empty period or subject selection is different and
  // keeps its controls so the selection can be changed.
  const firstUse = !data.hasData && attempts.length === 0
+ if (firstUse && completedSubject) return <Panel title="Study history"><p className="text-sm text-muted-foreground">No sessions or practice papers recorded for {subject}.</p></Panel>
  if (firstUse && coverageSubjects.length === 0) {
  return (
  <div className="h-full">
@@ -453,7 +455,7 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  )}
 
  <div className="grid min-w-0 gap-4">
- {weeklyReview}
+ {!completedSubject && weeklyReview}
  {!firstUse && <Tabs value={section} onValueChange={setSection}>
    <TabsList aria-label="Progress charts" className="max-sm:w-full max-sm:[&>button]:flex-1">
      <TabsTrigger value="results">Exam results</TabsTrigger>
@@ -545,7 +547,7 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  </motion.div>
  </> : <motion.div variants={staggerItem} className="h-full rounded-lg border border-border bg-card p-4 sm:p-5 min-[900px]:col-span-2">
  <h2 className="focal-section-title">Study habits</h2>
- {data.hasData
+ {completedSubject && !data.hasData ? <p className="mt-1 text-sm text-muted-foreground">No study sessions recorded for {subject}.</p> : data.hasData
  ? <p className="mt-1 text-sm text-muted-foreground">No study logged {isFilterActive ? "for these subjects " : ""}in this period. Choose another period{subject ? "" : " or subject"} to see time trends, consistency, and your weekly rhythm.</p>
  : <>
  <p className="mt-1 mb-4 text-sm text-muted-foreground">Complete your first study session to see time trends, consistency, and your weekly rhythm.</p>

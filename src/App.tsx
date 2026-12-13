@@ -1,5 +1,5 @@
 import { TodayPage } from "./components/today-page"
-import { setSubjects, setSubjectCompletion, setSubjectStudyScore, completeSubjectYear, currentSubjectWork, isCurrentSubject } from "./lib/subject-completion"
+import { setSubjects, saveSubjectResults, setSubjectStudyScore, type SubjectResult, currentSubjectWork, isCurrentSubject } from "./lib/subject-completion"
 import { isPaused, isRunning, studySessionSubjects } from "./lib/sync/sessionContract"
 import { continuableToday } from "./lib/day-plan"
 import { describeAdaptivePlan, planAdaptive } from "./lib/adaptive-plan"
@@ -288,8 +288,9 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
     isRunning(session) || isPaused(session) || activeSubject(session.subject_id) || studySessionSubjects(session).some(activeSubject)
   ), [studySessionSync.sessions, activeSubject])
   const currentTimetable = useMemo(() => timetable && { ...timetable, exams: timetable.exams.filter((exam) => activeSubject(exam.subject)) }, [timetable, activeSubject])
-  const selectedSubject = view === "mistakes" ? mistakesSubject : chosenSubject ?? (data.subjects.length === 1 && currentWork.subjects.length ? currentWork.subjects[0] : "all")
   const globalView = ["today", "calendar", "chat", "timetable", "predictor", "atar", "settings", "focus", "friends"].includes(view)
+  const preferred = chosenSubject ?? (data.subjects.length === 1 && currentWork.subjects.length ? currentWork.subjects[0] : "all")
+  const selectedSubject = view === "mistakes" ? mistakesSubject : globalView && !activeSubject(preferred) ? "all" : preferred
   const subjectScoped = !globalView && selectedSubject !== "all"
   const showSubjectMenu = !globalView && view !== "mistakes"
   const mistakeSubjects = useMemo(() => {
@@ -304,7 +305,8 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
   const currentStudies = useMemo(() => resourceStudies.filter((study) => activeSubject(study.studyName)), [resourceStudies, activeSubject])
   const pageReferences = useMemo(() => subjectScoped ? references.filter((reference) => sameStudySubject(reference.studyName, selectedSubject)) : currentReferences, [subjectScoped, references, selectedSubject, currentReferences])
   const pageStudies = useMemo(() => subjectScoped ? resourceStudies.filter((study) => sameStudySubject(study.studyName, selectedSubject)) : currentStudies, [subjectScoped, resourceStudies, selectedSubject, currentStudies])
-  const pageSubjects = useMemo(() => subjectScoped ? [selectedSubject] : [...new Set((view === "settings" ? references : currentReferences).map((reference) => reference.studyName))], [subjectScoped, selectedSubject, view, references, currentReferences])
+  const allSubjects = useMemo(() => [...new Set(references.map((reference) => reference.studyName))], [references])
+  const pageSubjects = useMemo(() => subjectScoped ? [selectedSubject] : allSubjects.filter(activeSubject), [subjectScoped, selectedSubject, allSubjects, activeSubject])
   const pageTimetable = useMemo(() => subjectScoped && timetable ? { ...timetable, exams: timetable.exams.filter((exam) => sameStudySubject(exam.subject, selectedSubject)) } : currentTimetable, [subjectScoped, timetable, selectedSubject, currentTimetable])
   const subjectOptions = useMemo(() => studySubjectOptions([
     ...data.subjects, ...data.attempts.map((attempt) => attempt.subject),
@@ -314,11 +316,10 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
     ...references.map((reference) => reference.studyName), ...(selectedSubject === "all" ? [] : [selectedSubject]),
   ]).map((subject) => subject.name), [data.subjects, data.attempts, data.sacRecords, data.mistakes, data.learning.curriculumAreas, data.learning.goals, studySessionSync.sessions, references, selectedSubject])
   const subjectValue = subjectOptions.find((subject) => sameStudySubject(subject, selectedSubject)) ?? selectedSubject
-  const mySubjects = useMemo(() => subjectOptions
-    .filter((subject) => isPreferredSubject(subject, data.subjects) || (subjectScoped && subject === subjectValue))
-    .sort((a, b) => Number(activeSubject(b)) - Number(activeSubject(a))),
+  const mySubjects = useMemo(() => subjectOptions.filter((subject) => activeSubject(subject) &&
+    (isPreferredSubject(subject, data.subjects) || (subjectScoped && subject === subjectValue))),
   [subjectOptions, data.subjects, subjectScoped, subjectValue, activeSubject])
-  const otherSubjects = useMemo(() => subjectOptions.filter((subject) => !mySubjects.includes(subject)).toSorted((first, second) => first.localeCompare(second)), [subjectOptions, mySubjects])
+  const otherSubjects = useMemo(() => subjectOptions.filter((subject) => activeSubject(subject) && !mySubjects.includes(subject)).toSorted((first, second) => first.localeCompare(second)), [subjectOptions, mySubjects, activeSubject])
   // Cards fall due and days roll over while the app sits open, so the badges follow the clock as well as the data.
   const now = useTickingNow()
   const allDueMistakeCount = useMemo(() => countDueMistakes(currentWork.mistakes, now), [currentWork.mistakes, now])
@@ -332,7 +333,8 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
   function chooseSubject(subject: string) {
     if (!subject) return
     setChosenSubject(subject)
-    try { localStorage.setItem("examtrack:subject:v1", subject) } catch { /* Selection still works without storage. */ }
+    if (view === "subjects") setRouteSearch("")
+    try { localStorage.setItem("examtrack:subject:v1", activeSubject(subject) ? subject : "all") } catch { /* Selection still works without storage. */ }
   }
 
   function openSkills(subject: string, filter?: string) {
@@ -517,18 +519,25 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
   }
 
   function saveSubjects(subjects: string[]) {
-    setData((current) => setSubjects(current, subjects))
+    // A completed study can also come from a sync client without a matching preference.
+    setData((current) => setSubjects(current, [...subjects, ...current.completedSubjects.filter((name) => !isPreferredSubject(name, subjects))]))
   }
 
-  function saveSubjectCompletion(subject: string, year: number | null) {
-    if (year !== null && sameStudySubject(chosenSubject, subject)) chooseSubject("all")
-    setData((current) => setSubjectCompletion(current, subject, year))
+  function saveCompletion(year: number | null, results: SubjectResult[]) {
+    const subject = results[0].subject
+    const finishing = year !== null && activeSubject(subject)
+    setData((current) => saveSubjectResults(current, year, results))
+    if (finishing && (view === "subjects" || results.some((result) => sameStudySubject(chosenSubject, result.subject)))) {
+      chooseSubject("all")
+      if (view === "subjects") setRouteSearch("?status=completed")
+    }
+    if (view === "subjects" && year === null) setRouteSearch("")
+    const label = results.length === 1 ? subject : `${results.length} subjects`
+    toast.success(year === null ? `${subject} resumed` : finishing ? `${label} completed in ${year}` : `${subject} updated`)
   }
 
-  function finishYear(year: number, subjects: string[]) {
-    if (subjects.some((subject) => sameStudySubject(chosenSubject, subject))) chooseSubject("all")
-    setData((current) => completeSubjectYear(current, year, subjects))
-  }
+  const availableSubjects = useMemo(() => allSubjects.filter((name) => activeSubject(name) && !isPreferredSubject(name, data.subjects)), [allSubjects, data.subjects, activeSubject])
+  const subjectManager = { data, current: currentWork.subjects, available: availableSubjects, onSave: saveCompletion }
 
   function saveAtarEstimate(estimate: SavedAtarEstimate) {
     const updatedAt = new Date().toISOString()
@@ -571,7 +580,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
   }
 
   function startFocus(subject: string | undefined, intent: string, sessionId?: string) {
-    if (!activeSubject(subject)) { toast.error("Resume this subject in Settings first to start a study session."); return }
+    if (!activeSubject(subject)) { toast.error("Go to Subjects → Completed and resume study before starting a session."); return }
     if (!sessionId) { setFocusPreset({ subject, intent }); setTimerMode("focus"); setView("focus"); return }
     const session = studySessionSync.sessions.find((row) => row.id === sessionId)
     if (!session || session.kind !== "focus") { toast.error("That study session isn’t available anymore."); return }
@@ -669,7 +678,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
   }
 
   function planGoal(goal: StudyGoal) {
-    if (!activeSubject(goal.subject)) { toast.error("Resume this subject in Settings first to plan study for it."); return }
+    if (!activeSubject(goal.subject)) { toast.error("Go to Subjects → Completed and resume study before making a plan."); return }
     const sourceId = `goal:${goal.id}`
     if (data.learning.tasks.some((task) => !task.archivedAt && task.status === "planned" && task.sourceId === sourceId)) {
       setView("calendar")
@@ -744,7 +753,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
     action?: "cancel" | "complete",
   ): Promise<FocusTimerSession | undefined> {
     try {
-      if (!previous && next && !activeSubject(next.subject)) throw new Error("Resume this subject in Settings before starting new study.")
+      if (!previous && next && !activeSubject(next.subject)) throw new Error("Go to Subjects → Completed and resume study before starting a session.")
       return await saveTimerSessionChange(previous, next, "focus", action)
     } catch (error) {
       reportSessionFailure(action ?? "save", error)
@@ -968,7 +977,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
   }
 
   // One subject picker: the mobile top bar and, on desktop, a quiet control above the page heading.
-  const allSubjectsLabel = completedSubjects.length ? "All current subjects" : "All subjects"
+  const allSubjectsLabel = completedSubjects.length && view !== "subjects" ? "All current subjects" : "All subjects"
   const subjectMenu = (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="sm" aria-label={`Subject: ${subjectScoped ? subjectValue : allSubjectsLabel}`} className="min-w-0 shrink text-muted-foreground" />}>
@@ -981,11 +990,12 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
         <DropdownMenuGroup>
           <DropdownMenuLabel>Subject</DropdownMenuLabel>
           <DropdownMenuRadioGroup value={subjectScoped ? subjectValue : "all"} onValueChange={(value) => chooseSubject(value as string)}>
-            {/* Your subjects (and the current one) first; every other VCE subject follows under its own label. */}
             <DropdownMenuRadioItem value="all" className="max-lg:min-h-10">{allSubjectsLabel}</DropdownMenuRadioItem>
-            {mySubjects.map((subject) => (
-              <DropdownMenuRadioItem key={subject} value={subject} className="max-lg:min-h-10">
-                {activeSubject(subject) ? subject : <span className="text-muted-foreground">{subject} · Completed</span>}
+            {mySubjects.map((subject) => <DropdownMenuRadioItem key={subject} value={subject} className="max-lg:min-h-10">{subject}</DropdownMenuRadioItem>)}
+            {completedSubjects.length > 0 && <><DropdownMenuSeparator /><DropdownMenuLabel>Completed</DropdownMenuLabel></>}
+            {completedSubjects.map((subject) => (
+              <DropdownMenuRadioItem key={subject} value={subjectOptions.find((name) => sameStudySubject(name, subject)) ?? subject} className="text-muted-foreground max-lg:min-h-10">
+                {subject} · {data.subjectCompletionYears[subject]}
               </DropdownMenuRadioItem>
             ))}
             {otherSubjects.length > 0 && <><DropdownMenuSeparator /><DropdownMenuLabel>Other subjects</DropdownMenuLabel></>}
@@ -1131,7 +1141,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
               />
           ) : null}
           {view === "today" ? <TodayPage onStartTour={startTour} now={now.getTime()} data={currentWork} sessions={currentSessions} timetable={currentTimetable} dueMistakes={allDueMistakeCount} onNavigate={(next) => { startTransition(() => { if (next === "exams") chooseSubject("all"); setView(next) }) }} onStartFocus={startFocus} onOpenAttempt={(id) => openRecord("exams", id)} onOpenSac={openSac} onChange={saveCurrentLearning} subjects={currentWork.subjects} onReview={() => openMistakeQueue()} /> : null}
-          {view === "subjects" ? <SubjectOverview onLogExam={openNewExam} subjects={mySubjects} activeSubject={activeSubject} onChoose={chooseSubject} subject={selectedSubject} attempts={pageData.attempts} learning={pageData.learning} now={now} dueMistakes={dueMistakeCount} onNavigate={setView} onOpenSkills={openSkills} onReview={() => openMistakeQueue(selectedSubject)} onOpenAttempt={(id) => openRecord("exams", id)} /> : null}
+          {view === "subjects" ? <SubjectOverview onLogExam={openNewExam} subjects={mySubjects} manager={subjectManager} showCompleted={new URLSearchParams(routeSearch).get("status") === "completed"} onShowCompleted={(show) => setRouteSearch(show ? "?status=completed" : "")} onManage={() => setView("settings", "subjects")} onChoose={chooseSubject} subject={selectedSubject} data={pageData} now={now} dueMistakes={dueMistakeCount} onNavigate={setView} onOpenSkills={openSkills} onReview={() => openMistakeQueue(selectedSubject)} onOpenAttempt={(id) => openRecord("exams", id)} /> : null}
           {view === "timetable" ? <ClassTimetablePage config={data.classTimetable} subjects={currentWork.subjects} activeSubject={activeSubject} onChange={saveClassTimetable} /> : null}
           {view === "calendar" ? <CalendarPage onAutoPlan={() => planAdaptively()} data={currentWork} subjects={currentWork.subjects} onPlanSessions={studySessionSync.plan} onLogStudy={(entry) => studySessionSync.log(entry, crypto.randomUUID())} onEditSession={studySessionSync.edit} onMergeSessions={studySessionSync.merge} onRemoveSession={removeStudySession} onConvertSession={async (session, events) => {
             // Persist the replacement before queuing deletion, so a failed conversion retains the study.
@@ -1165,7 +1175,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
           {view === "vcaa" ? <>{referencesLoading ? PAGE_LOADING : <VcaaExplorer key={vcaaSelection?.key ?? "vcaa-default"} references={pageReferences} attempts={pageData.attempts} preferredSubjects={pageData.subjects} studies={pageStudies} initialSelection={vcaaSelection} onOpenLibrary={() => setView("library")} onStart={(preset) => { setTimerPreset(preset); setTimerMode("exam"); setView("focus", undefined, "?timer=exam") }} />}</> : null}
           {view === "friends" ? <FriendsPage key={`${sync.user?.id}:${sync.status === "sign-in-required"}`} signedIn={Boolean(sync.user) && sync.status !== "sign-in-required"} userId={sync.user?.id} sessions={studySessionSync.sessions} onSignIn={() => setView("settings", "account")} onJoin={openFriendsTimer} /> : null}
           {view === "chat" ? <ChatPage key={`${sync.user?.id}:${sync.status === "sign-in-required"}`} userId={sync.status === "sign-in-required" ? undefined : sync.user?.id} subject={selectedSubject} onSignIn={() => setView("settings", "account")} onSettings={() => setView("settings", "ai")} /> : null}
-          {view === "settings" ? <SettingsPage section={recordId ?? null} onSection={(id) => setView("settings", id ?? undefined)} sync={sync} subjects={pageSubjects} selectedSubjects={data.subjects} completedSubjects={data.completedSubjects} subjectCompletionYears={data.subjectCompletionYears} onSubjectCompletion={saveSubjectCompletion} onCompleteYear={finishYear} providers={[...new Set(data.attempts.map((attempt) => attempt.provider))]} examDifficulty={data.examDifficulty} onSubjectsChange={saveSubjects} onExamDifficultyChange={saveExamDifficulty} onExport={() => { void Promise.resolve(downloadAppData(data)).then((saved) => { if (saved) toast.success("Backup exported") }, (error: unknown) => toast.error(error instanceof Error ? error.message : "Could not export your data.")) }} onImport={importData} onReplayOnboarding={() => setGuide("onboarding")} onStartTour={startTour} recovery={<RecoveryPanel key={recoveryOwner ?? "unavailable"} owner={recoveryOwner} data={data} sessions={studySessionSync.sessions} error={recovery.error} onBackup={() => recovery.backup()} onRestore={restoreRecovery} />} /> : null}
+          {view === "settings" ? <SettingsPage section={recordId ?? null} onSection={(id) => setView("settings", id ?? undefined)} sync={sync} manager={subjectManager} onOpenSubject={(name) => startTransition(() => { chooseSubject(name); setView("subjects") })} providers={[...new Set(data.attempts.map((attempt) => attempt.provider))]} examDifficulty={data.examDifficulty} onSubjectsChange={saveSubjects} onExamDifficultyChange={saveExamDifficulty} onExport={() => { void Promise.resolve(downloadAppData(data)).then((saved) => { if (saved) toast.success("Backup exported") }, (error: unknown) => toast.error(error instanceof Error ? error.message : "Could not export your data.")) }} onImport={importData} onReplayOnboarding={() => setGuide("onboarding")} onStartTour={startTour} recovery={<RecoveryPanel key={recoveryOwner ?? "unavailable"} owner={recoveryOwner} data={data} sessions={studySessionSync.sessions} error={recovery.error} onBackup={() => recovery.backup()} onRestore={restoreRecovery} />} /> : null}
           </motion.div>
           </Suspense>
         </main>
@@ -1217,7 +1227,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
         </Suspense>
       ) : null}
       {guide === "tour" ? <Suspense fallback={null}><AppTour view={view} onNavigate={setView} onClose={() => setGuide(null)} /></Suspense> : null}
-      {guide === "onboarding" && !sync.passwordRecovery ? <Suspense fallback={null}><OnboardingDialog canSignIn={sync.configured} subjects={[...new Set(references.map((reference) => reference.studyName))]} selectedSubjects={data.subjects} completedSubjects={data.completedSubjects} subjectCompletionYears={data.subjectCompletionYears} onSubjectCompletion={saveSubjectCompletion} signedIn={Boolean(sync.user)} onSubjectsChange={saveSubjects} onFinish={finishOnboarding} /></Suspense> : null}
+      {guide === "onboarding" && !sync.passwordRecovery ? <Suspense fallback={null}><OnboardingDialog canSignIn={sync.configured} manager={subjectManager} signedIn={Boolean(sync.user)} onSubjectsChange={saveSubjects} onFinish={finishOnboarding} /></Suspense> : null}
       {!embedded && <Toaster position="bottom-right" offset={{ bottom: "calc(var(--mobile-tabbar) + var(--keyboard-inset) + 1.5rem)" }} mobileOffset={{ bottom: "calc(var(--mobile-tabbar) + var(--keyboard-inset) + 0.75rem)" }} />}
     </SidebarProvider>
     </AIOverviewContext.Provider>

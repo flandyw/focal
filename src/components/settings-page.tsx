@@ -2,10 +2,10 @@ import "./settings-page.css"
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { useTheme } from "next-themes"
 import { toast } from "sonner"
-import { ArrowDown, ArrowUp, Bell, ChevronLeft, ChevronRight, Cloud, Compass, Download, Eye, EyeOff, LogOut, Plus, RefreshCw, RotateCcw, Trash2, Upload, X } from "lucide-react"
+import { ArrowDown, ArrowUp, Bell, ChevronLeft, ChevronRight, Cloud, Compass, Download, Eye, EyeOff, GraduationCap, LogOut, Plus, RefreshCw, RotateCcw, Trash2, Upload, X } from "lucide-react"
 import { sameStudySubject } from "../lib/studySubjects"
 import { SETTINGS_SECTIONS, type SettingsSectionId } from "../lib/settings-sections"
-import { validCompletionYear } from "@/lib/subject-completion"
+import { CompletedSubjects, CompletionDialog, type CompletionAction, type SubjectManager } from "./subject-completion"
 import { createChatGPTProvider, useChatGPT, type ChatGPTModel } from "../lib/chatgpt-client"
 import { AI_ENABLED } from "../lib/host"
 import { canPromptInstall, onInstallChange, promptInstall } from "../lib/pwa"
@@ -20,11 +20,9 @@ import { AIOverviewSettings } from "./ai-overview-settings"
 import { AppearanceSettings } from "./appearance-settings"
 import { PushSettings } from "./push-settings"
 import { PageHeader } from "./page-header"
-import { ArchivedItems } from "./workspace-layout"
 import { SubjectCombobox } from "./subject-combobox"
 import { Badge } from "./ui/badge"
 import { Button } from "./ui/button"
-import { Checkbox } from "./ui/checkbox"
 import { Field, FieldDescription, FieldError, FieldLabel } from "./ui/field"
 import { Input } from "./ui/input"
 import { Label } from "./ui/label"
@@ -37,17 +35,13 @@ const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const satisfies rea
 const EFFORT_LABELS: Record<(typeof EFFORTS)[number], string> = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max" }
 const STRENGTHS = { light: ["Light", 1], balanced: ["Balanced", 1.5], strong: ["Strong", 2] } as const
 
-export function SettingsPage({ sync, subjects, selectedSubjects, completedSubjects, subjectCompletionYears, onSubjectCompletion, onCompleteYear, providers, examDifficulty, onSubjectsChange, onExamDifficultyChange, onExport, onImport, onReplayOnboarding, onStartTour, section, onSection, recovery }: {
+export function SettingsPage({ sync, manager, onOpenSubject, providers, examDifficulty, onSubjectsChange, onExamDifficultyChange, onExport, onImport, onReplayOnboarding, onStartTour, section, onSection, recovery }: {
   recovery: ReactNode
   section: string | null
   onSection: (id: SettingsSectionId | null) => void
   sync: ReturnType<typeof useSupabaseSync>
-  subjects: string[]
-  selectedSubjects: string[]
-  completedSubjects: string[]
-  subjectCompletionYears: Record<string, number>
-  onSubjectCompletion: (subject: string, year: number | null) => void
-  onCompleteYear: (year: number, subjects: string[]) => void
+  manager: SubjectManager
+  onOpenSubject: (name: string) => void
   providers: string[]
   examDifficulty?: ExamDifficultySettings
   onSubjectsChange: (subjects: string[]) => void
@@ -64,7 +58,8 @@ export function SettingsPage({ sync, subjects, selectedSubjects, completedSubjec
   // null shows the overview list on phones; wider screens always show a section beside it.
   const open = section
   const difficulty = resolveDifficultySettings(examDifficulty)
-  const current = selectedSubjects.filter((subject) => !completedSubjects.some((name) => sameStudySubject(name, subject)))
+  const { completedSubjects } = manager.data
+  const { current } = manager
   const syncLabel = sync.status === "synced" ? "Synced" : sync.status === "syncing" ? "Syncing"
     : sync.status === "sign-in-required" ? "Sign in again" : sync.status === "reconnecting" || sync.status === "restoring" ? "Reconnecting"
     : sync.status === "pending" ? sync.pendingCount ? `${sync.pendingCount} queued` : "Sync pending" : "Sync failed"
@@ -72,7 +67,7 @@ export function SettingsPage({ sync, subjects, selectedSubjects, completedSubjec
   const summaries: Record<SettingsSectionId, string> = {
     account: !sync.configured ? "Saved on this device" : signedIn ? syncLabel : "Not signed in",
     notifications: "Reminders and timer alerts",
-    subjects: current.length ? `${current.length} current · ${current[0]} first` : completedSubjects.length ? `${completedSubjects.length} archived` : "None added",
+    subjects: current.length || completedSubjects.length ? `${current.length} current · ${completedSubjects.length} completed` : "None added",
     difficulty: difficulty.enabled ? `${STRENGTHS[difficulty.strength][0]} · ${difficulty.providerOrder.length} providers` : "Off",
     appearance: theme === "dark" ? "Dark" : theme === "light" ? "Light" : "Follows system",
     ai: AI_ENABLED && chatgpt.isAuthenticated ? "ChatGPT connected" : "Study chat and overviews",
@@ -133,7 +128,7 @@ export function SettingsPage({ sync, subjects, selectedSubjects, completedSubjec
           </header>
           {active === "account" ? <AccountSection sync={sync} syncLabel={syncLabel} /> : null}
           {active === "notifications" ? <Panel description="Choose which alerts reach you and when. Preferences apply to this device."><Group padded><PushSettings key={sync.status === "sign-in-required" ? "signed-out" : sync.user?.id ?? "signed-out"} userId={sync.status === "sign-in-required" ? undefined : sync.user?.id} /></Group></Panel> : null}
-          {active === "subjects" ? <SubjectsSection {...{ subjects, selectedSubjects, completedSubjects, subjectCompletionYears, onSubjectCompletion, onCompleteYear, onSubjectsChange, current }} /> : null}
+          {active === "subjects" ? <SubjectsSection {...{ manager, onOpenSubject, onSubjectsChange }} /> : null}
           {active === "difficulty" ? <DifficultySection difficulty={difficulty} providers={providers} onChange={onExamDifficultyChange} /> : null}
           {active === "appearance" ? <AppearanceSettings /> : null}
           {active === "ai" ? <AISection sync={sync} signedIn={signedIn} /> : null}
@@ -302,37 +297,28 @@ function AccountSection({ sync, syncLabel }: { sync: ReturnType<typeof useSupaba
   )
 }
 
-function SubjectsSection({ subjects, selectedSubjects, completedSubjects, subjectCompletionYears, onSubjectCompletion, onCompleteYear, onSubjectsChange, current }: {
-  subjects: string[]
-  selectedSubjects: string[]
-  completedSubjects: string[]
-  subjectCompletionYears: Record<string, number>
-  onSubjectCompletion: (subject: string, year: number | null) => void
-  onCompleteYear: (year: number, subjects: string[]) => void
+function SubjectsSection({ manager, onOpenSubject, onSubjectsChange }: {
+  manager: SubjectManager
+  onOpenSubject: (name: string) => void
   onSubjectsChange: (subjects: string[]) => void
-  current: string[]
 }) {
   const [custom, setCustom] = useState("")
   const [showDuplicate, setShowDuplicate] = useState(false)
-  const [year, setYear] = useState(() => new Date().getFullYear())
-  const [finishing, setFinishing] = useState<string[]>([])
+  const { data, current, available: vceChoices } = manager
+  const { subjects: selectedSubjects, completedSubjects } = data
+  const [action, setAction] = useState<CompletionAction | null>(null)
   const next = custom.trim()
-  const duplicate = next && selectedSubjects.find((name) => sameStudySubject(name, next))
+  const duplicate = next && [...selectedSubjects, ...completedSubjects].find((name) => sameStudySubject(name, next))
   const customError = showDuplicate && duplicate
-    ? current.includes(duplicate) ? `${duplicate} is already in your subjects.` : `${duplicate} is archived. Resume it below.`
+    ? current.includes(duplicate) ? `${duplicate} is already in your subjects.` : `${duplicate} is completed. Resume it below.`
     : ""
-  const years = [...new Set(completedSubjects.map((subject) => subjectCompletionYears[subject]))].sort((a, b) => b - a)
-  const selectedForArchive = current.filter((subject) => finishing.includes(subject))
-  const archiveCount = selectedForArchive.length
-  const allSelected = current.length === archiveCount
 
-  // Move within the visible list; archived subjects keep their place in the stored order.
+  // Move within the visible list so resumed subjects retain their priority.
   const move = (index: number, direction: number) => onSubjectsChange(swap(selectedSubjects, selectedSubjects.indexOf(current[index]), selectedSubjects.indexOf(current[index + direction])))
-  const vceChoices = subjects.filter((subject) => !selectedSubjects.some((name) => sameStudySubject(name, subject)))
 
   return (
-    <Panel description="Your subjects in priority order. The first is the default across Focal. Archive a subject when you finish it to keep its records and ATAR context.">
-      <Group title="Current subjects">
+    <Panel description="Order current subjects by priority. Focal uses the first one as your default.">
+      <Group title="Current subjects" action={current.length > 1 && <Button variant="outline" size="sm" onClick={() => setAction({ kind: "batch" })}><GraduationCap />Finish a year</Button>}>
         {current.length ? current.map((subject, index) => (
           <div key={subject} className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1 py-1.5 pr-2 pl-4 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
             <span className="w-5 text-sm tabular-nums text-muted-foreground">{index + 1}</span>
@@ -340,19 +326,15 @@ function SubjectsSection({ subjects, selectedSubjects, completedSubjects, subjec
             <div className="col-start-2 flex flex-wrap items-center gap-1 sm:col-start-3">
               <Button variant="ghost" size="icon-sm" aria-label={`Move ${subject} up`} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp /></Button>
               <Button variant="ghost" size="icon-sm" aria-label={`Move ${subject} down`} disabled={index === current.length - 1} onClick={() => move(index, 1)}><ArrowDown /></Button>
-              <Button variant="ghost" size="sm" aria-label={`Archive ${subject}`} onClick={() => {
-                setFinishing((items) => items.filter((item) => item !== subject))
-                onSubjectCompletion(subject, new Date().getFullYear())
-              }}>Archive</Button>
+              <Button variant="ghost" size="sm" aria-label={`Complete ${subject}`} onClick={() => setAction({ kind: "finish", subject })}>Complete</Button>
               <Button variant="ghost" size="icon-sm" aria-label={`Remove ${subject}`} onClick={() => {
-                setFinishing((items) => items.filter((item) => item !== subject))
                 const previous = selectedSubjects
                 onSubjectsChange(previous.filter((item) => !sameStudySubject(item, subject)))
                 toast(`${subject} removed`, { duration: 8000, action: { label: "Undo", onClick: () => onSubjectsChange(previous) } })
               }}><X /></Button>
             </div>
           </div>
-        )) : <p className="px-4 py-3 text-sm text-muted-foreground">{completedSubjects.length ? "No current subjects. Add one below or resume an archived subject." : "No subjects yet. Add them below in priority order."}</p>}
+        )) : <p className="px-4 py-3 text-sm text-muted-foreground">{completedSubjects.length ? "No current subjects. Add one below or resume a completed subject." : "No subjects yet. Add them below in priority order."}</p>}
         <div className="grid items-start gap-2 p-3 sm:grid-cols-2">
           <SubjectCombobox subjects={vceChoices} preferredSubjects={[]} value="" onValueChange={(subject) => { if (vceChoices.includes(subject)) onSubjectsChange([...selectedSubjects, subject]) }} className="w-full" placeholder="Search VCE subjects" />
           <form className="grid gap-2" onSubmit={(event) => {
@@ -375,45 +357,14 @@ function SubjectsSection({ subjects, selectedSubjects, completedSubjects, subjec
         </div>
       </Group>
 
-      {current.length ? (
-        <Group title="Finish a year" description="Archive every subject you completed in one go. Leave continuing subjects unticked." action={
-          <Button variant="ghost" size="sm" onClick={() => setFinishing(allSelected ? [] : current)}>{allSelected ? "Clear selection" : "Select all"}</Button>
-        }>
-          <div className="grid gap-1 px-4 py-3">
-            {current.map((subject) => (
-              <Label key={subject} className="flex min-h-9 items-center gap-3 wrap-anywhere text-sm font-normal">
-                <Checkbox checked={selectedForArchive.includes(subject)} onCheckedChange={(checked) => setFinishing(checked ? [...selectedForArchive, subject] : selectedForArchive.filter((item) => item !== subject))} />{subject}
-              </Label>
-            ))}
-          </div>
-          <div className="flex flex-wrap items-center gap-2 px-4 py-3">
-            <Label htmlFor="completion-year" className="text-sm">Completed in</Label>
-            <Input id="completion-year" className="w-24" type="number" min={1900} max={9999} value={year} onChange={(event) => setYear(Number(event.target.value))} />
-            <Button className="ml-auto" variant="outline" disabled={!validCompletionYear(year) || !archiveCount} onClick={() => { onCompleteYear(year, selectedForArchive); setFinishing([]) }}>{archiveCount ? `Archive ${archiveCount} ${archiveCount === 1 ? "subject" : "subjects"}` : "Archive subjects"}</Button>
-          </div>
-        </Group>
-      ) : null}
-
-      {completedSubjects.length ? <ArchivedItems label="Archived subjects" count={completedSubjects.length}>{years.map((completed) => (
-        <Group key={completed} title={`Completed in ${completed}`}>
-          {completedSubjects.filter((subject) => subjectCompletionYears[subject] === completed).map((subject) => (
-            <div key={subject} className="flex flex-wrap items-center gap-2 py-1.5 pr-2 pl-4">
-              <span className="min-w-0 basis-full wrap-anywhere text-sm sm:flex-1">{subject}</span>
-              <Input data-size="sm" className="w-24" aria-label={`Completion year for ${subject}`} type="number" min={1900} max={9999} defaultValue={completed}
-                onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur() }}
-                onBlur={(event) => {
-                  const next = Number(event.currentTarget.value)
-                  if (!validCompletionYear(next)) {
-                    event.currentTarget.value = String(completed)
-                    toast.error("Enter a completion year from 1900 to 9999.")
-                  } else if (next !== completed) onSubjectCompletion(subject, next)
-                }}
-              />
-              <Button variant="ghost" size="sm" aria-label={`Resume ${subject}`} onClick={() => onSubjectCompletion(subject, null)}>Resume</Button>
-            </div>
-          ))}
-        </Group>
-      ))}</ArchivedItems> : null}
+      <div className="grid gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-medium">Completed subjects · {completedSubjects.length}</h3>
+          <Button variant="outline" size="sm" onClick={() => setAction({ kind: "add" })}><Plus />Add completed</Button>
+        </div>
+        <CompletedSubjects data={data} onAction={setAction} onOpen={onOpenSubject} />
+      </div>
+      {action && <CompletionDialog manager={manager} action={action} onClose={() => setAction(null)} />}
     </Panel>
   )
 }

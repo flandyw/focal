@@ -28,7 +28,6 @@ export const NAVIGATION_GROUPS: Array<{ label: string; items: NavigationItem[] }
   ] },
   { label: "Together", items: [
     item("friends", "Friends", "Study alongside friends and compare weekly time"),
-    item("chat", "Chat", "Ask about your study or update your plan"),
   ] },
 ]
 

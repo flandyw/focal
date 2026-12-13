@@ -120,8 +120,9 @@ function GoalEditSheet({ goal, data, subjects, scopedSubject, onClose, onSave }:
   )
 }
 
-export function GoalsPage({ data, references, subjects, scopedSubject, onChange, onPlanGoal, scalingReferences }: {
+export function GoalsPage({ data, atarData, references, subjects, scopedSubject, onChange, onPlanGoal, scalingReferences }: {
   data: AppData
+  atarData: AppData
   references: AssessmentReference[]
   subjects: string[]
   scopedSubject?: string
@@ -139,7 +140,7 @@ export function GoalsPage({ data, references, subjects, scopedSubject, onChange,
   const now = useTickingNow()
   const year = now.getFullYear()
   const progress = useMemo(() => data.learning.goals.filter((goal) => !goal.archivedAt).map((goal) => {
-    const progress = getGoalProgress(goal, data, references, scalingReferences)
+    const progress = getGoalProgress(goal, goal.kind === "atar" ? atarData : data, references, scalingReferences)
     if (goal.kind === "atar" || progress.current === null) return { goal, progress, movement: "" }
     const createdAt = new Date(goal.createdAt)
     const baselineAttempts = data.attempts.filter((attempt) => new Date(attempt.createdAt || attempt.completedAt).getTime() <= createdAt.getTime())
@@ -151,7 +152,7 @@ export function GoalsPage({ data, references, subjects, scopedSubject, onChange,
       : baseline === null ? `No baseline when you set this on ${setOn}; now ${progress.current.toFixed(1)}.`
       : `${change === 0 ? "No change" : `${change > 0 ? "Up" : "Down"} ${Math.abs(change).toFixed(1)}`} since you set this on ${setOn}, from ${baseline.toFixed(1)} across ${newPapers} new paper${newPapers === 1 ? "" : "s"}.`
     return { goal, progress, movement }
-  }), [data, references, scalingReferences, year])
+  }), [data, atarData, references, scalingReferences, year])
   const archivedGoals = data.learning.goals.filter((goal) => goal.archivedAt)
   const daysTo = (deadline: string) => Math.round((new Date(`${deadline}T00:00:00`).getTime() - new Date(`${localDate(now)}T00:00:00`).getTime()) / 86_400_000)
   const isReached = ({ goal, progress: item }: (typeof progress)[number]) => item.current !== null && item.current >= goal.target

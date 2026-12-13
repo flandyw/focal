@@ -107,7 +107,7 @@ export function ExamWorkspace({ items, totalMarks, onChange }: {
                     </Button>
                     <span className={cn("truncate text-sm font-medium", item.status === "done" && "text-muted-foreground line-through")}>{item.label}</span>
                     <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{count(item.marks, "mark")}</span>
-                    <Input className="h-7 min-w-0 flex-1 border-transparent bg-transparent text-xs shadow-none hover:border-input focus-visible:border-input" aria-label={`Note for ${item.label}`} value={item.note ?? ""} onChange={(event) => update(item.id, { note: event.target.value || undefined })} placeholder="Note" />
+                    <Input data-size="sm" className="min-w-0 flex-1 border-transparent bg-transparent text-xs shadow-none hover:border-input focus-visible:border-input" aria-label={`Note for ${item.label}`} value={item.note ?? ""} onChange={(event) => update(item.id, { note: event.target.value || undefined })} placeholder="Note" />
                   </div>
                   <div className="flex items-center gap-1 justify-self-end">
                     <ToggleGroup size="sm" variant="outline" spacing={0} aria-label={`Confidence for ${item.label}`} value={[item.confidence]} onValueChange={([value]) => { if (value) update(item.id, { confidence: value as typeof item.confidence }) }}>
@@ -124,13 +124,13 @@ export function ExamWorkspace({ items, totalMarks, onChange }: {
 
         <div className="flex flex-wrap items-center gap-2">
           {remainingMarks > 0 ? <>
-            <Input ref={labelInput} className="h-8 w-40 flex-1 sm:flex-none" aria-label="Question or section" value={label} onChange={(event) => { setLabel(event.target.value); setError(null) }} placeholder="e.g. Question 1" {...errorProps("label")} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); add() } }} />
-            <Input className="h-8 w-20" aria-label="Marks" type="number" min="0.5" max={remainingMarks} step="any" value={Number.isFinite(marks) ? marks : ""} onChange={(event) => { setMarks(event.target.valueAsNumber); setError(null) }} {...errorProps("marks")} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); add() } }} />
+            <Input ref={labelInput} data-size="sm" className="w-40 flex-1 sm:flex-none" aria-label="Question or section" value={label} onChange={(event) => { setLabel(event.target.value); setError(null) }} placeholder="e.g. Question 1" {...errorProps("label")} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); add() } }} />
+            <Input data-size="sm" className="w-20" aria-label="Marks" type="number" min="0.5" max={remainingMarks} step="any" value={Number.isFinite(marks) ? marks : ""} onChange={(event) => { setMarks(event.target.valueAsNumber); setError(null) }} {...errorProps("marks")} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); add() } }} />
             <Button size="sm" variant="outline" onClick={add}><Plus />Add</Button>
           </> : null}
           {!items.length ? <>
             <span className="px-1 text-xs text-muted-foreground">or</span>
-            <Input className="h-8 w-16" aria-label="Number of equal checkpoints" type="number" min="1" max="30" value={Number.isFinite(checkpointCount) ? checkpointCount : ""} onChange={(event) => { setCheckpointCount(event.target.valueAsNumber); setError(null) }} {...errorProps("checkpoints")} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); createCheckpoints() } }} />
+            <Input data-size="sm" className="w-16" aria-label="Number of equal checkpoints" type="number" min="1" max="30" value={Number.isFinite(checkpointCount) ? checkpointCount : ""} onChange={(event) => { setCheckpointCount(event.target.valueAsNumber); setError(null) }} {...errorProps("checkpoints")} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); createCheckpoints() } }} />
             <Button size="sm" variant="outline" onClick={createCheckpoints}><Split />Split into checkpoints</Button>
           </> : null}
         </div>

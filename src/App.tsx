@@ -1,6 +1,6 @@
 import { TodayPage } from "./components/today-page"
-import { setSubjects, setSubjectCompletion, setSubjectStudyScore, completeSubjectYear, currentSubjectWork } from "./lib/subject-completion"
-import { isPaused, isRunning, isPlanned, studySessionSubjects } from "./lib/sync/sessionContract"
+import { setSubjects, setSubjectCompletion, setSubjectStudyScore, completeSubjectYear, currentSubjectWork, isCurrentSubject } from "./lib/subject-completion"
+import { isPaused, isRunning, studySessionSubjects } from "./lib/sync/sessionContract"
 import { continuableToday } from "./lib/day-plan"
 import { describeAdaptivePlan, planAdaptive } from "./lib/adaptive-plan"
 import { MotionConfig, motion } from "framer-motion"
@@ -276,24 +276,35 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
 
   // Mistakes picks its own subject on the page, so it runs through the same scoping without touching the global choice.
   const [mistakesSubject, setMistakesSubject] = useState(() => new URLSearchParams(location.search).get("subject") ?? "all")
-  const currentWork = useMemo(() => currentSubjectWork(data), [data])
-  const activeSubject = useCallback((subject?: string | null) => !subject || !data.completedSubjects.some((completed) => sameStudySubject(completed, subject)), [data.completedSubjects])
-  const currentSessions = useMemo(() => studySessionSync.sessions.filter((session) => activeSubject(session.subject_id) || !isPlanned(session)), [studySessionSync.sessions, activeSubject])
+  const { completedSubjects } = data
+  const activeSubject = useCallback((subject?: string | null) => isCurrentSubject({ completedSubjects }, subject), [completedSubjects])
+  const currentWork = useMemo(() => ({
+    ...currentSubjectWork(data),
+    attempts: data.attempts.filter((attempt) => activeSubject(attempt.subject)),
+    mistakeInsights: data.mistakeInsights?.subject ? undefined : data.mistakeInsights,
+  }), [data, activeSubject])
+  const currentSessions = useMemo(() => studySessionSync.sessions.filter((session) =>
+    isRunning(session) || isPaused(session) || activeSubject(session.subject_id) || studySessionSubjects(session).some(activeSubject)
+  ), [studySessionSync.sessions, activeSubject])
   const currentTimetable = useMemo(() => timetable && { ...timetable, exams: timetable.exams.filter((exam) => activeSubject(exam.subject)) }, [timetable, activeSubject])
-  const selectedSubject = view === "mistakes" ? mistakesSubject : chosenSubject ?? (currentWork.subjects.length === 1 ? currentWork.subjects[0] : "all")
+  const selectedSubject = view === "mistakes" ? mistakesSubject : chosenSubject ?? (data.subjects.length === 1 && currentWork.subjects.length ? currentWork.subjects[0] : "all")
   const globalView = ["today", "calendar", "timetable", "predictor", "atar", "settings", "focus", "friends"].includes(view)
   const subjectScoped = !globalView && selectedSubject !== "all"
   const showSubjectMenu = !globalView && view !== "mistakes"
   const mistakeSubjects = useMemo(() => {
     const attemptSubjects = new Map(data.attempts.map((attempt) => [attempt.id, attempt.subject]))
-    return studySubjectOptions(data.mistakes.flatMap((mistake) => attemptSubjects.get(mistake.attemptId) ?? mistake.subject ?? [])).map((subject) => subject.name).toSorted()
-  }, [data.attempts, data.mistakes])
-  const workspace = useMemo(() => selectedSubject === "all" ? data : subjectWorkspace(data, selectedSubject), [data, selectedSubject])
-  const pageData = useMemo(() => subjectScoped ? workspace : data.mistakeInsights?.subject ? { ...data, mistakeInsights: undefined } : data, [subjectScoped, workspace, data])
-  const pageReferences = useMemo(() => subjectScoped ? references.filter((reference) => sameStudySubject(reference.studyName, selectedSubject)) : references, [subjectScoped, references, selectedSubject])
-  const pageStudies = useMemo(() => subjectScoped ? resourceStudies.filter((study) => sameStudySubject(study.studyName, selectedSubject)) : resourceStudies, [subjectScoped, resourceStudies, selectedSubject])
-  const pageSubjects = useMemo(() => subjectScoped ? [selectedSubject] : [...new Set(references.map((reference) => reference.studyName))], [subjectScoped, selectedSubject, references])
-  const pageTimetable = useMemo(() => subjectScoped && timetable ? { ...timetable, exams: timetable.exams.filter((exam) => sameStudySubject(exam.subject, selectedSubject)) } : timetable, [subjectScoped, timetable, selectedSubject])
+    return studySubjectOptions(data.mistakes.flatMap((mistake) => attemptSubjects.get(mistake.attemptId) ?? mistake.subject ?? [])).map((subject) => subject.name)
+      .toSorted((a, b) => Number(activeSubject(b)) - Number(activeSubject(a)) || a.localeCompare(b))
+  }, [data.attempts, data.mistakes, activeSubject])
+  // An explicit subject selection opens its history, including completed work.
+  const workspace = useMemo(() => selectedSubject === "all" ? currentWork : subjectWorkspace(data, selectedSubject), [currentWork, data, selectedSubject])
+  const pageData = subjectScoped ? workspace : currentWork
+  const currentReferences = useMemo(() => references.filter((reference) => activeSubject(reference.studyName)), [references, activeSubject])
+  const currentStudies = useMemo(() => resourceStudies.filter((study) => activeSubject(study.studyName)), [resourceStudies, activeSubject])
+  const pageReferences = useMemo(() => subjectScoped ? references.filter((reference) => sameStudySubject(reference.studyName, selectedSubject)) : currentReferences, [subjectScoped, references, selectedSubject, currentReferences])
+  const pageStudies = useMemo(() => subjectScoped ? resourceStudies.filter((study) => sameStudySubject(study.studyName, selectedSubject)) : currentStudies, [subjectScoped, resourceStudies, selectedSubject, currentStudies])
+  const pageSubjects = useMemo(() => subjectScoped ? [selectedSubject] : [...new Set((view === "settings" ? references : currentReferences).map((reference) => reference.studyName))], [subjectScoped, selectedSubject, view, references, currentReferences])
+  const pageTimetable = useMemo(() => subjectScoped && timetable ? { ...timetable, exams: timetable.exams.filter((exam) => sameStudySubject(exam.subject, selectedSubject)) } : currentTimetable, [subjectScoped, timetable, selectedSubject, currentTimetable])
   const subjectOptions = useMemo(() => studySubjectOptions([
     ...data.subjects, ...data.attempts.map((attempt) => attempt.subject),
     ...data.sacRecords.map((record) => record.subject), ...data.mistakes.flatMap((mistake) => mistake.subject ? [mistake.subject] : []), ...data.learning.curriculumAreas.map((item) => item.subject),
@@ -302,16 +313,18 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
     ...references.map((reference) => reference.studyName), ...(selectedSubject === "all" ? [] : [selectedSubject]),
   ]).map((subject) => subject.name), [data.subjects, data.attempts, data.sacRecords, data.mistakes, data.learning.curriculumAreas, data.learning.goals, studySessionSync.sessions, references, selectedSubject])
   const subjectValue = subjectOptions.find((subject) => sameStudySubject(subject, selectedSubject)) ?? selectedSubject
-  const mySubjects = useMemo(() => subjectOptions.filter((subject) => isPreferredSubject(subject, data.subjects) || (subjectScoped && subject === subjectValue)), [subjectOptions, data.subjects, subjectScoped, subjectValue])
+  const mySubjects = useMemo(() => subjectOptions
+    .filter((subject) => isPreferredSubject(subject, data.subjects) || (subjectScoped && subject === subjectValue))
+    .sort((a, b) => Number(activeSubject(b)) - Number(activeSubject(a))),
+  [subjectOptions, data.subjects, subjectScoped, subjectValue, activeSubject])
   const otherSubjects = useMemo(() => subjectOptions.filter((subject) => !mySubjects.includes(subject)).toSorted((first, second) => first.localeCompare(second)), [subjectOptions, mySubjects])
   // Cards fall due and days roll over while the app sits open, so the badges follow the clock as well as the data.
   const now = useTickingNow()
   const allDueMistakeCount = useMemo(() => countDueMistakes(currentWork.mistakes, now), [currentWork.mistakes, now])
   const dueMistakeCount = useMemo(() => {
-    if (workspace.mistakes === data.mistakes) return allDueMistakeCount
-    const active = new Set(currentWork.mistakes)
-    return countDueMistakes(workspace.mistakes.filter((mistake) => active.has(mistake)), now)
-  }, [workspace.mistakes, data.mistakes, currentWork.mistakes, allDueMistakeCount, now])
+    if (!subjectScoped) return allDueMistakeCount
+    return activeSubject(selectedSubject) ? countDueMistakes(workspace.mistakes, now) : 0
+  }, [subjectScoped, activeSubject, selectedSubject, workspace.mistakes, allDueMistakeCount, now])
   const today = localDate(now)
   const dueStudyTaskCount = useMemo(() => currentWork.learning.tasks.filter((task) => !task.archivedAt && task.status === "planned" && task.plannedFor <= today).length, [currentWork.learning.tasks, today])
 
@@ -329,7 +342,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
   }
 
   function saveSubjectLearning(update: LearningWorkspaceUpdate) {
-    if (!subjectScoped) return saveLearning(update)
+    if (!subjectScoped) return saveCurrentLearning(update)
     void commitRecoverable((current) => ({ ...current, learning: updateSubjectLearning(current.learning, selectedSubject, update) }))
   }
 
@@ -506,6 +519,16 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
     setData((current) => setSubjects(current, subjects))
   }
 
+  function saveSubjectCompletion(subject: string, year: number | null) {
+    if (year !== null && sameStudySubject(chosenSubject, subject)) chooseSubject("all")
+    setData((current) => setSubjectCompletion(current, subject, year))
+  }
+
+  function finishYear(year: number, subjects: string[]) {
+    if (subjects.some((subject) => sameStudySubject(chosenSubject, subject))) chooseSubject("all")
+    setData((current) => completeSubjectYear(current, year, subjects))
+  }
+
   function saveAtarEstimate(estimate: SavedAtarEstimate) {
     const updatedAt = new Date().toISOString()
     const isUpdate = data.atarEstimates.some((item) => item.id === estimate.id)
@@ -596,9 +619,16 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
   }
 
   function saveCurrentLearning(update: LearningWorkspaceUpdate) {
-    saveLearning((current) => {
-      const next = typeof update === "function" ? update({ ...current, tasks: current.tasks.filter((task) => activeSubject(task.subject)), goals: current.goals.filter((goal) => activeSubject(goal.subject)) }) : update
-      return { ...next, tasks: [...current.tasks.filter((task) => !activeSubject(task.subject)), ...next.tasks], goals: [...current.goals.filter((goal) => !activeSubject(goal.subject)), ...next.goals] }
+    void commitRecoverable((current) => {
+      const next = typeof update === "function" ? update(currentSubjectWork(current).learning) : update
+      const hidden = (item: { subject?: string }) => !isCurrentSubject(current, item.subject)
+      const learning = {
+        ...next,
+        tasks: [...current.learning.tasks.filter(hidden), ...next.tasks],
+        goals: [...current.learning.goals.filter(hidden), ...next.goals],
+        curriculumAreas: [...current.learning.curriculumAreas.filter(hidden), ...next.curriculumAreas],
+      }
+      return { ...current, learning }
     })
   }
 
@@ -885,7 +915,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
 
   function clearTrackedExams() {
     const previous = data.trackedExamIds
-    setData((current) => ({ ...current, trackedExamIds: subjectScoped ? current.trackedExamIds.filter((id) => !pageTimetable?.exams.some((exam) => exam.id === id)) : [], trackedExamIdsUpdatedAt: new Date().toISOString() }))
+    setData((current) => ({ ...current, trackedExamIds: current.trackedExamIds.filter((id) => !pageTimetable?.exams.some((exam) => exam.id === id)), trackedExamIdsUpdatedAt: new Date().toISOString() }))
     toast("Tracked exams cleared", { duration: 8000, action: { label: "Undo", onClick: () => setData((current) => ({ ...current, trackedExamIds: previous, trackedExamIdsUpdatedAt: new Date().toISOString() })) } })
   }
 
@@ -937,11 +967,13 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
   }
 
   // One subject picker: the mobile top bar and, on desktop, a quiet control above the page heading.
+  const allSubjectsLabel = completedSubjects.length ? "All current subjects" : "All subjects"
   const subjectMenu = (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="sm" aria-label={`Subject: ${subjectScoped ? subjectValue : "All subjects"}`} className="min-w-0 shrink text-muted-foreground" />}>
-        {subjectScoped && <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: subjectColor(studySubjectId(subjectValue)) }} />}
-        <span className="truncate" title={subjectScoped ? subjectValue : undefined}>{subjectScoped ? subjectValue : "All subjects"}</span>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="sm" aria-label={`Subject: ${subjectScoped ? subjectValue : allSubjectsLabel}`} className="min-w-0 shrink text-muted-foreground" />}>
+        {subjectScoped && activeSubject(subjectValue) && <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: subjectColor(studySubjectId(subjectValue)) }} />}
+        <span className="truncate" title={subjectScoped ? subjectValue : undefined}>{subjectScoped ? subjectValue : allSubjectsLabel}</span>
+        {subjectScoped && !activeSubject(subjectValue) && <span className="text-xs">Completed</span>}
         <ChevronDown aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="max-h-[60dvh] w-60">
@@ -949,7 +981,12 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
           <DropdownMenuLabel>Subject</DropdownMenuLabel>
           <DropdownMenuRadioGroup value={subjectScoped ? subjectValue : "all"} onValueChange={(value) => chooseSubject(value as string)}>
             {/* Your subjects (and the current one) first; every other VCE subject follows under its own label. */}
-            {["all", ...mySubjects].map((subject) => <DropdownMenuRadioItem key={subject} value={subject} className="max-lg:min-h-10">{subject === "all" ? "All subjects" : subject}</DropdownMenuRadioItem>)}
+            <DropdownMenuRadioItem value="all" className="max-lg:min-h-10">{allSubjectsLabel}</DropdownMenuRadioItem>
+            {mySubjects.map((subject) => (
+              <DropdownMenuRadioItem key={subject} value={subject} className="max-lg:min-h-10">
+                {activeSubject(subject) ? subject : <span className="text-muted-foreground">{subject} · Completed</span>}
+              </DropdownMenuRadioItem>
+            ))}
             {otherSubjects.length > 0 && <><DropdownMenuSeparator /><DropdownMenuLabel>Other subjects</DropdownMenuLabel></>}
             {otherSubjects.map((subject) => <DropdownMenuRadioItem key={subject} value={subject} className="max-lg:min-h-10">{subject}</DropdownMenuRadioItem>)}
           </DropdownMenuRadioGroup>
@@ -1037,7 +1074,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
           <Dialog open={pastStudyId !== null} onOpenChange={(open) => { if (!open) requestClosePastStudy() }}>
             <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
               <DialogHeader><DialogTitle>Log past study</DialogTitle><DialogDescription>{sync.user ? "Add study you’ve already done so it counts toward your shared study history." : "Saved in this browser only. Sign in first if you want this synced across your devices."}</DialogDescription></DialogHeader>
-              {pastStudyId && <Suspense fallback={PAGE_LOADING}><PastStudyForm key={pastStudyId} subjects={studySubjectOptions(selectedSubject === "all" ? [...data.subjects, ...references.map((reference) => reference.studyName)] : [selectedSubject])} onCancel={requestClosePastStudy} onStatusChange={reportPastStudyStatus} onSave={async (entry) => {
+              {pastStudyId && <Suspense fallback={PAGE_LOADING}><PastStudyForm key={pastStudyId} subjects={studySubjectOptions(selectedSubject === "all" ? [...currentWork.subjects, ...currentReferences.map((reference) => reference.studyName)] : [selectedSubject])} onCancel={requestClosePastStudy} onStatusChange={reportPastStudyStatus} onSave={async (entry) => {
                 await studySessionSync.log(entry, pastStudyId)
                 closePastStudy()
                 toast.success("Study logged")
@@ -1093,8 +1130,8 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
               />
           ) : null}
           {view === "today" ? <TodayPage onStartTour={startTour} now={now.getTime()} data={currentWork} sessions={currentSessions} timetable={currentTimetable} dueMistakes={allDueMistakeCount} onNavigate={(next) => { startTransition(() => { if (next === "exams") chooseSubject("all"); setView(next) }) }} onStartFocus={startFocus} onOpenAttempt={(id) => openRecord("exams", id)} onOpenSac={openSac} onChange={saveCurrentLearning} subjects={currentWork.subjects} onReview={() => openMistakeQueue()} /> : null}
-          {view === "subjects" ? <SubjectOverview onLogExam={openNewExam} subjects={mySubjects} onChoose={chooseSubject} subject={selectedSubject} attempts={pageData.attempts} learning={pageData.learning} now={now} dueMistakes={dueMistakeCount} onNavigate={setView} onOpenSkills={openSkills} onReview={() => openMistakeQueue(selectedSubject)} onOpenAttempt={(id) => openRecord("exams", id)} /> : null}
-          {view === "timetable" ? <ClassTimetablePage config={data.classTimetable} subjects={data.subjects} onChange={saveClassTimetable} /> : null}
+          {view === "subjects" ? <SubjectOverview onLogExam={openNewExam} subjects={mySubjects} activeSubject={activeSubject} onChoose={chooseSubject} subject={selectedSubject} attempts={pageData.attempts} learning={pageData.learning} now={now} dueMistakes={dueMistakeCount} onNavigate={setView} onOpenSkills={openSkills} onReview={() => openMistakeQueue(selectedSubject)} onOpenAttempt={(id) => openRecord("exams", id)} /> : null}
+          {view === "timetable" ? <ClassTimetablePage config={data.classTimetable} subjects={currentWork.subjects} activeSubject={activeSubject} onChange={saveClassTimetable} /> : null}
           {view === "calendar" ? <CalendarPage onAutoPlan={() => planAdaptively()} data={currentWork} subjects={currentWork.subjects} onPlanSessions={studySessionSync.plan} onLogStudy={(entry) => studySessionSync.log(entry, crypto.randomUUID())} onEditSession={studySessionSync.edit} onMergeSessions={studySessionSync.merge} onRemoveSession={removeStudySession} onConvertSession={async (session, events) => {
             // Persist the replacement before queuing deletion, so a failed conversion retains the study.
             const current = latestData.current
@@ -1106,27 +1143,27 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
             catch (error) { throw new Error(`Events saved, but the study session could not be removed. Retry conversion to finish. ${error instanceof Error ? error.message : ""}`) }
           }} classTimetable={data.classTimetable} onClassTimetableChange={saveClassTimetable} onEventsChange={saveEvents} onOpenTimetable={() => setView("timetable")} sessions={currentSessions} timetable={currentTimetable} onChange={saveCurrentLearning} onNavigate={setView} onOpenSac={openSac} onStartFocus={startFocus} /> : null}
           {view === "progress" ? <ProgressPage subject={subjectScoped ? selectedSubject : undefined} sessions={studySessionSync.sessions} data={pageData} activeSubjects={currentWork.subjects} onPlan={planWeeklyTasks} onLogExam={openNewExam} onNewSession={() => setView("focus")} /> : null}
-          {view === "focus" ? <StudyTimerPage embedded={embedded} subjects={pageSubjects.filter(activeSubject)} preferredSubjects={currentWork.subjects} mode={timerMode} onModeChange={(mode) => { setTimerMode(mode); setRouteSearch(mode === "exam" ? "?timer=exam" : "") }} focusPreset={focusPreset} company={notificationUserId ? <FriendStudySessions key={notificationUserId} compact userId={notificationUserId} onOpenTimer={openFriendsTimer} onOpenFriends={() => setView("friends")} /> : undefined} sessions={currentSessions} onFocusSessionChange={queueFocusSession} onControlSession={studySessionSync.control} plannedActions={{ ...studySessionSync, remove: removeStudySession }} events={currentWork.events} classTimetable={currentWork.classTimetable} onStartFocus={startFocus} exam={{ progression: data.examProgression, onProgressionChange: saveExamProgression, attempts: data.attempts, references, studies: resourceStudies, preferredSubjects: currentWork.subjects, initialExam: timerPreset, activeSession: data.activeExamTimer, saveStatus: examSaveStatus, syncAction: examSyncAction, onLeave: () => { setTimerMode("focus"); setRouteSearch("") }, onSessionChange: saveActiveExamTimer, onSave: (attempt) => { setTimerPreset(null); saveTimedAttempt(attempt) } }} /> : null}
+          {view === "focus" ? <StudyTimerPage embedded={embedded} subjects={pageSubjects} preferredSubjects={currentWork.subjects} mode={timerMode} onModeChange={(mode) => { setTimerMode(mode); setRouteSearch(mode === "exam" ? "?timer=exam" : "") }} focusPreset={focusPreset} company={notificationUserId ? <FriendStudySessions key={notificationUserId} compact userId={notificationUserId} onOpenTimer={openFriendsTimer} onOpenFriends={() => setView("friends")} /> : undefined} sessions={currentSessions} onFocusSessionChange={queueFocusSession} onControlSession={studySessionSync.control} plannedActions={{ ...studySessionSync, remove: removeStudySession }} events={currentWork.events} classTimetable={currentWork.classTimetable} onStartFocus={startFocus} exam={{ activeSubject, progression: data.examProgression, onProgressionChange: saveExamProgression, attempts: currentWork.attempts, references: currentReferences, studies: currentStudies, preferredSubjects: currentWork.subjects, initialExam: timerPreset, activeSession: data.activeExamTimer, saveStatus: examSaveStatus, syncAction: examSyncAction, onLeave: () => { setTimerMode("focus"); setRouteSearch("") }, onSessionChange: saveActiveExamTimer, onSave: (attempt) => { setTimerPreset(null); saveTimedAttempt(attempt) } }} /> : null}
           {view === "stoplight" ? <StoplightPage onPlan={planAdaptively} onRelatedMistakes={openMistakeQueue} data={pageData} subjects={pageSubjects} scopedSubject={subjectScoped ? selectedSubject : undefined} now={now} filterQuery={new URLSearchParams(routeSearch).get("filter")} onFilterChange={(filter) => setRouteSearch(skillFilterSearch(filter))} onChange={saveSubjectLearning} onApplyLinks={applyLinks} /> : null}
-          {view === "goals" ? <GoalsPage data={pageData} references={pageReferences} subjects={pageSubjects} onChange={saveSubjectLearning} scopedSubject={subjectScoped ? selectedSubject : undefined} onPlanGoal={planGoal} scalingReferences={scalingStatus === "ready" ? scalingReferences : undefined} /> : null}
+          {view === "goals" ? <GoalsPage data={pageData} atarData={data} references={references} subjects={pageSubjects} onChange={saveSubjectLearning} scopedSubject={subjectScoped ? selectedSubject : undefined} onPlanGoal={planGoal} scalingReferences={scalingStatus === "ready" ? scalingReferences : undefined} /> : null}
           {view === "mistakes" ? <MistakesPage onSaveLearning={saveSubjectLearning} key={routeSearch} initialStatus={new URLSearchParams(routeSearch).get("status")} skillId={new URLSearchParams(routeSearch).get("skill")} workspaceSubject={subjectScoped ? selectedSubject : undefined} subjects={mistakeSubjects} onSubjectChange={(subject) => { setMistakesSubject(subject); setRouteSearch(`?${new URLSearchParams({ subject })}`) }} onSaveReviewPreferences={(mistakeReviewPreferences) => setData((current) => ({ ...current, mistakeReviewPreferences: { ...mistakeReviewPreferences, updatedAt: new Date().toISOString() } }))} onReduceReviews={(days, target) => {
             setData((current) => {
               const now = Date.now()
-              const next = ops.postponeReviews(current, days, target, now, subjectScoped ? subjectWorkspace(current, selectedSubject).mistakes : current.mistakes)
+              const next = ops.postponeReviews(current, days, target, now, subjectScoped ? subjectWorkspace(current, selectedSubject).mistakes : currentSubjectWork(current).mistakes)
               return { ...next, mistakeReviewPreferences: { ...normalizeMistakeReviewPreferences(current.mistakeReviewPreferences), lighterUntil: new Date(mistakeReviewDayStart(now, days)).toISOString(), lighterDailyTarget: target, updatedAt: new Date(now).toISOString() } }
             })
             toast.success("Lighter review period started")
-          }} data={subjectScoped ? pageData : { ...pageData, mistakes: currentWork.mistakes }} studies={pageStudies} onLog={() => openNewMistake()} onEdit={(mistake) => openRecord("mistakes", mistake.id)} onReview={reviewMistake} onUndoReview={undoMistakeReview} onToggleSuspend={toggleMistakeSuspension} onSetSuspended={setMistakesSuspended} onDelete={deleteMistake} onImportMistakes={importMistakes} onApplyAutofills={applyAutofills} onApplyMergePlan={applyMistakeMergePlan} onApplyEdits={applyBulkEdits} onSaveInsights={(mistakeInsights) => setData((current) => ({ ...current, mistakeInsights: { ...mistakeInsights, subject: subjectScoped ? selectedSubject : undefined } }))} onSaveAlternativeDeck={(deck) => setData((current) => {
+          }} data={pageData} studies={pageStudies} onLog={() => openNewMistake()} onEdit={(mistake) => openRecord("mistakes", mistake.id)} onReview={reviewMistake} onUndoReview={undoMistakeReview} onToggleSuspend={toggleMistakeSuspension} onSetSuspended={setMistakesSuspended} onDelete={deleteMistake} onImportMistakes={importMistakes} onApplyAutofills={applyAutofills} onApplyMergePlan={applyMistakeMergePlan} onApplyEdits={applyBulkEdits} onSaveInsights={(mistakeInsights) => setData((current) => ({ ...current, mistakeInsights: { ...mistakeInsights, subject: subjectScoped ? selectedSubject : undefined } }))} onSaveAlternativeDeck={(deck) => setData((current) => {
             const scopedIds = new Set(pageData.mistakes.map((mistake) => mistake.id))
-            return { ...current, alternativeMistakeDeck: { ...deck, cards: [...(subjectScoped ? current.alternativeMistakeDeck?.cards ?? [] : []).filter((card) => !scopedIds.has(card.sourceMistakeId)), ...deck.cards] } }
+            return { ...current, alternativeMistakeDeck: { ...deck, cards: [...(current.alternativeMistakeDeck?.cards ?? []).filter((card) => !scopedIds.has(card.sourceMistakeId)), ...deck.cards] } }
           })} /> : null}
           {view === "sacs" ? <SacPage openTimerRequest={sacTimerRequest} scopedSubject={subjectScoped ? selectedSubject : undefined} records={pageData.sacRecords} subjects={pageSubjects} preferredSubjects={pageData.subjects} activeTimer={data.activeSacTimer} onTimerChange={saveActiveSacTimer} onSave={saveSac} onDelete={deleteSac} /> : null}
-          {view === "library" ? <>{referencesLoading ? PAGE_LOADING : <ExamLibrary key={sync.user?.id ?? "guest"} storageUserId={sync.user?.id} selectedPaperId={recordId} onSelectPaper={(id) => openRecord("library", id)} onClosePaper={closeRecord} references={references} studies={resourceStudies} attempts={data.attempts} completedExamIds={data.completedExamIds} generatedAt={resourcesGeneratedAt ?? referencesGeneratedAt} preferredSubjects={pageData.subjects} onToggleCompleted={toggleCompletedExam} onStart={(preset) => { setTimerPreset(preset); setTimerMode("exam"); setView("focus", undefined, "?timer=exam") }} onCompare={openVcaaComparison} events={data.events} examTimetable={timetable} onPlanPapers={(planned) => saveEvents((events) => [...events, ...planned])} />}</> : null}
+          {view === "library" ? <>{referencesLoading ? PAGE_LOADING : <ExamLibrary key={sync.user?.id ?? "guest"} storageUserId={sync.user?.id} selectedPaperId={recordId} onSelectPaper={(id) => openRecord("library", id)} onClosePaper={closeRecord} references={references} studies={recordId || !activeSubject(selectedSubject) ? resourceStudies : currentStudies} attempts={data.attempts} completedExamIds={data.completedExamIds} generatedAt={resourcesGeneratedAt ?? referencesGeneratedAt} preferredSubjects={pageData.subjects} onToggleCompleted={toggleCompletedExam} onStart={(preset) => { setTimerPreset(preset); setTimerMode("exam"); setView("focus", undefined, "?timer=exam") }} onCompare={openVcaaComparison} events={data.events} examTimetable={timetable} onPlanPapers={(planned) => saveEvents((events) => [...events, ...planned])} />}</> : null}
           {view === "predictor" ? <>{referencesStatus === "loading" || scalingStatus === "loading" ? PAGE_LOADING : <StudyScorePredictor data={pageData} references={pageReferences} scalingReferences={scalingReferences} onLogExam={openNewExam} onOpenAtar={() => setView("atar")} />}</> : null}
-          {view === "atar" ? <>{referencesStatus === "loading" || scalingStatus === "loading" ? PAGE_LOADING : <AtarEstimator onLogPractice={openNewExam} data={pageData} references={pageReferences} scalingReferences={scalingReferences} savedEstimates={data.atarEstimates} onSaveEstimate={saveAtarEstimate} onDeleteEstimate={deleteAtarEstimate} onTargetChange={setAtarTarget} onLockScore={(subject, score) => setData((current) => setSubjectStudyScore(current, subject, score))} />}</> : null}
+          {view === "atar" ? <>{referencesStatus === "loading" || scalingStatus === "loading" ? PAGE_LOADING : <AtarEstimator onLogPractice={openNewExam} data={data} references={references} scalingReferences={scalingReferences} savedEstimates={data.atarEstimates} onSaveEstimate={saveAtarEstimate} onDeleteEstimate={deleteAtarEstimate} onTargetChange={setAtarTarget} onLockScore={(subject, score) => setData((current) => setSubjectStudyScore(current, subject, score))} />}</> : null}
           {view === "vcaa" ? <>{referencesLoading ? PAGE_LOADING : <VcaaExplorer key={vcaaSelection?.key ?? "vcaa-default"} references={pageReferences} attempts={pageData.attempts} preferredSubjects={pageData.subjects} studies={pageStudies} initialSelection={vcaaSelection} onOpenLibrary={() => setView("library")} onStart={(preset) => { setTimerPreset(preset); setTimerMode("exam"); setView("focus", undefined, "?timer=exam") }} />}</> : null}
           {view === "friends" ? <FriendsPage key={`${sync.user?.id}:${sync.status === "sign-in-required"}`} signedIn={Boolean(sync.user) && sync.status !== "sign-in-required"} userId={sync.user?.id} sessions={studySessionSync.sessions} onSignIn={() => setView("settings", "account")} onJoin={openFriendsTimer} /> : null}
-          {view === "settings" ? <SettingsPage section={recordId ?? null} onSection={(id) => setView("settings", id ?? undefined)} sync={sync} subjects={pageSubjects} selectedSubjects={data.subjects} completedSubjects={data.completedSubjects} subjectCompletionYears={data.subjectCompletionYears} onSubjectCompletion={(subject, year) => setData((current) => setSubjectCompletion(current, subject, year))} onCompleteYear={(year, subjects) => setData((current) => completeSubjectYear(current, year, subjects))} providers={[...new Set(data.attempts.map((attempt) => attempt.provider))]} examDifficulty={data.examDifficulty} onSubjectsChange={saveSubjects} onExamDifficultyChange={saveExamDifficulty} onExport={() => { void Promise.resolve(downloadAppData(data)).then((saved) => { if (saved) toast.success("Backup exported") }, (error: unknown) => toast.error(error instanceof Error ? error.message : "Could not export your data.")) }} onImport={importData} onReplayOnboarding={() => setGuide("onboarding")} onStartTour={startTour} recovery={<RecoveryPanel key={recoveryOwner ?? "unavailable"} owner={recoveryOwner} data={data} sessions={studySessionSync.sessions} error={recovery.error} onBackup={() => recovery.backup()} onRestore={restoreRecovery} />} /> : null}
+          {view === "settings" ? <SettingsPage section={recordId ?? null} onSection={(id) => setView("settings", id ?? undefined)} sync={sync} subjects={pageSubjects} selectedSubjects={data.subjects} completedSubjects={data.completedSubjects} subjectCompletionYears={data.subjectCompletionYears} onSubjectCompletion={saveSubjectCompletion} onCompleteYear={finishYear} providers={[...new Set(data.attempts.map((attempt) => attempt.provider))]} examDifficulty={data.examDifficulty} onSubjectsChange={saveSubjects} onExamDifficultyChange={saveExamDifficulty} onExport={() => { void Promise.resolve(downloadAppData(data)).then((saved) => { if (saved) toast.success("Backup exported") }, (error: unknown) => toast.error(error instanceof Error ? error.message : "Could not export your data.")) }} onImport={importData} onReplayOnboarding={() => setGuide("onboarding")} onStartTour={startTour} recovery={<RecoveryPanel key={recoveryOwner ?? "unavailable"} owner={recoveryOwner} data={data} sessions={studySessionSync.sessions} error={recovery.error} onBackup={() => recovery.backup()} onRestore={restoreRecovery} />} /> : null}
           </motion.div>
           </Suspense>
         </main>
@@ -1134,7 +1171,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
       </SidebarInset>
       {(sheet?.kind === "exam" || view === "exams" && recordId && editingAttempt) && !markingAttempt ? (
         <Suspense fallback={null}>
-          <ExamSheet key={editingAttempt?.id ?? "new"} attempts={data.attempts} references={references} preferredSubjects={selectedSubject === "all" ? data.subjects : [selectedSubject]} comparisonYear={comparisonYear} initialAttempt={editingAttempt} onOpenChange={(open) => { if (!open) { closeSheet("exam"); closeRecord() } }} onSave={saveAttempt} />
+          <ExamSheet key={editingAttempt?.id ?? "new"} attempts={data.attempts} references={editingAttempt || !activeSubject(selectedSubject) ? references : currentReferences} preferredSubjects={workspace.subjects} comparisonYear={comparisonYear} initialAttempt={editingAttempt} onOpenChange={(open) => { if (!open) { closeSheet("exam"); closeRecord() } }} onSave={saveAttempt} />
         </Suspense>
       ) : null}
       {sheet?.kind === "mistake" || view === "mistakes" && recordId && editingMistake ? (
@@ -1178,7 +1215,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
         </Suspense>
       ) : null}
       {guide === "tour" ? <Suspense fallback={null}><AppTour view={view} onNavigate={setView} onClose={() => setGuide(null)} /></Suspense> : null}
-      {guide === "onboarding" && !sync.passwordRecovery ? <Suspense fallback={null}><OnboardingDialog canSignIn={sync.configured} subjects={[...new Set(references.map((reference) => reference.studyName))]} selectedSubjects={data.subjects} completedSubjects={data.completedSubjects} subjectCompletionYears={data.subjectCompletionYears} onSubjectCompletion={(subject, year) => setData((current) => setSubjectCompletion(current, subject, year))} signedIn={Boolean(sync.user)} onSubjectsChange={saveSubjects} onFinish={finishOnboarding} /></Suspense> : null}
+      {guide === "onboarding" && !sync.passwordRecovery ? <Suspense fallback={null}><OnboardingDialog canSignIn={sync.configured} subjects={[...new Set(references.map((reference) => reference.studyName))]} selectedSubjects={data.subjects} completedSubjects={data.completedSubjects} subjectCompletionYears={data.subjectCompletionYears} onSubjectCompletion={saveSubjectCompletion} signedIn={Boolean(sync.user)} onSubjectsChange={saveSubjects} onFinish={finishOnboarding} /></Suspense> : null}
       {!embedded && <Toaster position="bottom-right" offset={{ bottom: "calc(var(--mobile-tabbar) + var(--keyboard-inset) + 1.5rem)" }} mobileOffset={{ bottom: "calc(var(--mobile-tabbar) + var(--keyboard-inset) + 0.75rem)" }} />}
     </SidebarProvider>
     </AIOverviewContext.Provider>

@@ -1,4 +1,6 @@
 import type { AppData } from "./exam-data.js"
+import { resolveTimetableSubject } from "./class-timetable-core.js"
+import { VCE_SUBJECTS } from "./types.js"
 import { sameStudySubject, subjectKey } from "./studySubjects.js"
 
 export const validCompletionYear = (year: unknown): year is number => typeof year === "number" && Number.isInteger(year) && year >= 1900 && year <= 9999
@@ -80,6 +82,9 @@ export function currentSubjectWork(data: AppData): AppData {
     sacRecords: data.sacRecords.filter((record) => active(record.subject)),
     events: data.events.filter((event) => active(event.subjectId)),
     learning: { ...data.learning, curriculumAreas: data.learning.curriculumAreas.filter((item) => active(item.subject)), tasks: data.learning.tasks.filter((task) => active(task.subject)), goals: data.learning.goals.filter((goal) => active(goal.subject)) },
-    classTimetable: data.classTimetable && { ...data.classTimetable, entries: data.classTimetable.entries.map((entry) => ({ ...entry, periods: entry.periods.filter((period) => active(period.subject)) })) },
+    classTimetable: data.classTimetable && { ...data.classTimetable, entries: data.classTimetable.entries.map((entry) => ({
+      ...entry,
+      periods: entry.periods.filter((period) => active(resolveTimetableSubject(period.subject, VCE_SUBJECTS)?.name ?? period.subject)),
+    })) },
   }
 }

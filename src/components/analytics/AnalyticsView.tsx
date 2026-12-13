@@ -48,6 +48,7 @@ import { EmptyAnalytics } from"./EmptyAnalytics"
 import { ExamPerformanceChart } from "./ExamPerformanceChart"
 import { WeekdayStudyChart } from "./WeekdayStudyChart"
 import { MonthlyTrends } from "./MonthlyTrends"
+import { isCurrentSubject } from "../../lib/subject-completion"
 
 interface AnalyticsViewProps {
  weeklyReview?: ReactNode
@@ -55,6 +56,7 @@ interface AnalyticsViewProps {
  sessions: StudySession[]
  attempts: ExamAttempt[]
  activeSubjects: string[]
+ completedSubjects: string[]
  projects: Project[]
  onNewSession: () => void
  onLogExam: () => void
@@ -201,6 +203,7 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  sessions,
  attempts,
  activeSubjects,
+ completedSubjects,
  projects,
  onNewSession,
  onLogExam,
@@ -239,10 +242,12 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  for (const id of subjects) ids.add(id)
  if (subjects.length === 0 && session.execution.state === "completed" && getSessionEffectiveMinutes(session) > 0) ids.add("_unassigned")
  }
- return [...ids].sort((a, b) => (getSubjectById(a)?.name ?? "Unassigned").localeCompare(getSubjectById(b)?.name ?? "Unassigned"))
- }, [attempts, coverageSubjects, projects, sessions])
+ // Legacy sessions can cover multiple subjects. Filter after analytics splits their minutes.
+ return [...ids].filter((id) => subject || isCurrentSubject({ completedSubjects }, id))
+ .sort((a, b) => (getSubjectById(a)?.name ?? "Unassigned").localeCompare(getSubjectById(b)?.name ?? "Unassigned"))
+ }, [attempts, coverageSubjects, projects, sessions, subject, completedSubjects])
 
- const isFilterActive = !!subject || selectedSubjects !== null
+ const isFilterActive = !!subject || completedSubjects.length > 0 || selectedSubjects !== null
  const activeSet = useMemo(
  () => subject
  ? new Set(allSubjectIds.filter((id) => sameStudySubject(id, subject)))

@@ -5,6 +5,7 @@ import { Button } from "./ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "./ui/field"
 import { Input } from "./ui/input"
+import { NativeSelect } from "./ui/native-select"
 import { Textarea } from "./ui/textarea"
 import { DiscardChangesDialog } from "./discard-changes-dialog"
 import { buildPracticePaperPrompt } from "../lib/practice-paper"
@@ -105,7 +106,7 @@ export function PracticePaperDialog({ data, studies, initialSubject, onOpenChang
         <FieldGroup>
           <fieldset disabled={copying} className="contents">
           <Field><FieldLabel htmlFor="practice-subject">1. Choose your assessment</FieldLabel><SubjectCombobox id="practice-subject" subjects={subjects} preferredSubjects={data.subjects} value={subject} onValueChange={(value) => { setSubject(value); if (kind === "exam") { const next = defaultExamFields(value, paper); setPaper(next.paper); setMinutes(next.minutes) } invalidatePrompt() }} {...invalid("subject")} /><FieldError id="practice-subject-error">{problems.subject}</FieldError></Field>
-          <Field><FieldLabel htmlFor="practice-kind">Assessment type</FieldLabel><select id="practice-kind" className="h-9 rounded-md border bg-background px-3 text-sm" value={kind} onChange={(event) => { const next = event.target.value as "exam" | "sac"; setKind(next); if (next === "sac") { setPaper("SAC") } else { const fields = defaultExamFields(subject); setPaper(fields.paper); setMinutes(fields.minutes) } invalidatePrompt() }}><option value="exam">Exam</option><option value="sac">SAC</option></select></Field>
+          <Field><FieldLabel htmlFor="practice-kind">Assessment type</FieldLabel><NativeSelect id="practice-kind" className="w-full" value={kind} onChange={(event) => { const next = event.target.value as "exam" | "sac"; setKind(next); if (next === "sac") { setPaper("SAC") } else { const fields = defaultExamFields(subject); setPaper(fields.paper); setMinutes(fields.minutes) } invalidatePrompt() }}><option value="exam">Exam</option><option value="sac">SAC</option></NativeSelect></Field>
           <div className="grid grid-cols-2 gap-3">
             <Field><FieldLabel htmlFor="practice-label">Paper label</FieldLabel><Input id="practice-label" value={paper} onChange={(event) => { const nextPaper = event.target.value; setPaper(nextPaper); if (kind === "exam") { const conditions = getKnownExamConditions(subject, nextPaper); if (conditions) setMinutes(String(conditions.writingMinutes)) } invalidatePrompt() }} {...invalid("label")} /><FieldError id="practice-label-error">{problems.label}</FieldError></Field>
             <Field><FieldLabel htmlFor="practice-minutes">Writing minutes</FieldLabel><Input id="practice-minutes" type="number" min="1" step="1" value={minutes} onChange={(event) => { setMinutes(event.target.value); invalidatePrompt() }} {...invalid("minutes")} /><FieldError id="practice-minutes-error">{problems.minutes}</FieldError></Field>

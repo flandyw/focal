@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import type { StudySession } from "../lib/types"
-import { isDeleted, type CanonicalStudySession } from "../lib/sync/sessionContract"
+import { isDeleted, studySessionSubjects, type CanonicalStudySession } from "../lib/sync/sessionContract"
 import { analyticsSessions } from "../lib/progress-utils"
 import { toast } from "sonner"
 import { examHost } from "../lib/host"
@@ -10,7 +10,7 @@ import type { TaskDraft } from "../lib/learning-workspace"
 import { WeeklyReview } from "./weekly-review"
 import { AIOverview } from "./ai-overview"
 import { sameStudySubject } from "../lib/studySubjects"
-import { studySessionSubjects } from "../lib/sync/sessionContract"
+import { isCurrentSubject } from "../lib/subject-completion"
 
 const NO_PROJECTS: import("../lib/types").Project[] = []
 
@@ -29,5 +29,10 @@ export function ProgressPage({ sessions, data, activeSubjects, subject, onPlan, 
   for (const session of studySessions) history.set(session.id, session)
   // A cancelled canonical session also supersedes its old local snapshot.
   for (const session of sessions) if (isDeleted(session)) history.delete(session.id)
-  return <AnalyticsView sessions={[...history.values()]} attempts={data.attempts} activeSubjects={subject ? activeSubjects.filter((name) => sameStudySubject(name, subject)) : activeSubjects} subject={subject} projects={NO_PROJECTS} onNewSession={onNewSession} onLogExam={onLogExam} weeklyReview={<><AIOverview area="progress" fingerprint={`${studySessions.length}:${data.attempts.length}`} /><WeeklyReview data={data} sessions={subject ? sessions.filter((session) => studySessionSubjects(session).some((id) => sameStudySubject(id, subject))) : sessions} onPlan={onPlan} /></>} />
+  // Filter after merging so an archived session cannot reappear from the desktop snapshot.
+  const visible = (id: string) => subject ? sameStudySubject(id, subject) : isCurrentSubject(data, id)
+  const include = (ids: string[]) => ids.length ? ids.some(visible) : !subject
+  const visibleHistory = [...history.values()].filter((session) => include(session.subjectIds))
+  const reviewSessions = sessions.filter((session) => include(studySessionSubjects(session)))
+  return <AnalyticsView sessions={visibleHistory} attempts={data.attempts} activeSubjects={activeSubjects.filter(visible)} completedSubjects={data.completedSubjects} subject={subject} projects={NO_PROJECTS} onNewSession={onNewSession} onLogExam={onLogExam} weeklyReview={<><AIOverview area="progress" fingerprint={`${visibleHistory.length}:${data.attempts.length}`} /><WeeklyReview data={data} sessions={reviewSessions} onPlan={onPlan} /></>} />
 }

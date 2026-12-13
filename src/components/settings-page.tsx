@@ -399,7 +399,7 @@ function SubjectsSection({ subjects, selectedSubjects, completedSubjects, subjec
           {completedSubjects.filter((subject) => subjectCompletionYears[subject] === completed).map((subject) => (
             <div key={subject} className="flex flex-wrap items-center gap-2 py-1.5 pr-2 pl-4">
               <span className="min-w-0 basis-full wrap-anywhere text-sm sm:flex-1">{subject}</span>
-              <Input className="h-8 w-24" aria-label={`Completion year for ${subject}`} type="number" min={1900} max={9999} defaultValue={completed}
+              <Input data-size="sm" className="w-24" aria-label={`Completion year for ${subject}`} type="number" min={1900} max={9999} defaultValue={completed}
                 onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur() }}
                 onBlur={(event) => {
                   const next = Number(event.currentTarget.value)

@@ -510,9 +510,13 @@ export function mergeConcurrentValue(entity: Entity, rowId: string, base: unknow
       for (const item of left.holidays) {
         if (!before.some((old) => sameValue(old, item)) && !holidays.some((other) => sameValue(other, item))) holidays.push(item)
       }
-      // Both devices can create the first timetable, one just to store a holiday.
-      const initial = left.entries.length && !right.entries.length ? left : right
-      const config = isRecord(base) ? mergeObject(base, local, remote) : initial
+      // On first sync the saved cycle wins. Carry over offline periods even if
+      // the other device has only configured its cycle and holidays so far.
+      const config = isRecord(base) ? mergeObject(base, local, remote) : { ...right }
+      if (!isRecord(base) && !right.entries.length && left.entries.length) {
+        config.entries = left.entries
+        if (left.entries.some((entry) => entry.dayLabel > (right.cycleLength ?? 10))) config.cycleLength = left.cycleLength ?? 10
+      }
       return { ...config, holidays: holidays.sort((a, b) => a.startDate.localeCompare(b.startDate)) }
     }
   }

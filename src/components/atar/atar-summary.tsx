@@ -46,7 +46,19 @@ export function AtarSummary({ model, onTargetChange, onTryPath }: {
         {target === null ? (
           <>
             <div className="flex flex-wrap gap-1.5">
-              {[80, 90, 95, 99].map((value) => <Button key={value} size="sm" variant="outline" className="flex-1" onClick={() => onTargetChange(value)}>{value}</Button>)}
+              {[80, 90, 95, 99].map((value) => (
+                <Button
+                  key={value}
+                  size="sm"
+                  variant="outline"
+                  className="flex-1"
+                  // Keep the input's blur handler from saving a draft and unmounting this preset before click.
+                  onPointerDown={(event) => event.preventDefault()}
+                  onClick={() => onTargetChange(value)}
+                >
+                  {value}
+                </Button>
+              ))}
             </div>
             <p className="text-xs text-muted-foreground">This target syncs with Goals.</p>
           </>

@@ -249,7 +249,9 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
     reload: reloadReferences,
   } = useReferenceData(
     // The macOS ATAR widget needs scaling data to recompute its saved scenario or live estimate.
-    view === "predictor" || view === "atar" || view === "goals" || Boolean(import.meta.env.VITE_DESKTOP && (data.atarEstimates.length || widgetAtarSettings().source === "live")),
+    view === "predictor" || view === "atar" || view === "goals" ||
+      (view === "subjects" && !isCurrentSubject(data, chosenSubject)) ||
+      Boolean(import.meta.env.VITE_DESKTOP && (data.atarEstimates.length || widgetAtarSettings().source === "live")),
     !["today", "calendar", "focus", "mistakes", "friends", "settings", "timetable"].includes(view),
     view === "exams" || view === "library" || view === "vcaa" || view === "focus" && timerMode === "exam" || sheet?.kind === "mistake" || Boolean(view === "mistakes" && recordId),
   )
@@ -1143,7 +1145,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
               />
           ) : null}
           {view === "today" ? <TodayPage onStartTour={startTour} now={now.getTime()} data={currentWork} sessions={currentSessions} timetable={currentTimetable} dueMistakes={allDueMistakeCount} onNavigate={(next) => { startTransition(() => { if (next === "exams") chooseSubject("all"); setView(next) }) }} onStartFocus={startFocus} onOpenAttempt={(id) => openRecord("exams", id)} onOpenSac={openSac} onChange={saveCurrentLearning} subjects={currentWork.subjects} onReview={() => openMistakeQueue()} /> : null}
-          {view === "subjects" ? <SubjectOverview onLogExam={openNewExam} subjects={mySubjects} manager={subjectManager} showCompleted={new URLSearchParams(routeSearch).get("status") === "completed"} onShowCompleted={(show) => setRouteSearch(show ? "?status=completed" : "")} onManage={() => setView("settings", "subjects")} onChoose={chooseSubject} subject={selectedSubject} data={pageData} now={now} dueMistakes={dueMistakeCount} onNavigate={setView} onOpenSkills={openSkills} onReview={() => openMistakeQueue(selectedSubject)} onOpenAttempt={(id) => openRecord("exams", id)} /> : null}
+          {view === "subjects" ? <SubjectOverview scalingReferences={scalingReferences} scalingStatus={scalingStatus} onLogExam={openNewExam} subjects={mySubjects} manager={subjectManager} showCompleted={new URLSearchParams(routeSearch).get("status") === "completed"} onShowCompleted={(show) => setRouteSearch(show ? "?status=completed" : "")} onManage={() => setView("settings", "subjects")} onChoose={chooseSubject} subject={selectedSubject} data={pageData} now={now} dueMistakes={dueMistakeCount} onNavigate={setView} onOpenSkills={openSkills} onReview={() => openMistakeQueue(selectedSubject)} onOpenAttempt={(id) => openRecord("exams", id)} /> : null}
           {view === "timetable" ? <ClassTimetablePage config={data.classTimetable} subjects={currentWork.subjects} activeSubject={activeSubject} onChange={saveClassTimetable} /> : null}
           {view === "calendar" ? <CalendarPage onAutoPlan={() => planAdaptively()} data={currentWork} subjects={currentWork.subjects} onPlanSessions={studySessionSync.plan} onLogStudy={(entry) => studySessionSync.log(entry, crypto.randomUUID())} onEditSession={studySessionSync.edit} onMergeSessions={studySessionSync.merge} onRemoveSession={removeStudySession} onConvertSession={async (session, events) => {
             // Persist the replacement before queuing deletion, so a failed conversion retains the study.

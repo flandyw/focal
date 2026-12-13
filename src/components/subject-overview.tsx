@@ -1,7 +1,10 @@
 import { useState } from "react"
 import { computeSacStats } from "../lib/sac"
+import { interpolateScaledScore, normaliseScalingStudyName, type ScalingReference } from "../lib/scaling"
+import type { ResourceStatus } from "../hooks/use-reference-data"
 import { subjectCompletionYear, subjectStudyScore } from "../lib/subject-completion"
 import { CompletedSubjects, CompletionDialog, type CompletionAction, type SubjectManager } from "./subject-completion"
+import { SacResultsChart, ScalingChart } from "./completed-subject-charts"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs"
 import { parseISO } from "date-fns"
 import { ArrowRight, ChartLine, CircleCheck, FileText, GraduationCap, ListChecks, Target, Pencil, Plus, RotateCcw, Settings2 } from "lucide-react"
@@ -21,8 +24,17 @@ const percent = (attempt: ExamAttempt) => Math.round((attempt.rawScore / attempt
 const shortDate = (date: string) => parseISO(date).toLocaleDateString("en-AU", { day: "numeric", month: "short" })
 const mean = (values: number[]) => values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : null
 
-export function SubjectOverview({ subjects, manager, showCompleted, onShowCompleted, onManage, onChoose, subject, data, now, dueMistakes, onNavigate, onOpenSkills, onReview, onOpenAttempt, onLogExam }: {
+function completionReport(subject: string, year: number, references: ScalingReference[]) {
+  const name = normaliseScalingStudyName(studySubjectOptions([subject])[0]?.name ?? subject)
+  return references.find((report) => report.year === year && normaliseScalingStudyName(report.studyName) === name &&
+    Array.isArray(report.points) && report.points.length >= 2 &&
+    report.points.every((point) => Number.isFinite(point?.rawScore) && Number.isFinite(point?.scaledScore)))
+}
+
+export function SubjectOverview({ subjects, manager, showCompleted, onShowCompleted, onManage, onChoose, subject, data, scalingReferences, scalingStatus, now, dueMistakes, onNavigate, onOpenSkills, onReview, onOpenAttempt, onLogExam }: {
   subjects: string[]
+  scalingReferences: ScalingReference[]
+  scalingStatus: ResourceStatus
   manager: SubjectManager
   showCompleted: boolean
   onShowCompleted: (show: boolean) => void
@@ -43,6 +55,8 @@ export function SubjectOverview({ subjects, manager, showCompleted, onShowComple
   const year = subjectCompletionYear(data, subject)
   const completed = year !== undefined
   const score = subjectStudyScore(data, subject)
+  const report = completed && scalingStatus === "ready" ? completionReport(subject, year, scalingReferences) : undefined
+  const scaled = report && score != null ? interpolateScaledScore(score, report.points) : null
   const sacs = completed ? computeSacStats(data.sacRecords) : null
   const items = activeItems(learning)
   const checklists = [...groupBy(items, (item) => subjectKey(item.subject)).values()]
@@ -92,11 +106,18 @@ export function SubjectOverview({ subjects, manager, showCompleted, onShowComple
           })}
         </nav>
       ) : null}
-      {sacs ? <StatGrid>
+      {sacs ? <StatGrid className="md:grid-cols-5">
         <StatTile label="Final study score" value={score ?? "—"} hint={score == null ? "Add score" : "Out of 50"} onClick={() => setAction({ kind: "edit", subject })} />
+        <StatTile label="Est. scaled score" value={scaled?.toFixed(1) ?? "—"} hint={
+          score == null ? "Add a final score" :
+          scalingStatus === "loading" ? "Loading VTAC report…" :
+          scalingStatus === "error" ? "Couldn’t load VTAC report" :
+          scaled == null ? `No ${year} scaling data` :
+          <a className="underline underline-offset-4 hover:text-foreground" href={report?.sourceUrl} target="_blank" rel="noreferrer">VTAC {year} report</a>
+        } />
         <StatTile label="SAC average" value={sacs.average == null ? "—" : `${sacs.average.toFixed(1)}%`} hint={count(sacs.completed, "result")} onClick={() => onNavigate("sacs")} />
         <StatTile label="Paper average" value={average == null ? "—" : `${average}%`} hint={count(scores.length, "marked paper")} onClick={() => onNavigate("exams")} />
-        <StatTile label="Skills green" value={items.length ? `${Math.round(green / items.length * 100)}%` : "—"} hint={items.length ? `${green} of ${count(items.length, "item")}` : "No checklist"} onClick={() => onOpenSkills(subject)} />
+        <StatTile className="max-md:col-span-2" label="Skills green" value={items.length ? `${Math.round(green / items.length * 100)}%` : "—"} hint={items.length ? `${green} of ${count(items.length, "item")}` : "No checklist"} onClick={() => onOpenSkills(subject)} />
       </StatGrid> : <StatGrid>
         <StatTile label="Average mark" value={average == null ? "—" : `${average}%`} delta={recent != null && earlier != null ? <Delta value={recent - earlier} suffix=" pp" /> : null} hint={earlier != null ? "Last 3 papers vs the 3 before" : "Across marked papers"} />
         <StatTile label="Papers marked" value={scores.length} hint={scores.length ? `Best ${Math.max(...scores)}% · latest ${scores.at(-1)}%` : "Log a paper to start"} onClick={() => onNavigate("exams")} />
@@ -140,6 +161,13 @@ export function SubjectOverview({ subjects, manager, showCompleted, onShowComple
           ))}</ul> : <EmptyState icon={FileText} title="No attempts yet" description="Your recent papers and marks will show up here." />}
         </Panel>
       </div>}
+
+      {sacs && (report || sacs.completed > 0) && (
+        <div className={report && sacs.completed > 0 ? "grid min-w-0 gap-5 lg:grid-cols-2" : "min-w-0"}>
+          {report && <ScalingChart report={report} score={score} scaled={scaled} />}
+          {sacs.completed > 0 && <SacResultsChart records={data.sacRecords} />}
+        </div>
+      )}
 
       {!completed && <Panel flush id="subjects-skills" title="Skills" description="Jump straight to the items that need practice" action={checklists.length ? <Button variant="ghost" size="sm" onClick={() => onOpenSkills(subject)}>Open checklist<ArrowRight data-icon="inline-end" /></Button> : undefined}>
         {checklists.length ? (

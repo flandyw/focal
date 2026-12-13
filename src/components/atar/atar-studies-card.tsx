@@ -38,7 +38,7 @@ export function AtarStudiesCard({ model, studies, subjects, unscaledSubjects, on
           <div role="row" className={`grid gap-x-4 border-b pb-2 text-xs font-medium text-muted-foreground @max-4xl:hidden ${COLUMNS}`}>
             <span role="columnheader">Subject</span><span role="columnheader">Study score</span><span role="columnheader" className="text-right">Scaled</span><span role="columnheader">Adds to aggregate</span><span role="columnheader" className="text-right">+1 point</span><span role="columnheader" className="sr-only">Remove</span>
           </div>
-          {rows.map((item) => (
+          {rows.toSorted((a, b) => Number(a.completedYear !== undefined) - Number(b.completedYear !== undefined)).map((item) => (
             <StudyRow
               key={item.row.id}
               item={item}
@@ -89,7 +89,7 @@ function StudyRow({ item, best, options, subjects, onUpdate, onLock, onStudy, on
   const name = study?.studyName ?? "subject"
   const compactResultVisibility = item.scaledScore === null ? "@max-4xl:sr-only" : ""
   return (
-    <div role="row" className={`grid grid-cols-6 items-start gap-x-2 gap-y-2 border-b py-3 last:border-b-0 @4xl:gap-x-4 ${COLUMNS}`}>
+    <div role="row" className={`grid grid-cols-6 items-start gap-x-2 gap-y-2 border-b py-3 last:border-b-0 @4xl:gap-x-4 ${COLUMNS} ${completedYear !== undefined ? "text-muted-foreground" : ""}`}>
       <div role="cell" className="grid min-w-0 gap-1.5 @max-4xl:order-1 @max-4xl:col-span-5">
         <SubjectCombobox subjects={options} preferredSubjects={subjects} value={study?.studyName ?? ""} onValueChange={onStudy} className="w-full" placeholder="Choose a study" />
         {completedYear !== undefined ? <p className="text-xs text-muted-foreground">Completed {completedYear} · {scaling ? `${scaling.year} scaling${scaling.year !== completedYear ? " (fallback)" : ""}` : "No published scaling data for this study"}</p> : null}

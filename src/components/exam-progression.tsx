@@ -17,17 +17,18 @@ import type { ExamSuggestion } from "../lib/exam-suggestions"
 
 export type ExamProgressionProps = {
   progression?: ExamProgression
+  activeSubject: (subject: string) => boolean
   onProgressionChange: (plan: ExamProgression) => void
 }
 
-export function ExamProgressionPanel({ progression, onProgressionChange, attempts, subjects, onSelect, compact = false }: ExamProgressionProps & {
+export function ExamProgressionPanel({ progression, activeSubject, onProgressionChange, attempts, subjects, onSelect, compact = false }: ExamProgressionProps & {
   compact?: boolean
   attempts: ExamAttempt[]
   subjects: string[]
   onSelect: (exam: ExamSuggestion) => void
 }) {
   const [editor, setEditor] = useState<{ adding: boolean; subject: string } | null>(null)
-  const groups = progressionBySubject(progression ?? { exams: [] }, attempts)
+  const groups = progressionBySubject(progression ?? { exams: [] }, attempts).filter((group) => activeSubject(group.subject))
   return <section className="grid gap-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div><h3 className="text-sm font-medium">{progression?.exams.length ? progression.name : "Your exam progression"}</h3>

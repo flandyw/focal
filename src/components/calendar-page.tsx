@@ -163,7 +163,7 @@ export function CalendarPage({
   onMergeSessions,
   onConvertSession,
 }: {
-  data: DayPlanSource
+  data: DayPlanSource & { classTimetable?: TimetableConfig }
   /** The shared study sessions, so the web calendar lists the same sittings the desktop does. */
   sessions: CanonicalStudySession[]
   onChange: (update: LearningWorkspaceUpdate) => void
@@ -336,7 +336,8 @@ export function CalendarPage({
       .then((saved) => { if (saved) toast.success(`Exported ${count} upcoming item${count === 1 ? "" : "s"}`) })
   }
 
-  const classes = useMemo(() => classPeriodsOn(selected, classTimetable), [selected, classTimetable])
+  // Display current classes, but apply edits to the full timetable so hidden periods survive.
+  const classes = useMemo(() => classPeriodsOn(selected, data.classTimetable), [selected, data.classTimetable])
 
   function editClass(period: TimetablePeriod, patch: { startTime: string; endTime: string }) {
     if (!classTimetable) throw new Error("The class timetable is unavailable.")
@@ -425,7 +426,7 @@ export function CalendarPage({
           event={eventDialog.event}
           defaultDate={selected}
           subjects={subjects}
-          classTimetable={classTimetable}
+          classTimetable={data.classTimetable}
           onOpenChange={(open) => { if (!open) setEventDialog(null) }}
           onSave={saveEvents}
           onDelete={deleteEvent}

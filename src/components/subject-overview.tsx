@@ -1,15 +1,19 @@
+import { useState } from "react"
+import { computeSacStats } from "../lib/sac"
+import { subjectCompletionYear, subjectStudyScore } from "../lib/subject-completion"
+import { CompletedSubjects, CompletionDialog, type CompletionAction, type SubjectManager } from "./subject-completion"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs"
 import { parseISO } from "date-fns"
-import { ArrowRight, ChartLine, CircleCheck, FileText, GraduationCap, ListChecks, Target } from "lucide-react"
+import { ArrowRight, ChartLine, CircleCheck, FileText, GraduationCap, ListChecks, Target, Pencil, Plus, RotateCcw, Settings2 } from "lucide-react"
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import { Button } from "./ui/button"
 import { ChartContainer, ChartTooltip } from "./ui/chart"
-import { cn, count } from "../lib/utils"
+import { count } from "../lib/utils"
 import { PageHeader } from "./page-header"
 import { AIOverview } from "./ai-overview"
 import { Delta, EmptyState, Meter, Panel, Ring, StatGrid, StatTile, WorkspacePage } from "./workspace-layout"
 import type { AppView } from "../lib/app-view"
-import type { ExamAttempt } from "../lib/exam-data"
-import type { LearningWorkspace } from "../lib/learning-workspace"
+import type { AppData, ExamAttempt } from "../lib/exam-data"
 import { activeItems, groupBy, isRecheckDue } from "../lib/stoplight"
 import { studySubjectOptions, subjectKey, subjectColor } from "../lib/studySubjects"
 
@@ -17,13 +21,15 @@ const percent = (attempt: ExamAttempt) => Math.round((attempt.rawScore / attempt
 const shortDate = (date: string) => parseISO(date).toLocaleDateString("en-AU", { day: "numeric", month: "short" })
 const mean = (values: number[]) => values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : null
 
-export function SubjectOverview({ subjects, activeSubject, onChoose, subject, attempts, learning, now, dueMistakes, onNavigate, onOpenSkills, onReview, onOpenAttempt, onLogExam }: {
+export function SubjectOverview({ subjects, manager, showCompleted, onShowCompleted, onManage, onChoose, subject, data, now, dueMistakes, onNavigate, onOpenSkills, onReview, onOpenAttempt, onLogExam }: {
   subjects: string[]
-  activeSubject: (name: string) => boolean
+  manager: SubjectManager
+  showCompleted: boolean
+  onShowCompleted: (show: boolean) => void
+  onManage: () => void
   onChoose: (name: string) => void
   subject: string
-  attempts: ExamAttempt[]
-  learning: LearningWorkspace
+  data: AppData
   now: Date
   dueMistakes: number
   onNavigate: (view: AppView) => void
@@ -32,6 +38,12 @@ export function SubjectOverview({ subjects, activeSubject, onChoose, subject, at
   onOpenAttempt: (id: string) => void
   onLogExam: () => void
 }) {
+  const [action, setAction] = useState<CompletionAction | null>(null)
+  const { attempts, learning, completedSubjects } = data
+  const year = subjectCompletionYear(data, subject)
+  const completed = year !== undefined
+  const score = subjectStudyScore(data, subject)
+  const sacs = completed ? computeSacStats(data.sacRecords) : null
   const items = activeItems(learning)
   const checklists = [...groupBy(items, (item) => subjectKey(item.subject)).values()]
     .map((items) => ({
@@ -54,48 +66,47 @@ export function SubjectOverview({ subjects, activeSubject, onChoose, subject, at
   const points = marked.map((attempt, index) => ({ index, score: scores[index], date: shortDate(attempt.completedAt), title: attempt.title || `${attempt.provider} ${attempt.examYear} ${attempt.paper}` }))
   const summary = scores.length > 1 ? `${count(scores.length, "marked paper")}, from ${scores[0]}% to ${scores.at(-1)}%.` : undefined
 
-  return (
-    <WorkspacePage>
-      <PageHeader title={subject === "all" ? "Subjects" : subject} description={subject === "all" ? "Choose a subject for results and revision" : summary}>
-        <Button variant="outline" className="max-sm:px-2" onClick={() => onNavigate("sacs")}><span className="inline-flex items-center gap-2"><GraduationCap />Assessments</span></Button>
-        <Button variant="outline" className="max-sm:px-2" onClick={() => onNavigate("goals")}><span className="inline-flex items-center gap-2"><Target />Goals</span></Button>
-        <Button className="max-sm:px-2" onClick={() => onNavigate("exams")}><FileText data-icon="inline-start" />Practice</Button>
-      </PageHeader>
-
-      {subject === "all" && subjects.length > 0 ? (
+  const dialog = action && <CompletionDialog manager={manager} action={action} onClose={() => setAction(null)} />
+  const overview = subject === "all"
+  const studyLinks = <>
+    <Button variant="outline" onClick={() => onNavigate("sacs")}><GraduationCap />Assessments</Button>
+    <Button variant="outline" onClick={() => onNavigate("goals")}><Target />Goals</Button>
+    <Button onClick={() => onNavigate("exams")}><FileText />Practice</Button>
+  </>
+  const results = (
+    <div className="grid min-w-0 grid-cols-1 gap-5 lg:gap-6">
+      {overview && subjects.length > 0 ? (
         <nav aria-label="My subjects" className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]">
           {subjects.map((name) => {
             const papers = marked.filter((attempt) => subjectKey(attempt.subject) === subjectKey(name))
             const mark = mean(papers.map(percent))
-            const completed = !activeSubject(name)
-            const indicator = completed
-              ? <CircleCheck aria-hidden className="size-4" />
-              : <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: subjectColor(name) }} />
-            return <button key={name} className={cn(
-              "group grid min-w-0 content-between gap-4 max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-center max-sm:gap-1 max-sm:py-3 rounded-lg border p-4 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
-              completed ? "border-border/60 bg-card/30 text-muted-foreground hover:text-foreground focus-visible:text-foreground" : "bg-card",
-            )} onClick={() => onChoose(name)}>
+            const indicator = <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: subjectColor(name) }} />
+            return <button key={name} className="group grid min-w-0 content-between gap-4 rounded-lg border bg-card p-4 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-center max-sm:gap-1 max-sm:py-3" onClick={() => onChoose(name)}>
               <span className="flex items-center justify-between max-sm:col-start-2 max-sm:row-span-2 max-sm:row-start-1">
                 <span className="flex max-sm:hidden">{indicator}</span>
                 <ArrowRight className="size-4 text-muted-foreground group-hover:text-primary" />
               </span>
               <span className="flex items-center gap-2 font-heading text-base leading-tight wrap-anywhere max-sm:col-start-1"><span className="flex shrink-0 sm:hidden">{indicator}</span>{name}</span>
-              <span className="text-xs text-muted-foreground">{completed ? "Completed" : mark == null ? "No marked papers" : mark + "% avg · " + count(papers.length,"paper")}</span>
+              <span className="text-xs text-muted-foreground">{mark == null ? "No marked papers" : mark + "% avg · " + count(papers.length,"paper")}</span>
             </button>
           })}
         </nav>
       ) : null}
-      {subject !== "all" && <Button variant="ghost" className="w-fit" onClick={() => onChoose("all")}><ArrowRight className="rotate-180" />All subjects</Button>}
-      <StatGrid>
+      {sacs ? <StatGrid>
+        <StatTile label="Final study score" value={score ?? "—"} hint={score == null ? "Add score" : "Out of 50"} onClick={() => setAction({ kind: "edit", subject })} />
+        <StatTile label="SAC average" value={sacs.average == null ? "—" : `${sacs.average.toFixed(1)}%`} hint={count(sacs.completed, "result")} onClick={() => onNavigate("sacs")} />
+        <StatTile label="Paper average" value={average == null ? "—" : `${average}%`} hint={count(scores.length, "marked paper")} onClick={() => onNavigate("exams")} />
+        <StatTile label="Skills green" value={items.length ? `${Math.round(green / items.length * 100)}%` : "—"} hint={items.length ? `${green} of ${count(items.length, "item")}` : "No checklist"} onClick={() => onOpenSkills(subject)} />
+      </StatGrid> : <StatGrid>
         <StatTile label="Average mark" value={average == null ? "—" : `${average}%`} delta={recent != null && earlier != null ? <Delta value={recent - earlier} suffix=" pp" /> : null} hint={earlier != null ? "Last 3 papers vs the 3 before" : "Across marked papers"} />
         <StatTile label="Papers marked" value={scores.length} hint={scores.length ? `Best ${Math.max(...scores)}% · latest ${scores.at(-1)}%` : "Log a paper to start"} onClick={() => onNavigate("exams")} />
         <StatTile tone="success" label="Skills green" value={items.length ? `${Math.round((green / items.length) * 100)}%` : "—"} hint={items.length ? `${green} of ${count(items.length, "item")}` : "No checklist yet"} onClick={() => onOpenSkills(subject)} />
         <StatTile tone={dueMistakes ? "warning" : "default"} label="Mistakes due" value={dueMistakes} hint={dueMistakes ? "Ready to review now" : "Nothing due"} onClick={dueMistakes ? onReview : undefined} />
-      </StatGrid>
+      </StatGrid>}
 
-      {subject === "all" ? null : <AIOverview area="subject" subject={subject} fingerprint={`${dueMistakes}:${attempts.length}`} />}
+      {overview || completed ? null : <AIOverview area="subject" subject={subject} fingerprint={`${dueMistakes}:${attempts.length}`} />}
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      {(!completed || marked.length > 0) && <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Panel title={subject === "all" ? "All paper marks" : "Marks over time"} description={summary}>
           {points.length > 1 ? (
             <ChartContainer config={{ score: { label: "Mark", color: "var(--primary)" } }} className="aspect-auto h-56 w-full" role="img" aria-label={summary}>
@@ -111,7 +122,7 @@ export function SubjectOverview({ subjects, activeSubject, onChoose, subject, at
                 <Area type="monotone" dataKey="score" stroke="var(--color-score)" strokeWidth={2} fill="var(--color-score)" fillOpacity={0.08} dot={{ r: 3, fill: "var(--color-score)" }} activeDot={{ r: 5 }} animationDuration={500} />
               </AreaChart>
             </ChartContainer>
-          ) : <EmptyState icon={ChartLine} title={points.length ? "One marked paper so far" : "No marked papers yet"} description={points.length ? "Log one more marked paper to see how your marks change over time." : "Log two marked papers to see how your marks change over time."} action={<Button size="sm" onClick={onLogExam}>Log a paper<ArrowRight data-icon="inline-end" /></Button>} />}
+          ) : <EmptyState icon={ChartLine} title={points.length ? "One marked paper so far" : "No marked papers yet"} description={completed ? undefined : points.length ? "Log one more marked paper to see how your marks change over time." : "Log two marked papers to see how your marks change over time."} action={!completed && <Button size="sm" onClick={onLogExam}>Log a paper<ArrowRight data-icon="inline-end" /></Button>} />}
         </Panel>
 
         <Panel flush title="Recent attempts" action={marked.length ? <Button variant="ghost" size="sm" onClick={() => onNavigate("exams")}>View all attempts<ArrowRight data-icon="inline-end" /></Button> : undefined}>
@@ -128,9 +139,9 @@ export function SubjectOverview({ subjects, activeSubject, onChoose, subject, at
             </li>
           ))}</ul> : <EmptyState icon={FileText} title="No attempts yet" description="Your recent papers and marks will show up here." />}
         </Panel>
-      </div>
+      </div>}
 
-      <Panel flush id="subjects-skills" title="Skills" description="Jump straight to the items that need practice" action={checklists.length ? <Button variant="ghost" size="sm" onClick={() => onOpenSkills(subject)}>Open checklist<ArrowRight data-icon="inline-end" /></Button> : undefined}>
+      {!completed && <Panel flush id="subjects-skills" title="Skills" description="Jump straight to the items that need practice" action={checklists.length ? <Button variant="ghost" size="sm" onClick={() => onOpenSkills(subject)}>Open checklist<ArrowRight data-icon="inline-end" /></Button> : undefined}>
         {checklists.length ? (
           <ul>
             {checklists.map(({ name, total, green, amber, red, recheck, unrated }) => (
@@ -154,7 +165,58 @@ export function SubjectOverview({ subjects, activeSubject, onChoose, subject, at
             ))}
           </ul>
         ) : <EmptyState icon={ListChecks} title="No skill checklist yet" description="Add a skill or import a checklist, then rate each one red, amber, or green." action={<Button size="sm" onClick={() => onOpenSkills(subject)}>Open Skills<ArrowRight data-icon="inline-end" /></Button>} />}
-      </Panel>
+      </Panel>}
+    </div>
+  )
+
+  if (overview) return (
+    <WorkspacePage>
+      <PageHeader title="Subjects">
+        <Button variant="outline" aria-label="Manage subjects" onClick={onManage}><Settings2 />Manage subjects</Button>
+        {showCompleted ? <Button onClick={() => setAction({ kind: "add" })}><Plus />Add completed</Button> : studyLinks}
+      </PageHeader>
+      <Tabs value={showCompleted ? "completed" : "current"} onValueChange={(value) => onShowCompleted(value === "completed")}>
+        <TabsList variant="line" className="w-full" aria-label="Subject status">
+          <TabsTrigger value="current">Current <span className="tabular-nums">{subjects.length}</span></TabsTrigger>
+          <TabsTrigger value="completed">Completed <span className="tabular-nums">{completedSubjects.length}</span></TabsTrigger>
+        </TabsList>
+        <TabsContent value="current">
+          {subjects.length > 0 && <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="focal-section-title">My subjects</h2>
+            <Button size="sm" variant="outline" onClick={() => setAction({ kind: "batch" })}><GraduationCap />Finish a year</Button>
+          </div>}
+          {!subjects.length && completedSubjects.length && !attempts.length && !items.length
+            ? <EmptyState icon={GraduationCap} title="No current subjects" description="Add a subject or resume one from Completed." action={<Button variant="outline" onClick={onManage}>Manage subjects</Button>} />
+            : results}
+        </TabsContent>
+        <TabsContent value="completed">
+          {completedSubjects.length
+            ? <CompletedSubjects data={manager.data} onAction={setAction} onOpen={onChoose} showResults />
+            : <EmptyState icon={GraduationCap} title="No completed subjects" description="Finish a current subject or add a previous result to see it here." />}
+        </TabsContent>
+      </Tabs>
+      {dialog}
+    </WorkspacePage>
+  )
+
+  return (
+    <WorkspacePage>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button variant="ghost" size="sm" onClick={() => { onChoose("all"); onShowCompleted(completed) }}>
+          <ArrowRight className="rotate-180" />{completed ? "Completed subjects" : "All subjects"}
+        </Button>
+        {completed ? <span className="flex items-center gap-2 text-sm font-medium"><GraduationCap className="size-4" />Completed in {year}</span>
+          : <Button variant="outline" size="sm" onClick={() => setAction({ kind: "finish", subject })}><CircleCheck />Mark completed</Button>}
+      </div>
+      <PageHeader title={subject} description={completed ? undefined : summary}>
+        {completed ? <>
+          <Button variant="outline" onClick={() => onNavigate("progress")}><ChartLine />Study history</Button>
+          <Button variant="outline" onClick={() => setAction({ kind: "resume", subject })}><RotateCcw />Resume</Button>
+          <Button onClick={() => setAction({ kind: "edit", subject })}><Pencil />Edit result</Button>
+        </> : studyLinks}
+      </PageHeader>
+      {results}
+      {dialog}
     </WorkspacePage>
   )
 }

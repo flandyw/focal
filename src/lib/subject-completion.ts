@@ -53,10 +53,16 @@ export function setSubjectCompletion(data: AppData, subject: string, year: numbe
   return { ...data, completedSubjects, subjectCompletionYears, subjectStudyScores, completedSubjectsUpdatedAt: at }
 }
 
-/** Call with the year's finishing subjects; omit subjects continuing next year. */
-export function completeSubjectYear(data: AppData, year: number, subjects: string[], at = new Date().toISOString()): AppData {
-  if (!validCompletionYear(year)) throw new Error("Choose a valid completion year")
-  return subjects.reduce((next, subject) => setSubjectCompletion(next, subject, year, at), data)
+export type SubjectResult = { subject: string; score: number | null }
+
+/** Save the selection, completion year and final scores in one update, including prior studies. */
+export function saveSubjectResults(data: AppData, year: number | null, results: SubjectResult[], at = new Date().toISOString()): AppData {
+  const added = results.map(({ subject }) => subject).filter((name) => !data.subjects.some((item) => sameStudySubject(item, name)))
+  const selected = added.length ? { ...data, subjects: [...data.subjects, ...added], subjectsUpdatedAt: at } : data
+  return results.reduce((current, { subject, score }) => {
+    const next = setSubjectCompletion(current, subject, year, at)
+    return year === null || score === (subjectStudyScore(next, subject) ?? null) ? next : setSubjectStudyScore(next, subject, score, at)
+  }, selected)
 }
 
 export function setSubjects(data: AppData, subjects: string[], at = new Date().toISOString()): AppData {

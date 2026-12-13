@@ -3,7 +3,7 @@ import { Bell, BookOpen, Compass, Database, Download, SlidersHorizontal, Smartph
 export const SETTINGS_SECTIONS = [
   { id: "account", group: "You", label: "Account", icon: UserRound, keywords: ["sign in", "sync", "password"] },
   { id: "notifications", group: "You", label: "Notifications", icon: Bell, keywords: ["reminders", "timer alerts"] },
-  { id: "subjects", group: "Study", label: "Subjects", icon: BookOpen, keywords: ["add subject", "archive subject", "default subject"] },
+  { id: "subjects", group: "Study", label: "Subjects", icon: BookOpen, keywords: ["add subject", "archive subject", "default subject", "completed", "resume", "study score", "finish a year"] },
   { id: "difficulty", group: "Study", label: "Difficulty calibration", icon: SlidersHorizontal, keywords: ["paper difficulty", "providers"] },
   { id: "appearance", group: "App", label: "Appearance", icon: Sun, keywords: ["theme", "dark mode", "light mode", "colour"] },
   { id: "ai", group: "App", label: "AI", icon: MessagesSquare, keywords: ["overviews", "gateway"] },

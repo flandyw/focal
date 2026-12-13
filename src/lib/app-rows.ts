@@ -1,4 +1,4 @@
-import { EMPTY_APP_DATA, isTimetableConfig, migrateAppData, migrateCalendarEvents, normalizeMistakeReviewPreferences, type AppData } from "./exam-data.js"
+import { EMPTY_APP_DATA, migrateTimetableConfig, migrateAppData, migrateCalendarEvents, normalizeMistakeReviewPreferences, type AppData } from "./exam-data.js"
 import { isExamDifficultySettings } from "./exam-difficulty.js"
 import { isExamProgression } from "./exam-progression.js"
 import { EMPTY_LEARNING_WORKSPACE, migrateLearningWorkspace } from "./learning-workspace.js"
@@ -138,7 +138,7 @@ export function projectRows(rows: Iterable<FeedRow>, base: AppData = EMPTY_APP_D
     attempts: migrated.attempts,
     mistakes: migrated.mistakes,
     events: migrateCalendarEvents(live("events").map((row) => row.payload)),
-    classTimetable: timetable?.operation === "put" && isTimetableConfig(timetable.payload) ? timetable.payload : undefined,
+    classTimetable: timetable?.operation === "put" ? migrateTimetableConfig(timetable.payload) : undefined,
     examProgression: isExamProgression(progression) ? progression : undefined,
     trackedExamIds: strings(value("trackedExamIds")), trackedExamIdsUpdatedAt: stamp("trackedExamIds"),
     completedExamIds: strings(value("completedExamIds")), completedExamIdsUpdatedAt: stamp("completedExamIds"),

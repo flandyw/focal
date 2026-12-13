@@ -11,10 +11,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Textarea } from "./ui/textarea"
 import { classPeriodsOn, isTimetableBreakLabel, periodMatchesSubject, periodSubjectName, subjectIdFor, subjectNameFor } from "../lib/class-timetable"
 import { localDate } from "../lib/local-date"
-import { EVENT_TYPES, type CalendarEvent, type EventType, type TimetableConfig, type TimetablePeriod } from "../lib/types"
+import { eventDays } from "../lib/day-plan"
+import { EVENT_TYPES, type CalendarEvent, type EventType, type SchoolHoliday, type TimetableConfig, type TimetablePeriod } from "../lib/types"
 import { Checkbox } from "./ui/checkbox"
 import { Label } from "./ui/label"
 
+// Holidays live in the timetable, never in the timed event list.
+const CALENDAR_TYPES = [...EVENT_TYPES, { value: "holiday" as const, label: "Holiday" }]
 const REPEATS = [
   { value: "none", label: "Does not repeat" },
   { value: "weekly", label: "Every week" },
@@ -49,27 +52,36 @@ function shift(date: string, repeat: string, step: number) {
   return shiftDays(date, step * (repeat === "weekly" ? 1 : 14))
 }
 
-export function EventDialog({ open, event, defaultDate, subjects, classTimetable, onOpenChange, onSave, onDelete }: {
+export function EventDialog({ open, event, holiday, defaultDate, subjects, classTimetable, onOpenChange, onSave, onDelete, onHolidayChange }: {
   open: boolean
   event: CalendarEvent | null
+  holiday?: SchoolHoliday | null
   defaultDate: string
   subjects: string[]
   classTimetable?: TimetableConfig
   onOpenChange: (open: boolean) => void
   onSave: (events: CalendarEvent[], isNew: boolean) => void
   onDelete: (id: string) => void
+  onHolidayChange: (value: SchoolHoliday | null) => Promise<void>
 }) {
   const start = event ? new Date(event.startTime) : null
   const end = event?.endTime ? new Date(event.endTime) : null
-  const [title, setTitle] = useState(event?.title ?? "")
-  const [type, setType] = useState<EventType>(event?.eventType ?? "event")
+  const [title, setTitle] = useState(holiday?.name ?? event?.title ?? "")
+  const [type, setType] = useState<EventType | "holiday">(holiday !== undefined ? "holiday" : event?.eventType ?? "event")
+  const isHoliday = type === "holiday"
+  const converting = isHoliday && event
+  const editing = event || holiday
+  const kind = isHoliday ? "holiday" : "event"
+  const [saving, setSaving] = useState(false)
   const [subject, setSubject] = useState(subjectNameFor(event?.subjectId))
-  const [date, setDate] = useState(start ? localDate(start) : defaultDate)
+  const [date, setDate] = useState(holiday?.startDate ?? (start ? localDate(start) : defaultDate))
   // An older event without an end time opens as one hour long, ending the next day if that's where the hour lands.
   const legacyEnd = event && !end ? toMinutes(timeInput(event.startTime)) + 60 : 0
-  const [endDate, setEndDate] = useState(start && end ? localDate(end) : start && legacyEnd >= 1440 ? shiftDays(localDate(start), 1) : "")
+  const eventEnd = start && end ? localDate(end) : start && legacyEnd >= 1440 ? shiftDays(localDate(start), 1) : ""
+  const [endDate, setEndDate] = useState(isHoliday ? holiday?.endDate ?? date : eventEnd)
   const [startTime, setStartTime] = useState(event ? timeInput(event.startTime) : "09:00")
-  const [endTime, setEndTime] = useState(event?.endTime ? timeInput(event.endTime) : event ? fromMinutes(legacyEnd) : "10:00")
+  const initialEndTime = event?.endTime ? timeInput(event.endTime) : event ? fromMinutes(legacyEnd) : "10:00"
+  const [endTime, setEndTime] = useState(initialEndTime)
   const [location, setLocation] = useState(event?.location ?? "")
   const [description, setDescription] = useState(event?.description ?? "")
   const [finished, setFinished] = useState(Boolean(event?.isFinished))
@@ -83,8 +95,36 @@ export function EventDialog({ open, event, defaultDate, subjects, classTimetable
   const snapshot = JSON.stringify({ title, type, subject, date, endDate, startTime, endTime, location, description, finished, repeat, repeatUntil, extraWeekdays })
   const [initialSnapshot] = useState(snapshot)
   function requestClose(next: boolean) {
+    if (saving) return
     if (!next && snapshot !== initialSnapshot) setConfirmingClose(true)
     else onOpenChange(next)
+  }
+
+  function changeType(next: EventType | "holiday" | null) {
+    if (!next || next === type) return
+    // Preserve the calendar's exact span for imported events and older records with no end.
+    if (next === "holiday" || isHoliday) {
+      const original = event && endTime === initialEndTime ? eventDays(event) : null
+      if (original && date === original.first && endDate === (isHoliday ? original.last : eventEnd)) {
+        setEndDate(isHoliday ? eventEnd : original.last)
+      } else if (endTime === "00:00" && endDate && (isHoliday || endDate > date)) {
+        setEndDate(shiftDays(endDate, isHoliday ? 1 : -1))
+      } else if (next === "holiday" && !endDate) setEndDate(date)
+    }
+    setType(next)
+    setError(null)
+  }
+
+  async function saveHoliday(value: SchoolHoliday | null) {
+    if (saving) return
+    setSaving(true)
+    try {
+      await onHolidayChange(value)
+    } catch (error) {
+      setError({ message: error instanceof Error ? error.message : "Couldn’t save holiday changes.", fields: [] })
+    } finally {
+      setSaving(false)
+    }
   }
 
   const multiDay = Boolean(endDate) && endDate !== date
@@ -107,7 +147,9 @@ export function EventDialog({ open, event, defaultDate, subjects, classTimetable
   }
 
   function changeDate(next: string) {
-    if (date && next && endDate && endDate >= date) {
+    if (isHoliday) {
+      if (endDate === date || endDate < next) setEndDate(next)
+    } else if (date && next && endDate && endDate >= date) {
       // Date-only parsing counts calendar days without daylight-saving shifts.
       const daySpan = (Date.parse(endDate) - Date.parse(date)) / 86_400_000
       setEndDate(shiftDays(next, daySpan))
@@ -127,8 +169,12 @@ export function EventDialog({ open, event, defaultDate, subjects, classTimetable
 
   /** Validates the visible fields; `copy` saves them as a new, unfinished event and leaves the original as it was. */
   function submit(copy = false) {
-    if (!title.trim()) return setError({ message: "Give the event a title.", fields: ["title"] })
+    if (!title.trim()) return setError({ message: isHoliday ? "Give the holiday a name." : "Give the event a title.", fields: ["title"] })
     if (!date) return setError({ message: "Choose a date.", fields: ["date"] })
+    if (type === "holiday") {
+      if (!endDate || endDate < date) return setError({ message: "Choose a last day on or after the first day.", fields: ["end-date"] })
+      return void saveHoliday({ name: title.trim(), startDate: date, endDate })
+    }
     if (!startTime || !endTime) return setError({ message: "Choose a start and end time.", fields: [...(startTime ? [] : ["start"]), ...(endTime ? [] : ["end"])] })
     const finish = endDate || date
     if (finish < date || (finish === date && toMinutes(endTime) <= toMinutes(startTime))) {
@@ -179,24 +225,27 @@ export function EventDialog({ open, event, defaultDate, subjects, classTimetable
     <Dialog open={open} onOpenChange={requestClose}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{event ? "Edit event" : "New event"}</DialogTitle>
-          <DialogDescription>Shows on your calendar and syncs across your devices.</DialogDescription>
+          <DialogTitle>{converting ? "Convert to holiday" : `${editing ? "Edit" : "New"} ${kind}`}</DialogTitle>
+          <DialogDescription>
+            {isHoliday ? "Holidays highlight the dates on your calendar and pause your class timetable." : "Shows on your calendar and syncs across your devices."}
+            {converting ? " This replaces the event with its name and dates only." : null}
+          </DialogDescription>
         </DialogHeader>
-        <form id="event-form" onSubmit={(formEvent) => { formEvent.preventDefault(); submit() }}>
+        <form id="event-form" inert={saving} onSubmit={(formEvent) => { formEvent.preventDefault(); submit() }}>
         <FieldGroup>
           <Field>
-            <FieldLabel htmlFor="event-title">Title</FieldLabel>
-            <Input autoFocus autoComplete="off" enterKeyHint="done" id="event-title" {...errorProps("title")} value={title} onChange={(e) => { setTitle(e.target.value); setError(null) }} placeholder="Methods SAC 2" />
+            <FieldLabel htmlFor="event-title">{isHoliday ? "Holiday name" : "Title"}</FieldLabel>
+            <Input autoFocus autoComplete="off" enterKeyHint="done" id="event-title" {...errorProps("title")} value={title} onChange={(e) => { setTitle(e.target.value); setError(null) }} placeholder={isHoliday ? "Summer holidays" : "Methods SAC 2"} />
           </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
+          {holiday === undefined ? <div className={isHoliday ? "" : "grid gap-4 sm:grid-cols-2"}>
             <Field>
               <FieldLabel htmlFor="event-type">Type</FieldLabel>
-              <Select items={EVENT_TYPES} value={type} onValueChange={(value) => value && setType(value as EventType)}>
+              <Select items={CALENDAR_TYPES} value={type} onValueChange={changeType}>
                 <SelectTrigger className="w-full" id="event-type"><SelectValue /></SelectTrigger>
-                <SelectContent>{EVENT_TYPES.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent>
+                <SelectContent>{CALENDAR_TYPES.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent>
               </Select>
             </Field>
-            <Field>
+            {!isHoliday ? <Field>
               <FieldLabel htmlFor="event-subject">Subject</FieldLabel>
               <Select
                 items={[{ value: NO_SUBJECT, label: "No subject" }, ...subjectOptions.map((name) => ({ value: name, label: name }))]}
@@ -209,18 +258,19 @@ export function EventDialog({ open, event, defaultDate, subjects, classTimetable
                   {subjectOptions.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}
                 </SelectContent>
               </Select>
-            </Field>
-          </div>
+            </Field> : null}
+          </div> : null}
 
           <div className="grid grid-cols-2 gap-3 sm:gap-4">
             <Field>
-              <FieldLabel htmlFor="event-date">Date</FieldLabel>
-              <Input id="event-date" {...errorProps("date")} type="date" value={date} onChange={(e) => changeDate(e.target.value)} />
+              <FieldLabel htmlFor="event-date">{isHoliday ? "First day" : "Date"}</FieldLabel>
+              <Input id="event-date" {...errorProps("date")} type="date" min={isHoliday ? "1000-01-01" : undefined} max={isHoliday ? "9999-12-31" : undefined} value={date} onChange={(e) => changeDate(e.target.value)} />
             </Field>
             <Field>
-              <FieldLabel htmlFor="event-end-date">Ends on <span className="text-muted-foreground">(optional)</span></FieldLabel>
-              <Input id="event-end-date" {...errorProps("end-date")} type="date" min={date} value={endDate} onChange={(e) => { setEndDate(e.target.value); setError(null) }} />
+              <FieldLabel htmlFor="event-end-date">{isHoliday ? "Last day" : <>Ends on <span className="text-muted-foreground">(optional)</span></>}</FieldLabel>
+              <Input id="event-end-date" {...errorProps("end-date")} type="date" min={date} max={isHoliday ? "9999-12-31" : undefined} value={endDate} onChange={(e) => { setEndDate(e.target.value); setError(null) }} />
             </Field>
+            {!isHoliday ? <>
             <Field>
               <FieldLabel htmlFor="event-start">Start</FieldLabel>
               <Input id="event-start" {...errorProps("start")} type="time" value={startTime} onChange={(e) => { changeStart(e.target.value); setError(null) }} />
@@ -229,7 +279,9 @@ export function EventDialog({ open, event, defaultDate, subjects, classTimetable
               <FieldLabel htmlFor="event-end">End</FieldLabel>
               <Input id="event-end" {...errorProps("end")} type="time" value={endTime} onChange={(e) => { setEndTime(e.target.value); setError(null) }} />
             </Field>
+            </> : null}
           </div>
+          {!isHoliday ? <>
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Duration">
             {DURATIONS.map((minutes) => (
               <Button
@@ -313,19 +365,22 @@ export function EventDialog({ open, event, defaultDate, subjects, classTimetable
               ) : null}
             </div>
           )}
+          </> : null}
           {error ? <FieldError id="event-error">{error.message}</FieldError> : null}
         </FieldGroup>
         </form>
         <DialogFooter className="sm:justify-between">
-          {event ? (
+          {holiday ? (
+            <Button disabled={saving} onClick={() => saveHoliday(null)} type="button" variant="destructive"><Trash2 />Delete</Button>
+          ) : event && !isHoliday ? (
             <div className="flex gap-1.5">
               <Button onClick={() => onDelete(event.id)} type="button" variant="outline" className="text-destructive hover:text-destructive"><Trash2 />Delete</Button>
               <Button onClick={() => submit(true)} type="button" variant="outline"><Copy />Duplicate</Button>
             </div>
           ) : <span />}
           <div className="flex gap-1.5">
-            <Button onClick={() => requestClose(false)} type="button" variant="outline">Cancel</Button>
-            <Button form="event-form" type="submit">{event ? "Save changes" : "Add event"}</Button>
+            <Button disabled={saving} onClick={() => requestClose(false)} type="button" variant="outline">Cancel</Button>
+            <Button disabled={saving} form="event-form" type="submit">{converting ? "Convert to holiday" : editing ? "Save changes" : `Add ${kind}`}</Button>
           </div>
         </DialogFooter>
       </DialogContent>

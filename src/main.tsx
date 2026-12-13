@@ -9,6 +9,7 @@ import App from './App.tsx'
 import { registerPwa, watchForUpdates } from './lib/pwa.ts'
 import { isStandalone, trackKeyboard } from './lib/mobile.ts'
 import { supabase } from './lib/supabase.ts'
+import { IS_PREVIEW } from './lib/host.ts'
 
 if (import.meta.env.VITE_DESKTOP) document.documentElement.dataset.desktop = ''
 
@@ -32,9 +33,9 @@ async function showHomepage() {
 }
 
 async function start() {
-  let Website: ComponentType | undefined
+  let Website: ComponentType<{ entry: string }> | undefined
   try {
-    if (!import.meta.env.VITE_DESKTOP && await showHomepage()) {
+    if (!import.meta.env.VITE_DESKTOP && !IS_PREVIEW && await showHomepage()) {
       Website = (await import('./components/landing-page')).default
     }
   } catch {
@@ -47,14 +48,14 @@ async function start() {
     applyAppearance()
   }
   if (import.meta.env.VITE_DESKTOP) await import("./lib/desktop")
-  else if (!Website) {
+  else if (!Website && !IS_PREVIEW) {
     void registerPwa()
     watchForUpdates()
     trackKeyboard()
   }
 
   // Reach the database a round trip sooner on the first sync after launch.
-  if (!Website && import.meta.env.VITE_SUPABASE_URL) {
+  if (!Website && !IS_PREVIEW && import.meta.env.VITE_SUPABASE_URL) {
     document.head.append(Object.assign(document.createElement('link'), { rel: 'preconnect', href: import.meta.env.VITE_SUPABASE_URL, crossOrigin: 'anonymous' }))
   }
 
@@ -74,7 +75,7 @@ async function start() {
     <StrictMode>
       <ThemeProvider attribute="class" defaultTheme="light">
         <AppErrorBoundary>
-          {Website ? <Website /> : <App />}
+          {Website ? <Website entry={import.meta.url} /> : <App />}
         </AppErrorBoundary>
       </ThemeProvider>
     </StrictMode>,
@@ -82,7 +83,7 @@ async function start() {
 
   // Give startup and sync time to settle, then warm two common next stops instead of every optional page.
   const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
-  if (!Website && !connection?.saveData && !/2g|3g/.test(connection?.effectiveType ?? '')) {
+  if (!Website && !IS_PREVIEW && !connection?.saveData && !/2g|3g/.test(connection?.effectiveType ?? '')) {
     const pages = Object.values(import.meta.glob(['./components/calendar-page.tsx', './components/study-timer-page.tsx']))
     const idle = (next: () => void) => 'requestIdleCallback' in window ? requestIdleCallback(next) : setTimeout(next, 500)
     const warm = () => {

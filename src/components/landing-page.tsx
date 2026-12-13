@@ -107,7 +107,7 @@ const questions = [
   ["What can I customise?", "Change the colour theme, fonts and spacing, arrange your sidebar or phone tabs, and choose which reminders you receive. Settings also lets you export a backup, restore a previous version or recover deleted items."],
 ]
 
-export default function LandingPage() {
+export default function LandingPage({ entry }: { entry: string }) {
   useEffect(() => {
     document.title = "Focal — Your VCE study space"
     // The browser may have tried to find the anchor before React mounted.
@@ -125,7 +125,7 @@ export default function LandingPage() {
           <a href="#download" className="site-button secondary"><Download size={18} /> Download</a>
         </div>
       </section>
-      <StudyPreview />
+      <StudyPreview entry={entry} />
       <section id="features" className="site-section">
         <h2 className="text-center">From first class to <em>final exam.</em></h2>
         <div className="mt-12 grid gap-x-12 gap-y-12 sm:grid-cols-2 lg:grid-cols-3 lg:gap-y-16">

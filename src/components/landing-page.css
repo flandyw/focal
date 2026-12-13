@@ -106,11 +106,14 @@ html:has(.landing) {
 .dark .landing em { color: #abcaff; }
 .landing .hero p { font-size: clamp(1.125rem, 1.45vw, 1.375rem); letter-spacing: -.017em; line-height: 1.45; }
 
-#preview { width: min(78%, 64rem); scroll-margin-top: 2.5rem; }
+#preview { width: min(90%, 74rem); scroll-margin-top: 1.5rem; }
 .demo-window {
-  display: grid;
-  grid-template-columns: 20% 1fr;
-  min-height: 34rem;
+  display: block;
+  width: 100%;
+  height: clamp(30rem, 76svh, 49rem);
+  /* Keep fixed app controls on the same pixel grid as a standalone viewport. */
+  width: round(down, 100%, 1px);
+  height: round(down, clamp(30rem, 76svh, 49rem), 1px);
   background: var(--card);
   font-size: .875rem;
   border-radius: 1.35rem;
@@ -119,18 +122,6 @@ html:has(.landing) {
     0 25px 75px -20px #08276140, 0 4px 14px #001d5014;
 }
 .dark .demo-window { box-shadow: 0 0 0 1px #ffffff33, 0 0 0 8px #ffffff17, 0 25px 75px -20px #0006; }
-.demo-action {
-  display: inline-flex;
-  justify-content: center;
-  align-items: center;
-  gap: .5rem;
-  border-radius: .65rem;
-  padding: .65rem 1rem;
-  color: var(--background);
-  background: var(--primary);
-  font-weight: 550;
-}
-.demo-action:hover { filter: brightness(1.12); }
 .site-section { width: min(88%, 70rem); margin-inline: auto; padding-block: clamp(4rem, 8vw, 8rem); }
 .tool-art {
   --blue: #3067ed;
@@ -159,8 +150,6 @@ html:has(.landing) {
 
 @media (max-width: 64rem) {
   #site-nav { gap: 1.25rem; }
-  #preview { width: 90%; }
-  .demo-window { grid-template-columns: 10.75rem 1fr; }
   .landing { --panorama: 49rem; }
 }
 
@@ -183,7 +172,6 @@ html:has(.landing) {
   .landing .hero p { max-width: 24em; font-size: 1.0625rem; }
   .landing { --panorama: 55rem; --sky: url("./day-phone.webp"); }
   .dark .landing { --sky: url("./night-phone.webp"); }
-  .demo-window { grid-template-columns: 1fr; min-height: 0; }
   .site-button { min-height: 3rem; padding: 0 1.1em; font-size: .9375rem; }
   .site-download { background: linear-gradient(var(--background), transparent 80%), var(--sky) center 60% / cover no-repeat; }
 }
@@ -193,7 +181,6 @@ html:has(.landing) {
   .site-header > div > div { gap: .125rem; }
   .site-header .small svg { display: none; }
   .site-button { font-size: .875rem; padding-inline: .8rem; }
-  .demo-action { padding-inline: .625rem; }
   .landing .hero { padding-inline: .5rem; }
 }
 

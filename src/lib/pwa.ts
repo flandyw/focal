@@ -1,5 +1,6 @@
 import { toast } from "sonner"
 import { supabase } from "./supabase"
+import { IS_PREVIEW } from "./host"
 import { DESKTOP_NOTIFICATIONS_SINCE_KEY, NOTIFICATION_PREFERENCES_CHANGED, PUSH_OWNER_KEY, PUSH_PREFERENCES_KEY, inQuietHours, loadNotificationPreferences, saveNotificationPreferences } from "./notification-preferences"
 
 const PUSH_CHECKED_KEY = "focal:push-checked:v1"
@@ -86,7 +87,7 @@ export async function resyncPush(force = false) {
 }
 
 export function registerPwa() {
-  if (import.meta.env.VITE_DESKTOP || !window.isSecureContext || !("serviceWorker" in navigator)) return Promise.resolve(null)
+  if (import.meta.env.VITE_DESKTOP || IS_PREVIEW || !window.isSecureContext || !("serviceWorker" in navigator)) return Promise.resolve(null)
   registration ??= navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" })
     .then(() => navigator.serviceWorker.ready)
     .catch(() => { registration = undefined; return null })

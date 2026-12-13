@@ -1,4 +1,5 @@
 import { useEffect, type RefObject, type TouchEvent } from "react"
+import { IS_PREVIEW } from "./host"
 
 const hasTouch = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches
 
@@ -33,7 +34,7 @@ const overlays: (() => void)[] = []
 /** Back closes the open dialog or sheet first, as phones expect. Click a hidden Close so veto guards still run. */
 export function useBackClose(button: RefObject<HTMLElement | null>) {
   useEffect(() => {
-    if (import.meta.env.VITE_DESKTOP || !hasTouch()) return
+    if (import.meta.env.VITE_DESKTOP || IS_PREVIEW || !hasTouch()) return
     const close = () => button.current?.click()
     overlays.push(close)
     history.pushState({ ...history.state, overlay: true }, "")
@@ -103,7 +104,7 @@ export function buzz(pattern: number | number[] = 12) {
 }
 
 export function setAppBadge(count: number) {
-  if (!("setAppBadge" in navigator)) return
+  if (IS_PREVIEW || !("setAppBadge" in navigator)) return
   void (count > 0 ? navigator.setAppBadge(count) : navigator.clearAppBadge()).catch(() => undefined)
 }
 

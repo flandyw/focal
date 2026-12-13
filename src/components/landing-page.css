@@ -118,6 +118,7 @@ html:has(.landing) {
   box-shadow: 0 0 0 1px var(--border), 0 16px 48px -16px #0003;
 }
 .site-section { padding-block: clamp(4rem, 7vw, 6rem); }
+#results dd { font: 400 clamp(4.5rem, 8vw, 7rem)/1 Newsreader, serif; letter-spacing: -.04em; }
 .tool-art {
   --blue: #3067ed;
   --ink: #173c97;
@@ -142,7 +143,7 @@ html:has(.landing) {
 }
 
 @media (max-width: 64rem) {
-  #site-nav { gap: 1.25rem; }
+  #site-nav { position: static; translate: none; gap: 1.25rem; }
   .landing { --panorama: 49rem; }
 }
 
@@ -151,8 +152,8 @@ html:has(.landing) {
   .site-header > div > a { font-size: 1.375rem; }
   .site-header .site-button { font-size: .875rem; padding-inline: .75rem; }
   #site-nav {
+    position: absolute;
     inset: 100% 0 auto;
-    translate: none;
     flex-direction: column;
     gap: .5rem;
     padding: .5rem 5% 1rem;

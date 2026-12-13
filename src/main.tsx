@@ -16,7 +16,7 @@ if (import.meta.env.VITE_DESKTOP) document.documentElement.dataset.desktop = ''
 async function showHomepage() {
   if (location.pathname !== '/' || location.search || isStandalone() || !navigator.onLine) return false
   // Explicit site links are still shareable. Other hashes belong to the app or auth callbacks.
-  if (location.hash) return ['#top', '#preview', '#features', '#faq', '#download'].includes(location.hash)
+  if (location.hash) return ['#top', '#preview', '#features', '#results', '#faq', '#download'].includes(location.hash)
 
   // Back from /app should restore the homepage even when the browser evicted it from memory.
   const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined

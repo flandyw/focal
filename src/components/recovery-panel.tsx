@@ -58,12 +58,12 @@ export function RecoveryPanel({ owner, data, sessions, error, onBackup, onRestor
         <h4 className="text-sm font-medium">{kind === "deleted" ? "Recently deleted" : "Dated backups"}</h4>
         {!entries.some((entry) => entry.kind === kind) ? <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">{kind === "deleted" ? "No deleted records to recover." : "No dated backups yet. Select Back up now to save the first one."}</p> : <ul className="divide-y">
           {entries.filter((entry) => entry.kind === kind).map((entry) => <li key={entry.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2">
-            <div className="min-w-0 flex-1 basis-full wrap-anywhere xl:basis-48">
+            <div className="min-w-0 grow basis-full wrap-anywhere xl:basis-48">
               <p className="text-sm font-medium">{entry.label}</p>
               <time dateTime={entry.createdAt} className="block text-xs text-muted-foreground">{created(entry)}</time>
               {kind === "deleted" ? <p className="mt-1 text-xs text-muted-foreground">{[entry.data.attempts[0]?.title, entry.data.mistakes[0]?.question, entry.data.sacRecords[0]?.title, entry.data.events[0]?.title, entry.data.learning.tasks[0]?.title, entry.data.learning.curriculumAreas[0]?.name, entry.data.learning.goals[0] && "Score goal", entry.sessions[0]?.title].filter(Boolean).join(" · ")}</p> : null}
             </div>
-            <div className="flex flex-wrap items-center gap-1">
+            <div className="flex flex-wrap items-center gap-2">
               <Button size="sm" variant="secondary" disabled={busy} aria-label={`Preview restore of ${entry.label} from ${created(entry)}`} onClick={() => { try { setSelected(validateRecovery(entry)); setReplace(false); setActionError(null) } catch (error) { setActionError(error instanceof Error ? error.message : "Could not read this copy.") } }}>Preview restore</Button>
               {kind === "backup" ? <Button size="sm" variant="ghost" disabled={busy} aria-label={`Export ${entry.label} from ${created(entry)}`} onClick={() => void run(async () => { if (await downloadRecovery(validateRecovery(entry))) toast.success("Backup exported") })}>Export</Button> : null}
               <Button size="sm" variant="ghost" disabled={busy} aria-label={`Permanently remove ${entry.label} from ${created(entry)}`} onClick={() => setForgetting(entry)}>Remove copy</Button>

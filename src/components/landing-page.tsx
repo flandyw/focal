@@ -10,6 +10,7 @@ import "./landing-page.css"
 const links = [
   ["Preview", "#preview"],
   ["Features", "#features"],
+  ["Results", "#results"],
   ["FAQ", "#faq"],
   ["Download", "#download"],
 ]
@@ -41,7 +42,7 @@ function SiteHeader() {
   }}>
     <div className="site-width flex items-center justify-between">
       <Brand />
-      <div className="flex items-center gap-2 sm:gap-4">
+      <div className="order-last flex items-center gap-2 sm:gap-4">
         <button className="grid size-10 place-items-center rounded-lg hover:bg-foreground/8" aria-label={night ? "Switch to day" : "Switch to night"} onClick={() => setTheme(night ? "light" : "dark")}>
           {night ? <Sun /> : <Moon />}
         </button>
@@ -97,6 +98,13 @@ const features: { icon: keyof typeof studyTools; title: string; copy: string; vi
   },
 ]
 
+const results = [
+  { subject: "Physical Education", score: 49 },
+  { subject: "Physical Education", score: 46 },
+  { subject: "General Mathematics", score: 43 },
+  { subject: "Mathematical Methods", score: 42 },
+]
+
 const questions = [
   ["Do I need an account?", "You can start studying straight away. Focal saves your work on this device. Sign in to sync across devices, share study sessions with Folio and study alongside friends."],
   ["Can I use Focal offline?", "Yes. Open the web app and the tools you need while connected, or install the desktop app. You can keep studying offline. If you’re signed in, Focal syncs pending changes when you reconnect."],
@@ -143,6 +151,18 @@ export default function LandingPage({ entry }: { entry: string }) {
             </article>
           ))}
         </div>
+      </section>
+      <section id="results" className="site-width site-section border-t text-center">
+        <h2>VCE results</h2>
+        <p className="mt-4 text-lg text-balance text-muted-foreground">Focal helped students achieve these raw study scores out of 50.</p>
+        <dl className="mt-10 grid grid-cols-2 gap-y-10 md:grid-cols-4">
+          {results.map(({ subject, score }) => (
+            <div key={subject + score} className="flex flex-col-reverse justify-end gap-2 px-2 even:border-l md:not-first:border-l">
+              <dt className="font-medium text-balance lg:text-lg">{subject}</dt>
+              <dd className="text-primary">{score}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
       <section id="faq" className="site-width site-section grid items-start gap-8 border-t md:grid-cols-[1fr_2fr]">
         <h2>FAQ</h2>

@@ -44,6 +44,8 @@ async function downloadShell() {
   const response = await fetch("/", { cache: "no-store", signal: AbortSignal.timeout(10000) })
   if (!response.ok) throw new Error("Shell unavailable")
   const html = await response.clone().text()
+  // Vite serves live source modules in development. Never cache that shell.
+  if (html.includes('src="/@vite/client"')) return response
   if (!bootable(html)) throw new Error("Invalid shell")
   // A browser that denies Cache Storage can still use the live site.
   const cache = await caches.open(CACHE).catch(() => null)

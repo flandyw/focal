@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, Check, Monitor, Moon, RotateCcw, Sun } from "lucide
 import { StudyLandscape } from "./study-landscape"
 import { Button } from "./ui/button"
 import { Input } from "./ui/input"
+import { NativeSelect } from "./ui/native-select"
 import { Slider } from "./ui/slider"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs"
@@ -45,7 +46,7 @@ function ColourSetting({ title, description, value, fallback, onChange }: { titl
   const errorId = useId()
   const invalid = draft !== null && draft !== "" && !/^#[0-9a-f]{6}$/i.test(draft)
   return <Setting title={title} description={description}>
-    <Input type="color" aria-label={`${title} picker`} className="h-9 w-12 shrink-0 cursor-pointer p-1" value={value ?? fallback} onChange={(event) => { setDraft(null); onChange(event.target.value) }} />
+    <Input type="color" aria-label={`${title} picker`} className="w-12 shrink-0 cursor-pointer p-1" value={value ?? fallback} onChange={(event) => { setDraft(null); onChange(event.target.value) }} />
     <Input aria-label={`${title} hex code`} aria-invalid={invalid || undefined} aria-describedby={invalid ? errorId : undefined} placeholder={fallback} className="w-28 font-mono text-sm" maxLength={7} value={draft ?? value ?? ""} onChange={(event) => {
       const next = event.target.value
       const valid = /^#[0-9a-f]{6}$/i.test(next)
@@ -72,9 +73,9 @@ function PhoneTabs() {
     <p className="text-sm text-muted-foreground">Choose four shortcuts. Selecting a page already in the bar swaps its position. More stays on the right.</p>
     <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
       {phoneTabs.map((id, index) => <label key={index} className="grid min-w-0 gap-1 text-xs text-muted-foreground">Tab {index + 1}
-        <select className="h-11 w-full rounded-md border bg-card px-2 text-sm text-foreground" value={id} onChange={(event) => change(index,event.target.value as PhoneLink)}>
+        <NativeSelect className="w-full" value={id} onChange={(event) => change(index,event.target.value as PhoneLink)}>
           {Object.entries(PHONE_LINKS).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
-        </select>
+        </NativeSelect>
       </label>)}
     </div>
   </fieldset>

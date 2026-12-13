@@ -228,9 +228,7 @@ export function CalendarPage({
   const visibleWeeks = selectedWeek ? [selectedWeek] : weeks
   const firstDate = visibleWeeks[0].days[0].date
   const lastDate = visibleWeeks.at(-1)!.days[6].date
-  const holidays = (classTimetable?.holidays ?? []).filter(({ startDate, endDate }) =>
-    startDate <= lastDate && endDate >= firstDate && startDate <= endDate &&
-    localDate(calendarDate(startDate)) === startDate && localDate(calendarDate(endDate)) === endDate)
+  const holidays = (classTimetable?.holidays ?? []).filter(({ startDate, endDate }) => startDate <= lastDate && endDate >= firstDate)
   const selectedHolidays = holidaysOn(selected, holidays)
   const period = weekView ? "week" : "month"
   const periodLabel = selectedWeek

@@ -24,7 +24,7 @@ export function ScalingChart({ report, score, scaled }: {
           <CartesianGrid vertical={false} />
           <XAxis dataKey="rawScore" type="number" domain={[20, 50]} ticks={report.points.map((point) => point.rawScore)} axisLine={false} tickLine={false} tickMargin={8} />
           <YAxis domain={["auto", "auto"]} width={32} axisLine={false} tickLine={false} />
-          <ChartTooltip content={<ChartTooltipContent labelFormatter={(value) => `Raw score ${value}`} />} />
+          <ChartTooltip content={<ChartTooltipContent labelFormatter={(value) => <>Raw score {value}</>} />} />
           <ReferenceLine segment={[{ x: 20, y: 20 }, { x: 50, y: 50 }]} ifOverflow="extendDomain" stroke="var(--muted-foreground)" strokeDasharray="4 4" />
           <Line type="linear" dataKey="scaledScore" stroke="var(--color-scaledScore)" strokeWidth={2} dot={{ r: 3, fill: "var(--card)" }} animationDuration={500} />
           {score != null && scaled != null && <ReferenceDot x={score} y={scaled} r={6} fill="var(--primary)" stroke="var(--card)" strokeWidth={2} />}

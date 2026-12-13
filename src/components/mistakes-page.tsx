@@ -1,6 +1,7 @@
 import { buzz } from "../lib/mobile"
 import { count } from "../lib/utils"
 import { sameStudySubject } from "../lib/studySubjects"
+import { isCurrentSubject } from "../lib/subject-completion"
 import { isTwoPaperMathematics } from "../lib/study-score"
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { ArrowRight, BookOpenCheck, ChevronDown, FileDown, FileJson, FileUp, Merge, MoreHorizontal, NotebookPen, Pencil, Play, Plus, RotateCcw, Search, Shuffle, SkipForward, SlidersHorizontal, X } from "lucide-react"
@@ -601,7 +602,7 @@ export function MistakesPage({ onSaveLearning, initialStatus, skillId, workspace
   const conditions = <>
     <Field className="w-full sm:w-56">
       <FieldLabel htmlFor="mistakes-subject">Subject</FieldLabel>
-      <Select value={activeSubject} onValueChange={(value) => { onSubjectChange(value ?? "all"); resetFilters() }}><SelectTrigger id="mistakes-subject" className="w-full min-w-0 [&>span]:truncate"><SelectValue>{activeSubject === "all" ? "All subjects" : activeSubject}</SelectValue></SelectTrigger><SelectContent><SelectItem value="all">All subjects</SelectItem>{subjects.map((subject) => <SelectItem key={subject} value={subject}>{subject}</SelectItem>)}</SelectContent></Select>
+      <Select value={activeSubject} onValueChange={(value) => { onSubjectChange(value ?? "all"); resetFilters() }}><SelectTrigger id="mistakes-subject" className="w-full min-w-0 [&>span]:truncate"><SelectValue>{activeSubject === "all" ? "All subjects" : activeSubject}</SelectValue></SelectTrigger><SelectContent><SelectItem value="all">All subjects</SelectItem>{subjects.map((subject) => <SelectItem key={subject} value={subject}>{isCurrentSubject(data, subject) ? subject : <span className="text-muted-foreground">{subject} · Completed</span>}</SelectItem>)}</SelectContent></Select>
     </Field>
     {showMathsExamFilter ? <Field className="w-full sm:w-40">
       <FieldLabel htmlFor="mistakes-paper">Paper</FieldLabel>

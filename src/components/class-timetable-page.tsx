@@ -43,7 +43,6 @@ const minutes = (time: string) => { const [hours, mins] = time.split(":").map(Nu
 const timeLabel = (time: string) => new Date(2000, 0, 1, ...time.split(":").map(Number)).toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit" })
 const dateLabel = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" })
 const isBreak = (period: TimetablePeriod) => isTimetableBreakLabel(period.subject) || isTimetableBreakLabel(period.period)
-const periodTint = (period: TimetablePeriod) => isBreak(period) ? { className: "tt-break" } : { className: "tt-block", style: { "--tt-color": subjectColor(periodSubjectName(period)) ?? "var(--primary)" } as CSSProperties }
 const classCount = (value: number) => `${value} ${value === 1 ? "class" : "classes"}`
 const hourLabel = (hour: number) => new Date(2000, 0, 1, Math.floor(hour / 60) % 24).toLocaleTimeString("en-AU", { hour: "numeric" })
 
@@ -76,11 +75,18 @@ function nextDates(config: TimetableConfig, from: string) {
 
 type PeriodEditor = { day: number; original?: TimetablePeriod; draft: TimetablePeriod }
 
-export function ClassTimetablePage({ config, subjects, onChange }: {
+export function ClassTimetablePage({ config, subjects, activeSubject, onChange }: {
   config: TimetableConfig | undefined
   subjects: string[]
+  activeSubject: (name: string) => boolean
   onChange: (config: TimetableConfig) => void
 }) {
+  const periodTint = (period: TimetablePeriod) => {
+    const name = periodSubjectName(period)
+    return isBreak(period) || !activeSubject(name)
+      ? { className: "tt-break" }
+      : { className: "tt-block", style: { "--tt-color": subjectColor(name) ?? "var(--primary)" } as CSSProperties }
+  }
   const [importOpen, setImportOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   // Undo restores a whole snapshot, so it only runs while nothing else has changed the timetable.
@@ -221,7 +227,7 @@ export function ClassTimetablePage({ config, subjects, onChange }: {
       ) : (
         <>
           <WorkspaceSplit id="calendar" primary={
-            <CycleBoard config={config} cycleLength={cycleLength} days={days} selected={day} today={today} now={now} upcoming={upcoming} onSelect={setSelectedDay} onEdit={edit} />
+            <CycleBoard config={config} periodTint={periodTint} cycleLength={cycleLength} days={days} selected={day} today={today} now={now} upcoming={upcoming} onSelect={setSelectedDay} onEdit={edit} />
           } secondary={
             <aside className="calendar-day-pane min-w-0" {...swipe(() => step(-1), () => step(1))}>
               <Card size="sm" className="data-[size=sm]:[--card-spacing:--spacing(3)] calendar-day-card">
@@ -243,13 +249,14 @@ export function ClassTimetablePage({ config, subjects, onChange }: {
                         const name = periodSubjectName(period) || period.period
                         const invalid = getTimetablePeriodError(period)
                         const overlap = invalid ? "" : overlapLabel(period, periods)
-                        const live = day === today && minutes(period.startTime) <= now && now < minutes(period.endTime)
+                        const completed = !activeSubject(name)
+                        const live = !completed && day === today && minutes(period.startTime) <= now && now < minutes(period.endTime)
                         const past = day === today && minutes(period.endTime) <= now
                         return (
                           <li className="flex animate-in items-center gap-2 px-2 py-1.5 duration-400 ease-[var(--ease-spring)] fade-in-0" key={index}>
                             <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", periodTint(period).className)} style={periodTint(period).style} />
                             <div className="min-w-0 flex-1">
-                              <p className={cn("text-sm font-medium wrap-anywhere", (past || isBreak(period)) && "text-muted-foreground")}>{name}</p>
+                              <p className={cn("text-sm font-medium wrap-anywhere", (completed || past || isBreak(period)) && "text-muted-foreground")}>{name}{completed && " · Completed"}</p>
                               <p className="text-xs wrap-anywhere text-muted-foreground tabular-nums">{[period.subject ? period.period : isBreak(period) ? "" : "Subject not set", `${timeLabel(period.startTime)} – ${timeLabel(period.endTime)}`, period.location].filter(Boolean).join(" · ")}</p>
                               {invalid ? <p className="text-xs text-destructive">{invalid}</p> : null}
                               {overlap ? <p className="flex items-start gap-1 text-xs text-destructive"><TriangleAlert aria-hidden className="mt-0.5 size-3 shrink-0" />{overlap}</p> : null}
@@ -309,7 +316,8 @@ export function ClassTimetablePage({ config, subjects, onChange }: {
  * legend in the footer. A phone keeps the header row as its day picker and leaves the hours
  * to the day card, where there is room for words.
  */
-function CycleBoard({ config, cycleLength, days, selected, today, now, upcoming, onSelect, onEdit }: {
+function CycleBoard({ config, periodTint, cycleLength, days, selected, today, now, upcoming, onSelect, onEdit }: {
+  periodTint: (period: TimetablePeriod) => { className: string; style?: CSSProperties }
   config: TimetableConfig; cycleLength: number; days: number[]; selected: number; today: number | null; now: number; upcoming: Map<number, string>; onSelect: (day: number) => void; onEdit: (day: number, period: TimetablePeriod) => void
 }) {
   // ponytail: overlap checks are O(n²) on small school-day lists; use a sweep line if this becomes an event feed.
@@ -390,7 +398,7 @@ function CycleBoard({ config, cycleLength, days, selected, today, now, upcoming,
         <ul className="flex flex-wrap gap-x-4 gap-y-1 border-t border-border bg-muted/30 px-2 py-1.5 text-xs text-muted-foreground" role="list">
           {[...legend].map(([name, { count, period }]) => (
             <li className="flex items-center gap-1.5" key={name}>
-              <span aria-hidden className="tt-block size-1.5 rounded-full" style={periodTint(period).style} />
+              <span aria-hidden className={cn("size-1.5 rounded-full", periodTint(period).className)} style={periodTint(period).style} />
               {name}
               <span className="tabular-nums opacity-70">{count}</span>
             </li>

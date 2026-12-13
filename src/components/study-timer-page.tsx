@@ -520,8 +520,7 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
       <section className="grid gap-3 rounded-lg border bg-card p-4" aria-labelledby="planned-study-title">
         <SectionHeading className="flex-row items-end justify-between" id="planned-study-title" title={planned.length ? `Planned study · ${planned.length}` : "Planned study"} description=""
           action={plannedActions ? <Button onClick={newPlan} size="sm" variant="outline"><CalendarPlus />Plan study</Button> : undefined} />
-        {/* Search and filters are noise until there are enough plans to lose one in. */}
-        {planned.length > 3 && <div className="flex flex-wrap gap-2">
+        {(planned.length > 3 || planFilter !== "all" || planSearch !== "") && <div className="flex flex-wrap gap-2">
           <Input type="search" aria-label="Search planned study" className="sm:max-w-xs" placeholder="Search title, subject or topics" value={planSearch} onChange={(event) => { setPlanSearch(event.target.value); setPlanLimit(10) }} />
           {[["all", "All"], ["today", "Today"], ["overdue", "Overdue"], ["upcoming", "Upcoming"]].map(([value, label]) =>
             <Button key={value} aria-pressed={planFilter === value} size="sm" variant={planFilter === value ? "secondary" : "outline"} onClick={() => { setPlanFilter(value); setPlanLimit(10) }}>{label}</Button>)}

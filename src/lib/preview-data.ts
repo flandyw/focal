@@ -21,11 +21,11 @@ export function previewData() {
 
   const attempts = [35, 33, 30, 31, 27].map((rawScore, index) => {
     const examYear = now.getFullYear() - index - 1
-    const completedAt = addDays(now, -2 - index * 5).toISOString()
+    const completion = addDays(now, -2 - index * 5)
     return {
       id: crypto.randomUUID(), subject: methods, provider: "VCAA", title: `VCAA ${examYear} Exam 1`,
-      examYear, paper: "Exam 1", completedAt, rawScore, rawMax: 40, referenceId: null,
-      createdAt: completedAt, updatedAt: completedAt,
+      examYear, paper: "Exam 1", completedAt: localDate(completion), rawScore, rawMax: 40, referenceId: null,
+      createdAt: completion.toISOString(), updatedAt: completion.toISOString(),
     }
   })
   const data: AppData = {

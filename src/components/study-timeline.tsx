@@ -129,7 +129,8 @@ function zoomWindow(window: Range, factor: number, center: number): Range {
  * (future) a block, then drag its edges or body to adjust it. Ctrl/pinch-scroll zooms, the
  * overview strip pans, and tiny blocks stay readable through chips and the detail row.
  */
-export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, events, subjects, onLog, onPlan, onRemove, onEdit, onEditEvent, onEditClass, onOpenEvent, onOpenClass, onMerge, onOpenSession, onStartFocus }: {
+export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, events, subjects, onLog, onPlan, onRemove, onEdit, onEditEvent, onEditClass, onOpenEvent, onOpenClass, onMerge, onOpenSession, onStartFocus, timerVisible }: {
+  timerVisible?: boolean
   date: string
   nowMs: number
   onDateChange: (date: string) => void
@@ -637,6 +638,9 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
     : drag?.moved || editing
     ? selection && { at: (selection.start + selection.end) / 2, text: `${clock(selection.start)}–${clock(selection.end)} · ${duration(selection.end - selection.start)}` }
     : hover !== null ? { at: hover, text: clock(hover) } : null
+  const marker = bubble?.at ?? (isToday && now >= from && now <= to ? now : null)
+  const inset = bubble && (drag?.moved || editing || adjust?.moved) ? 96 : 32
+  const markerX = marker === null ? null : Math.max(inset, Math.min(width - inset, (marker - from) / span * width))
   // Blocks without room for their time range get a readable summary below the track.
   const cramped = blocks.filter((block) => shown(block) && pixels(block) < 150)
   const crampedKeys = new Set(cramped.map((block) => block.session?.id ?? block.key))
@@ -681,8 +685,8 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
         <div className="flex flex-wrap items-center gap-2">
           {isToday ? (
             <>
-              <Button onClick={() => { const next = Math.ceil(now / 30) * 30; open({ start: next, end: next + 60 }) }} size="sm" variant="outline"><Plus />Plan study</Button>
-              <Button onClick={() => onStartFocus(undefined, "")} size="sm"><Timer />Start timer</Button>
+              <Button onClick={() => { const next = Math.ceil(now / 30) * 30; open({ start: next, end: next + 60 }) }} size="sm" variant="outline"><Plus />{timerVisible ? "Add block" : "Plan study"}</Button>
+              {!timerVisible && <Button onClick={() => onStartFocus(undefined, "")} size="sm"><Timer />Start timer</Button>}
             </>
           ) : (
             <Button onClick={() => open({ start: 16 * 60, end: 17 * 60 })} size="sm" variant="outline"><Plus />{pastDay ? "Log study" : "Add study"}</Button>
@@ -722,15 +726,13 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
             {ticks.map((minute) => {
               const at = (minute - from) / span * 100
               // An hour label under the "now" pill or the drag readout would only be overprinted.
-              const covered = (bubble ? [bubble.at] : isToday && now >= from && now <= to ? [now] : []).some((mark) => Math.abs(mark - minute) / span * width < (bubble ? 70 : 58))
-              if (covered) return null
+              if (markerX !== null && Math.abs(markerX - at / 100 * width) < inset + 26) return null
               return <span className={cn("absolute top-1.5", at < 3 ? "pl-1.5" : at > 97 ? "-translate-x-full pr-1.5" : "-translate-x-1/2")} key={minute} style={{ left: `${at}%` }}>{clock(minute)}</span>
             })}
-            {isToday && now >= from && now <= to && !bubble ? (
-              <span className="absolute top-1 z-10 -translate-x-1/2 rounded-full bg-destructive px-1.5 py-px font-medium text-white" style={{ left: `${Math.min(96, Math.max(4, (now - from) / span * 100))}%` }}>{clock(now)}</span>
-            ) : null}
-            {bubble ? (
-              <span className="absolute top-1 z-10 -translate-x-1/2 rounded-full bg-foreground px-2 py-px whitespace-nowrap text-background" style={{ left: `${Math.min(88, Math.max(12, (bubble.at - from) / span * 100))}%` }}>{bubble.text}</span>
+            {markerX !== null ? (
+              <span className={cn("absolute top-1 z-10 -translate-x-1/2 rounded-full px-1.5 py-px font-medium whitespace-nowrap", bubble ? "bg-foreground text-background" : "bg-destructive text-background")} style={{ left: markerX }}>
+                {bubble?.text ?? clock(now)}
+              </span>
             ) : null}
           </div>
           <div aria-hidden className="pointer-events-none absolute inset-x-0 top-7 bottom-0">
@@ -979,11 +981,11 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
           <form className="grid gap-3 rounded-lg border bg-card p-3" onKeyDown={(event) => { if (event.key === "Escape") setDraft(null) }} onSubmit={submit}>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-medium">{mode === "plan" ? "Schedule study" : "Log study"}</span>
-              <Input aria-label="Start time" className="h-7 w-28 px-1.5 text-xs" onChange={(event) => { const minute = parseHhmm(event.target.value); if (Number.isFinite(minute)) setDraft({ ...draft, start: minute }) }} type="time" value={hhmm(draft.start)} />
+              <Input aria-label="Start time" className="w-32" data-size="sm" onChange={(event) => { const minute = parseHhmm(event.target.value); if (Number.isFinite(minute)) setDraft({ ...draft, start: minute }) }} type="time" value={hhmm(draft.start)} />
               <span aria-hidden className="text-muted-foreground">–</span>
-              <Input aria-label="End time" className="h-7 w-28 px-1.5 text-xs" onChange={(event) => { const minute = parseHhmm(event.target.value); if (Number.isFinite(minute)) setDraft({ ...draft, end: minute }) }} type="time" value={hhmm(draft.end)} />
+              <Input aria-label="End time" className="w-32" data-size="sm" onChange={(event) => { const minute = parseHhmm(event.target.value); if (Number.isFinite(minute)) setDraft({ ...draft, end: minute }) }} type="time" value={hhmm(draft.end)} />
               {draft.end > draft.start ? <span className="text-xs text-muted-foreground tabular-nums">{duration(draft.end - draft.start)}</span> : <span className="text-xs text-destructive">End must be after start</span>}
-              <Button aria-label="Cancel" className="ml-auto" onClick={() => setDraft(null)} size="icon-xs" type="button" variant="ghost"><X /></Button>
+              <Button aria-label="Cancel" className="ml-auto" onClick={() => setDraft(null)} size="icon-sm" type="button" variant="ghost"><X /></Button>
             </div>
             {options.length > 12 ? (
               <NativeSelect size="sm" aria-label="Subject" onChange={(event) => setSubjectId(event.target.value)} value={subjectId}>
@@ -1014,8 +1016,8 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
               </Label>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Input aria-label="Study title" className="h-8 min-w-0 flex-1 basis-40" onChange={(event) => setTitle(event.target.value)} placeholder={`${options.find((option) => option.id === subjectId)?.name ?? "Study"} study`} ref={titleInput} value={title} />
-              <Button disabled={busy || !(draft.end > draft.start)} type="submit">{busy ? "Saving…" : `${mode === "plan" ? "Schedule" : "Log"}${draft.end > draft.start ? ` ${duration(draft.end - draft.start)}` : ""}`}</Button>
+              <Input aria-label="Study title" className="min-w-0 flex-1 basis-40" data-size="sm" onChange={(event) => setTitle(event.target.value)} placeholder={`${options.find((option) => option.id === subjectId)?.name ?? "Study"} study`} ref={titleInput} value={title} />
+              <Button disabled={busy || !(draft.end > draft.start)} size="sm" type="submit">{busy ? "Saving…" : `${mode === "plan" ? "Schedule" : "Log"}${draft.end > draft.start ? ` ${duration(draft.end - draft.start)}` : ""}`}</Button>
             </div>
             {error ? <p className="text-xs text-destructive" role="alert">{error}</p> : null}
           </form>

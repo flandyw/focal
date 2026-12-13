@@ -282,6 +282,17 @@
 }
 
 @layer components {
+  /* The wrapper owns the border and padding for grouped fields. */
+  .focal-input {
+    @apply h-10 min-w-0 rounded-md border border-input bg-card px-3 py-1 text-base transition-colors outline-none md:text-sm;
+    @apply placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-50;
+    @apply focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30;
+    @apply aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20;
+  }
+  .focal-input[data-size="sm"] {
+    @apply h-8 rounded-[min(var(--radius-md),8px)] px-2.5 md:text-[0.8125rem];
+  }
+
   /* Headings are compact and weighted: hierarchy comes from weight and spacing, not display sizes. */
   .font-heading { font-weight: 600; letter-spacing: -0.015em; }
   .focal-page-title { font-family: var(--font-heading); font-size: clamp(1.625rem, 2.5vw, 2rem); font-weight: 600; letter-spacing: -0.02em; line-height: 1.25; }
@@ -312,9 +323,9 @@
 button:not(:disabled), [role="tab"], [role="menuitem"] { transition-property: color, background-color, border-color, box-shadow; transition-duration: 120ms; }
 
 @media (pointer: coarse), (max-width: 767px) {
-  :where([data-slot="button"], [data-sidebar="menu-button"], [role="tab"], [role="menuitem"], [role="option"], [role="combobox"], input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, .group\/input-group) { min-height: 44px; }
+  :where([data-slot="button"], [data-slot^="toggle"], [data-sidebar="menu-button"], [role="tab"], [role^="menuitem"], [role="option"], [role="combobox"], input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, .group\/input-group) { min-height: 44px; }
   :where([data-slot="button"][data-size^="icon"]) { min-width: 44px; }
-  .group\/input-group > [data-align="inline-end"], .group\/input-group > [data-align="inline-start"] { padding-block: 0; }
+  .group\/input-group > :is([data-align="inline-end"], [data-align="inline-start"]):has(> button) { padding: 0; }
 }
 
 @media (max-width: 767px) {

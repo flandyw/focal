@@ -7,6 +7,7 @@ import { StudyLandscape } from "./study-landscape"
 import { subjectColor } from "../lib/studySubjects"
 import { Button } from "./ui/button"
 import { Input } from "./ui/input"
+import { NativeSelect } from "./ui/native-select"
 import { Label } from "./ui/label"
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "./ui/popover"
 import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group"
@@ -296,7 +297,7 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
           }}>
             <Label className="grid gap-2">Task<Input autoFocus name="title" required pattern=".*\S.*" maxLength={200} placeholder="e.g. Review 5 chemistry questions" /></Label>
             {subjects.length > 0 && <Label className="grid gap-2">Subject
-              <select name="subject" className="h-10 w-full min-w-0 rounded-md border border-input bg-card px-2 font-normal"><option value="">No subject</option>{subjects.map((subject) => <option key={subject}>{subject}</option>)}</select>
+              <NativeSelect name="subject" className="w-full"><option value="">No subject</option>{subjects.map((subject) => <option key={subject}>{subject}</option>)}</NativeSelect>
             </Label>}
             <Label className="grid gap-2">Minutes<Input name="minutes" type="number" inputMode="numeric" required min={5} max={360} defaultValue={30} /></Label>
             <Button type="submit">Add task</Button>

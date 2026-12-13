@@ -29,10 +29,10 @@ function CommandInput({
 }: React.ComponentProps<typeof CommandPrimitive.Input>) {
   return (
     <div className="p-1 pb-0">
-      <InputGroup className="h-11! rounded-sm! border-input bg-card shadow-none! ">
+      <InputGroup>
         <CommandPrimitive.Input
           className={cn(
-            "w-full text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50",
+            "h-full min-w-0 flex-1 pr-3 outline-hidden disabled:cursor-not-allowed disabled:opacity-50",
             className
           )}
           {...props}

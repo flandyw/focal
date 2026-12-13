@@ -11,7 +11,7 @@ import { ConversionChart } from "./atar-charts"
 export function AtarSummary({ model, onTargetChange, onTryPath }: {
   model: AtarModel
   onTargetChange: (target: number | null) => void
-  onTryPath: () => void
+  onTryPath: (scores: Map<string, number>) => void
 }) {
   const { estimate, results, range, target, targetAggregate, targetPath, gap, aggregateGap } = model
   const hasEnglish = results.some((result) => isEnglishStudy(result.code))
@@ -75,10 +75,7 @@ export function AtarSummary({ model, onTargetChange, onTryPath }: {
                 <PopoverTrigger render={<Button size="sm" className="mt-1 h-auto w-fit max-w-full py-1.5 whitespace-normal" variant="secondary" />}>See scores to reach target</PopoverTrigger>
                 <PopoverContent align="end" className="max-w-[calc(100vw-2rem)] p-4">
                   <p className="font-medium">One way to reach {target.toFixed(2)}</p>
-                  <ul className="grid max-h-52 gap-2 overflow-auto">
-                    {targetPath.steps.map((step) => <li className="flex justify-between gap-2" key={step.id}><span>{step.name}</span><span className="shrink-0 font-medium text-primary tabular-nums">{step.score} (+{step.points})</span></li>)}
-                  </ul>
-                  <Button size="sm" onClick={onTryPath}>Try as manual scores</Button>
+                  <TargetScores path={targetPath} onTryPath={onTryPath} />
                 </PopoverContent>
               </Popover>
             ) : <p className="text-xs">This target is out of reach with the studies scored so far.</p> : null}
@@ -86,6 +83,28 @@ export function AtarSummary({ model, onTargetChange, onTryPath }: {
         )}
       </div>
     </section>
+  )
+}
+
+function TargetScores({ path, onTryPath }: {
+  path: NonNullable<AtarModel["targetPath"]>
+  onTryPath: (scores: Map<string, number>) => void
+}) {
+  const { steps } = path
+  return (
+    <>
+      <ul className="grid max-h-52 gap-2 overflow-auto">
+        {steps.map((step) => (
+          <li className="flex justify-between gap-2" key={step.id}>
+            <span>{step.name}</span>
+            <span className="shrink-0 font-medium text-primary tabular-nums">{step.score} (+{step.points})</span>
+          </li>
+        ))}
+      </ul>
+      <Button size="sm" onClick={() => onTryPath(new Map(steps.map((step) => [step.id, step.score])))}>
+        Try as manual scores
+      </Button>
+    </>
   )
 }
 

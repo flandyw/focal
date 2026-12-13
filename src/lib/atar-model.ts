@@ -133,10 +133,23 @@ export function buildAtarModel({ data, references, scaling, rows, year, target =
   const aggregateTarget = targetAggregate(target, year)
   let targetPath: AtarModel["targetPath"] = null
   if (target !== null && estimate && (aggregateTarget === null || estimate.aggregate < aggregateTarget)) {
-    const scores = new Map(modelRows.filter((item) => item.study && item.source !== "final" && item.rawScore !== null).map((item) => [item, item.rawScore!]))
-    let aggregate = estimate.aggregate
+    const adjustable = modelRows.filter((item) => item.source !== "final" && item.rawScore !== null && item.rawScore < 50)
+    // A single estimate at the ceiling keeps reachability live while a slider moves.
+    const ceiling = estimateWithScores(new Map(adjustable.map((item) => [item, 50])))
+    const reachable = aggregateTarget !== null && !!ceiling && ceiling.aggregate >= aggregateTarget
+    targetPath = {
+      reachable,
+      // Search for the individual scores only when the suggestions are opened.
+      get steps() {
+        return reachable ? suggestScores(adjustable, estimate.aggregate, aggregateTarget) : []
+      },
+    }
+  }
+
+  function suggestScores(adjustable: AtarModelRow[], aggregate: number, goal: number) {
+    const scores = new Map(adjustable.map((item) => [item, item.rawScore!]))
     // ponytail: greedy may not find the global minimum; upgrade to bounded dynamic programming for an optimal path.
-    while (aggregateTarget !== null && aggregate < aggregateTarget) {
+    while (aggregate < goal) {
       let best: { item: AtarModelRow; aggregate: number } | null = null
       for (const [item, score] of scores) {
         if (score >= 50) continue
@@ -147,18 +160,14 @@ export function buildAtarModel({ data, references, scaling, rows, year, target =
       scores.set(best.item, scores.get(best.item)! + 1)
       aggregate = best.aggregate
     }
-    const reachable = aggregateTarget !== null && aggregate >= aggregateTarget
     // Drop gains the target does not need, such as plateau steps in a study that never counts.
-    if (reachable) for (const [item, score] of scores) {
+    for (const [item, score] of scores) {
       let next = score
-      while (next > item.rawScore! && (estimateWithScores(new Map(scores).set(item, next - 1))?.aggregate ?? 0) >= aggregateTarget) next--
+      while (next > item.rawScore! && (estimateWithScores(new Map(scores).set(item, next - 1))?.aggregate ?? 0) >= goal) next--
       scores.set(item, next)
     }
-    targetPath = {
-      reachable,
-      steps: reachable ? [...scores].flatMap(([item, score]) => score > item.rawScore!
-        ? [{ id: item.row.id, name: item.study!.studyName, score, points: score - item.rawScore! }] : []) : [],
-    }
+    return [...scores].flatMap(([item, score]) => score > item.rawScore!
+      ? [{ id: item.row.id, name: item.study!.studyName, score, points: score - item.rawScore! }] : [])
   }
   return {
     year,

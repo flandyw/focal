@@ -102,10 +102,6 @@ export function AtarEstimator({
     })
   }
 
-  function tryTargetPath() {
-    tryScores(new Map(model.targetPath?.steps.map((step) => [step.id, step.score])))
-  }
-
   function saveEstimate() {
     if (!estimate) return
     const name = scenarioName.trim()
@@ -166,7 +162,7 @@ export function AtarEstimator({
       </PageHeader>
 
       <div ref={summary} className="min-w-0 scroll-mt-16">
-        <AtarSummary model={model} onTargetChange={onTargetChange} onTryPath={tryTargetPath} />
+        <AtarSummary model={model} onTargetChange={onTargetChange} onTryPath={tryScores} />
       </div>
       <div className="grid min-w-0 grid-cols-1 items-start gap-4 @[58rem]/atar:grid-cols-[minmax(0,1.9fr)_minmax(20rem,1fr)]">
         <AtarStudiesCard

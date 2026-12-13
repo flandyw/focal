@@ -4,7 +4,7 @@ import { toast } from "sonner"
 export const examHost: {
   studySessions?: () => Promise<import("./types").StudySession[]>
   download?: (blob: Blob, name: string) => Promise<boolean>
-  report?: (html: string) => Promise<void>
+  report?: (html: string, name?: string) => Promise<void>
 } = {}
 
 // ChatGPT analysis uses the desktop sidecar; Gateway chat has its own authenticated server endpoint.

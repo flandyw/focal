@@ -1,5 +1,5 @@
 import { localDate } from "./local-date.js"
-import { VCE_SUBJECTS, type TimetableConfig, type TimetablePeriod } from "./types.js"
+import { VCE_SUBJECTS, type SchoolHoliday, type TimetableConfig, type TimetablePeriod } from "./types.js"
 import { getDayLabelForDate, getTimetablePeriodsForDate, resolveTimetableSubject } from "./class-timetable-core.js"
 import { normaliseComparisonName } from "./exam-data.js"
 
@@ -38,6 +38,10 @@ export function periodSubjectName(period: TimetablePeriod): string {
 
 export function periodMatchesSubject(period: TimetablePeriod, subjectName: string): boolean {
   return Boolean(subjectName) && normaliseComparisonName(periodSubjectName(period)) === normaliseComparisonName(subjectName)
+}
+
+export function holidaysOn(date: string, holidays: SchoolHoliday[] = []) {
+  return holidays.filter(({ startDate, endDate }) => startDate <= date && date <= endDate)
 }
 
 export function classPeriodsOn(date: string, config: TimetableConfig | undefined): TimetablePeriod[] {

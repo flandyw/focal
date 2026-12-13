@@ -14,7 +14,9 @@ import { Button } from "./components/ui/button"
 import { CircleAccretionDiskLoader } from "./components/ui/circle-accretion-disk-loader"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./components/ui/dialog"
 import { DiscardChangesDialog } from "./components/discard-changes-dialog"
-import type { CalendarEvent, TimetableConfig } from "./lib/types"
+import type { CalendarEvent, SchoolHoliday, TimetableConfig } from "./lib/types"
+import { defaultClassTimetable } from "./lib/class-timetable"
+import { sameValue } from "./lib/app-rows"
 import { sameStudySubject, studySubjectId, studySubjectOptions, subjectColor } from "./lib/studySubjects"
 import { isPreferredSubject } from "./lib/subjects"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./components/ui/dropdown-menu"
@@ -609,6 +611,35 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
     setData((current) => ({ ...current, classTimetable }))
   }
 
+  async function saveHoliday(holiday: SchoolHoliday | null, previous?: SchoolHoliday | null, event?: CalendarEvent | null) {
+    const current = latestData.current
+    if (previous && !current.classTimetable?.holidays.some((item) => sameValue(item, previous))) {
+      toast.error("This holiday has changed. Reopen it to edit the latest dates.")
+      return false
+    }
+    if (event && !current.events.some((item) => sameValue(item, event))) {
+      toast.error("This event has changed. Reopen it to convert the latest version.")
+      return false
+    }
+    // Keep the event in recovery and commit both changes together, even during a sync.
+    return commitRecoverable((data) => {
+      const config = data.classTimetable ?? defaultClassTimetable()
+      const holidays = [...config.holidays]
+      if (previous) {
+        const index = holidays.findIndex((item) => sameValue(item, previous))
+        if (index === -1) return data
+        holidays.splice(index, 1)
+      }
+      if (holiday && !holidays.some((item) => sameValue(item, holiday))) holidays.push(holiday)
+      holidays.sort((a, b) => a.startDate.localeCompare(b.startDate))
+      return {
+        ...data,
+        classTimetable: { ...config, holidays },
+        events: event ? data.events.filter((item) => !sameValue(item, event)) : data.events,
+      }
+    })
+  }
+
   function notifyDemoted(previous: CurriculumArea[]) {
     if (!previous.length) return
     toast(`${previous.length} green item${previous.length === 1 ? "" : "s"} moved to amber after a new mistake`, { duration: 8000, action: { label: "Undo", onClick: () => saveLearning((current) => restoreItems(current, previous)) } })
@@ -1156,7 +1187,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
             setData(next)
             try { await removeStudySession(session) }
             catch (error) { throw new Error(`Events saved, but the study session could not be removed. Retry conversion to finish. ${error instanceof Error ? error.message : ""}`) }
-          }} classTimetable={data.classTimetable} onClassTimetableChange={saveClassTimetable} onEventsChange={saveEvents} onOpenTimetable={() => setView("timetable")} sessions={currentSessions} timetable={currentTimetable} onChange={saveCurrentLearning} onNavigate={setView} onOpenSac={openSac} onStartFocus={startFocus} /> : null}
+          }} classTimetable={data.classTimetable} onClassTimetableChange={saveClassTimetable} onHolidayChange={saveHoliday} onEventsChange={saveEvents} onOpenTimetable={() => setView("timetable")} sessions={currentSessions} timetable={currentTimetable} onChange={saveCurrentLearning} onNavigate={setView} onOpenSac={openSac} onStartFocus={startFocus} /> : null}
           {view === "progress" ? <ProgressPage subject={subjectScoped ? selectedSubject : undefined} sessions={studySessionSync.sessions} data={pageData} activeSubjects={currentWork.subjects} onPlan={planWeeklyTasks} onLogExam={openNewExam} onNewSession={() => setView("focus")} /> : null}
           {view === "focus" ? <StudyTimerPage embedded={embedded} subjects={pageSubjects} preferredSubjects={currentWork.subjects} mode={timerMode} onModeChange={(mode) => { setTimerMode(mode); setRouteSearch(mode === "exam" ? "?timer=exam" : "") }} focusPreset={focusPreset} company={notificationUserId ? <FriendStudySessions key={notificationUserId} compact userId={notificationUserId} onOpenTimer={openFriendsTimer} onOpenFriends={() => setView("friends")} /> : undefined} sessions={currentSessions} onFocusSessionChange={queueFocusSession} onControlSession={studySessionSync.control} plannedActions={{ ...studySessionSync, remove: removeStudySession }} events={currentWork.events} classTimetable={currentWork.classTimetable} onStartFocus={startFocus} exam={{ activeSubject, progression: data.examProgression, onProgressionChange: saveExamProgression, attempts: currentWork.attempts, references: currentReferences, studies: currentStudies, preferredSubjects: currentWork.subjects, initialExam: timerPreset, activeSession: data.activeExamTimer, saveStatus: examSaveStatus, syncAction: examSyncAction, onLeave: () => { setTimerMode("focus"); setRouteSearch("") }, onSessionChange: saveActiveExamTimer, onSave: (attempt) => { setTimerPreset(null); saveTimedAttempt(attempt) } }} /> : null}
           {view === "stoplight" ? <StoplightPage onPlan={planAdaptively} onRelatedMistakes={openMistakeQueue} data={pageData} subjects={pageSubjects} scopedSubject={subjectScoped ? selectedSubject : undefined} now={now} filterQuery={new URLSearchParams(routeSearch).get("filter")} onFilterChange={(filter) => setRouteSearch(skillFilterSearch(filter))} onChange={saveSubjectLearning} onApplyLinks={applyLinks} /> : null}

@@ -1,7 +1,7 @@
 import { memo, useCallback, useMemo, useState, type CSSProperties, type ReactNode } from "react"
 import { swipe } from "../lib/mobile"
 import { motion, useReducedMotion } from "framer-motion"
-import { Archive, ArrowDown, ArrowUp, CalendarDays, CalendarPlus, CalendarSearch, LayoutGrid, ClipboardPaste, Check, ChevronLeft, Download, ChevronRight, MoreHorizontal, Play, Plus, RotateCcw, SkipForward, Timer } from "lucide-react"
+import { Archive, ArrowDown, ArrowUp, CalendarDays, CalendarPlus, CalendarSearch, LayoutGrid, ClipboardPaste, Check, ChevronLeft, Download, ChevronRight, MoreHorizontal, Pencil, Play, Plus, RotateCcw, SkipForward, Sun, Timer } from "lucide-react"
 import { toast } from "sonner"
 import { useTickingNow } from "../hooks/use-ticking-now"
 
@@ -37,13 +37,13 @@ import {
   type DayItem,
   type DayPlanSource,
 } from "../lib/day-plan"
-import { classPeriodsOn, getTimetablePeriodError, periodSubjectName, subjectIdFor } from "../lib/class-timetable"
+import { classPeriodsOn, getTimetablePeriodError, holidaysOn, periodSubjectName, subjectIdFor } from "../lib/class-timetable"
 import type { LearningWorkspace, LearningWorkspaceUpdate } from "../lib/learning-workspace"
 import { localDate } from "../lib/local-date"
 import type { Timetable } from "../lib/timetable"
 import { downloadExamFile } from "../lib/host"
 import { cn } from "../lib/utils"
-import type { CalendarEvent, TimetableConfig, TimetablePeriod } from "../lib/types"
+import type { CalendarEvent, SchoolHoliday, TimetableConfig, TimetablePeriod } from "../lib/types"
 import type { TextEventDraft } from "../lib/calendarImport"
 import { isPaused, isRunning, type StudySessionEdit, type SubjectSwitch, type CanonicalStudySession } from "../lib/sync/sessionContract"
 import type { PastStudyLog } from "../lib/pastStudy"
@@ -111,7 +111,7 @@ type WeekBar = { item: DayItem; start: number; span: number; lane: number; fromB
 const itemKey = (item: DayItem) => `${item.kind}-${item.id}`
 const spans = (day: CalendarDay | undefined, key: string) => Boolean(day?.items.some((item) => itemKey(item) === key && !isDayItemDone(item)))
 
-/** Multi-day items drawn once per week as a bar, so a holiday is one stroke and not a chip repeated in every cell. */
+/** Multi-day events and exams are drawn once per week. */
 function weekBars(days: CalendarDay[], offset: number): WeekBar[] {
   const week = days.slice(offset, offset + 7)
   const bars: WeekBar[] = []
@@ -142,6 +142,10 @@ function shiftDay(date: string, amount: number) {
   return localDate(calendarDate(date, amount))
 }
 
+function holidayDates(holiday: SchoolHoliday) {
+  return WEEK_RANGE.formatRange(calendarDate(holiday.startDate), calendarDate(holiday.endDate))
+}
+
 export function CalendarPage({
   data,
   onAutoPlan,
@@ -154,6 +158,7 @@ export function CalendarPage({
   subjects,
   classTimetable,
   onClassTimetableChange,
+  onHolidayChange,
   onEventsChange,
   onOpenTimetable,
   onPlanSessions,
@@ -175,6 +180,7 @@ export function CalendarPage({
   subjects: string[]
   classTimetable?: TimetableConfig
   onClassTimetableChange: (config: TimetableConfig) => void
+  onHolidayChange: (holiday: SchoolHoliday | null, previous?: SchoolHoliday | null, event?: CalendarEvent | null) => Promise<boolean>
   onEventsChange: (update: (events: CalendarEvent[]) => CalendarEvent[]) => void
   onOpenTimetable: () => void
   onPlanSessions: (entries: Array<{ title: string; subjectId?: string; subjectSwitches?: SubjectSwitch[]; start: string; end: string; description?: string; topics?: string[]; blocks?: { start: string; end: string }[] }>) => Promise<number>
@@ -191,7 +197,7 @@ export function CalendarPage({
   const [importOpen, setImportOpen] = useState(false)
   const [arranging, setArranging] = useState(false)
   const customLayout = useAppearance().calendarOrder.join() !== CALENDAR_MODULES.join()
-  const [eventDialog, setEventDialog] = useState<{ event: CalendarEvent | null; key: number } | null>(null)
+  const [eventDialog, setEventDialog] = useState<{ event: CalendarEvent | null; holiday?: SchoolHoliday | null; key: number } | null>(null)
   const [editingSession, setEditingSession] = useState<CanonicalStudySession | null>(null)
   const now = useTickingNow(30_000)
 
@@ -220,6 +226,12 @@ export function CalendarPage({
     }), [days])
   const selectedWeek = weekView ? weeks.find((week) => week.days.some((day) => day.date === selected)) : undefined
   const visibleWeeks = selectedWeek ? [selectedWeek] : weeks
+  const firstDate = visibleWeeks[0].days[0].date
+  const lastDate = visibleWeeks.at(-1)!.days[6].date
+  const holidays = (classTimetable?.holidays ?? []).filter(({ startDate, endDate }) =>
+    startDate <= lastDate && endDate >= firstDate && startDate <= endDate &&
+    localDate(calendarDate(startDate)) === startDate && localDate(calendarDate(endDate)) === endDate)
+  const selectedHolidays = holidaysOn(selected, holidays)
   const period = weekView ? "week" : "month"
   const periodLabel = selectedWeek
     ? WEEK_RANGE.formatRange(calendarDate(selectedWeek.days[0].date), calendarDate(selectedWeek.days[6].date))
@@ -326,6 +338,23 @@ export function CalendarPage({
     toast("Event deleted", removed ? { duration: 8000, action: { label: "Undo", onClick: () => onEventsChange((current) => [...current, removed]) } } : undefined)
   }
 
+  function editHoliday(holiday: SchoolHoliday | null) {
+    setEventDialog({ event: null, holiday, key: Date.now() })
+  }
+
+  async function saveHoliday(holiday: SchoolHoliday | null) {
+    if (!eventDialog) return
+    const { event, holiday: previous } = eventDialog
+    if (!await onHolidayChange(holiday, previous, event)) return
+    setEventDialog(null)
+    if (holiday) {
+      if (selected < holiday.startDate || selected > holiday.endDate) selectDay(holiday.startDate)
+      toast(previous ? "Holiday updated" : event ? "Event converted to holiday" : "Holiday added")
+    } else if (previous) {
+      toast("Holiday deleted", { duration: 8000, action: { label: "Undo", onClick: () => { void onHolidayChange(previous) } } })
+    }
+  }
+
   function exportCalendar() {
     const { calendar, count } = buildPlanCalendar(source, timetable)
     if (!count) {
@@ -408,8 +437,9 @@ export function CalendarPage({
           <Button onClick={onAutoPlan} title="Schedule prep before upcoming assessments and revision for red, amber and re-check items across your study days and free periods" variant="outline" aria-label="Auto-plan"><CalendarPlus />Auto-plan</Button>
           <Button data-tour="event" onClick={() => setEventDialog({ event: null, key: Date.now() })}><Plus />Add event</Button>
           <DropdownMenu>
-            <DropdownMenuTrigger render={<Button aria-label="More calendar actions" title="Import, export and arrange" size="icon" variant="outline" className="max-sm:w-11" />}><MoreHorizontal /></DropdownMenuTrigger>
+            <DropdownMenuTrigger render={<Button aria-label="More calendar actions" title="More calendar actions" size="icon" variant="outline" className="max-sm:w-11" />}><MoreHorizontal /></DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuItem onClick={() => editHoliday(null)}><Sun />Add holiday</DropdownMenuItem>
               <DropdownMenuItem onClick={() => setImportOpen(true)} title="Import from a calendar (.ics) file or chatbot reply"><ClipboardPaste />Import events</DropdownMenuItem>
               <DropdownMenuItem onClick={exportCalendar} title="Download upcoming tasks, study, SACs, events and tracked exams as an .ics file for your phone or school calendar"><Download />Export as .ics</DropdownMenuItem>
               <DropdownMenuItem onClick={() => setArranging(!arranging)}><LayoutGrid />{arranging ? "Finish arranging" : "Arrange layout"}</DropdownMenuItem>
@@ -424,6 +454,8 @@ export function CalendarPage({
           key={eventDialog.key}
           open
           event={eventDialog.event}
+          holiday={eventDialog.holiday}
+          onHolidayChange={saveHoliday}
           defaultDate={selected}
           subjects={subjects}
           classTimetable={data.classTimetable}
@@ -462,6 +494,18 @@ export function CalendarPage({
 
       <CalendarModules arranging={arranging} weekView={weekView} modules={{ month: (
         <section aria-label={periodLabel} className="@container min-w-0 overflow-hidden rounded-lg border border-border bg-card">
+          {holidays.length ? (
+            <div className="flex flex-wrap gap-x-3 border-b bg-chart-4/10 px-1 py-0.5">
+              {holidays.map((holiday, index) => (
+                <Button key={index} variant="ghost" size="sm" className="h-auto min-h-8 max-w-full flex-wrap justify-start gap-x-2 gap-y-0 px-2 py-1 text-xs"
+                  title={`Edit ${holiday.name}`} onClick={() => editHoliday(holiday)}>
+                  <Sun aria-hidden className="text-chart-4" />
+                  <span className="min-w-0 truncate">{holiday.name}</span>
+                  <span className="font-normal text-muted-foreground tabular-nums">{holidayDates(holiday)}</span>
+                </Button>
+              ))}
+            </div>
+          ) : null}
           <div className={cn(grid, "border-b border-border bg-muted/40 text-[0.6875rem] font-medium text-muted-foreground ")}>
             {weekdayLabels().map((label) => <div className="py-2 text-center @xl:px-2 @xl:text-left" key={label}>{label}</div>)}
             {grid === WEEK_GRID_TOTALS ? <div className="hidden px-2 py-2 text-right @xl:block">Week</div> : null}
@@ -474,6 +518,7 @@ export function CalendarPage({
                   active={day.date === selected}
                   barred={week.barred}
                   day={day}
+                  holiday={holidaysOn(day.date, holidays).map((holiday) => holiday.name).join(", ")}
                   key={day.date}
                   lanes={week.lanes}
                   onSelect={selectDay}
@@ -527,6 +572,17 @@ export function CalendarPage({
                   <Button aria-label="Next day" title="Next day" onClick={() => selectDay(shiftDay(selected, 1))} size="icon-sm" variant="ghost"><ChevronRight /></Button>
                 </div>
               </div>
+              {selectedHolidays.map((holiday, index) => (
+                <Button key={index} variant="ghost" className="h-auto min-w-0 justify-start bg-chart-4/10 px-2 py-2 text-left whitespace-normal"
+                  aria-label={`Edit holiday ${holiday.name}, ${holidayDates(holiday)}`} onClick={() => editHoliday(holiday)}>
+                  <Sun aria-hidden className="text-chart-4" />
+                  <span className="min-w-0 flex-1 wrap-anywhere">
+                    {holiday.name}
+                    <span className="block text-xs font-normal text-muted-foreground tabular-nums">{holidayDates(holiday)}</span>
+                  </span>
+                  <Pencil aria-hidden className="size-3.5 text-muted-foreground" />
+                </Button>
+              ))}
               {plan.totalCount ? <CardDescription className="tabular-nums">
                 {`${plan.completedCount} of ${plan.totalCount} done`}
                 {plan.plannedMinutes ? ` · ${formatMinutes(plan.plannedMinutes)} to go` : ""}
@@ -551,7 +607,7 @@ export function CalendarPage({
                     })}
                   </ul>
                 </DaySection>
-              ) : classTimetable ? null : (
+              ) : classTimetable?.entries.length || selectedHolidays.length ? null : (
                 <p className="text-xs text-muted-foreground">
                   <Button variant="link" className="h-auto p-0 text-inherit underline" onClick={onOpenTimetable}>Set up your class timetable</Button>
                 </p>
@@ -562,7 +618,7 @@ export function CalendarPage({
                     {open.map((item) => <DayItemRow item={item} key={`${item.kind}-${item.id}`} {...rowActions} />)}
                   </ul>
                 </DaySection>
-              ) : !classes.length && !overdue.length ? (
+              ) : !selectedHolidays.length && !classes.length && !overdue.length ? (
                 <Empty className="min-h-28 border">
                   <EmptyHeader>
                     <EmptyMedia variant="icon"><CalendarDays /></EmptyMedia>
@@ -631,8 +687,9 @@ const CELL_ORDER: Record<DayItem["kind"], number> = { exam: 0, sac: 0, event: 1,
  * A cell lists what is still open and folds what is finished into one count. A past week
  * used to be a column of struck-through titles: every line spent saying "this is over".
  */
-const DayCell = memo(function DayCell({ day, active, weekend, inPeriod, lanes, barred, onSelect }: {
+const DayCell = memo(function DayCell({ day, holiday, active, weekend, inPeriod, lanes, barred, onSelect }: {
   day: CalendarDay
+  holiday: string
   /** Bar lanes this week reserves under the date, and the items drawn in them. */
   lanes: number
   barred: Set<string>
@@ -656,7 +713,8 @@ const DayCell = memo(function DayCell({ day, active, weekend, inPeriod, lanes, b
     <Button
       variant="ghost"
       aria-current={day.isToday ? "date" : undefined}
-      aria-label={[formatDayTitle(day.date), ...assessments, `${open.length} open`, done ? `${done} done` : "", day.minutes ? `${formatMinutes(day.minutes)} of study` : ""].filter(Boolean).join(", ")}
+      title={holiday || undefined}
+      aria-label={[formatDayTitle(day.date), holiday && `Holiday: ${holiday}`, ...assessments, `${open.length} open`, done ? `${done} done` : "", day.minutes ? `${formatMinutes(day.minutes)} of study` : ""].filter(Boolean).join(", ")}
       aria-pressed={active}
       data-calendar-date={day.date}
       onKeyDown={(event) => {
@@ -669,13 +727,15 @@ const DayCell = memo(function DayCell({ day, active, weekend, inPeriod, lanes, b
         "relative h-auto min-h-18 min-w-0 flex-col items-stretch justify-start gap-1 rounded-none border-0 border-l border-border p-1 text-left font-normal whitespace-normal transition-[background-color,box-shadow] duration-300 ease-[var(--ease-spring)] first:border-l-0 hover:bg-accent/50 focus-visible:z-10 focus-visible:ring-inset @xl:min-h-24",
         weekend && "bg-muted/25",
         !inPeriod && "bg-muted/50 text-muted-foreground",
+        holiday && "bg-chart-4/10 hover:bg-chart-4/15 dark:hover:bg-chart-4/15",
         active && "z-10 bg-accent ring-1 ring-primary ring-inset",
       )}
       onClick={(event) => choose(day.date, document.activeElement === event.currentTarget)}
     >
       <span className="flex shrink-0 items-center justify-between gap-1 pl-0.5">
         <span className={cn(
-          "grid size-6 place-items-center rounded-full text-xs font-medium tabular-nums",
+          "grid size-6 shrink-0 place-items-center rounded-full text-xs font-medium tabular-nums",
+          holiday && "bg-chart-4/20",
           day.isToday && "bg-primary text-primary-foreground",
         )}>{day.day}</span>
         {day.minutes > 0 ? <span className="hidden truncate pr-0.5 text-[0.6875rem] text-muted-foreground tabular-nums @xl:inline">{formatMinutes(day.minutes)}</span> : null}

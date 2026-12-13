@@ -39,8 +39,8 @@ if (isTauri()) {
     await writeFile(path, new Uint8Array(await blob.arrayBuffer()))
     return true
   }
-  examHost.report = async (html) => {
-    const path = await save({ defaultPath: "exam-progress.html", filters: [{ name: "HTML report", extensions: ["html"] }] })
+  examHost.report = async (html, name = "exam-progress.html") => {
+    const path = await save({ defaultPath: name, filters: [{ name: "HTML report", extensions: ["html"] }] })
     if (!path) return
     await writeFile(path, new TextEncoder().encode(html))
     await openPath(path)

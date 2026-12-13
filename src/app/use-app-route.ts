@@ -1,5 +1,5 @@
 import { startTransition, useEffect, useLayoutEffect, useRef, useState } from "react"
-import { loadAppView, saveAppView, type AppView } from "../lib/app-view"
+import { isAppView, loadAppView, saveAppView, type AppView } from "../lib/app-view"
 import { handleBack } from "../lib/mobile"
 import { ALL_NAVIGATION } from "../lib/navigation"
 import { parseRoute, routePath, type AppRoute } from "../lib/routes"
@@ -50,15 +50,16 @@ export function useAppRoute(embedded: boolean, onBack: (route: AppRoute | null, 
   // Without history entries, Android's back button quits the installed app from any page.
   useEffect(() => {
     if (embedded) return
-    return handleBack<AppView>((next) => {
+    return handleBack<unknown>((next) => {
       const route = parseRoute(location.pathname)
+      const nextView: AppView = route?.view ?? (isAppView(next) ? next : "today")
       fromBack.current = true
-      setNavView(route?.view ?? next)
+      setNavView(nextView)
       startTransition(() => {
         onBack(route, location.search)
         setRecordId(route?.id)
         setRouteSearch(location.search)
-        commitView(route?.view ?? next)
+        commitView(nextView)
       })
     })
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- onBack only touches stable state setters

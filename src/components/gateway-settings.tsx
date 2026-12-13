@@ -54,7 +54,7 @@ export function GatewaySettings({ userId }: { userId: string }) {
     <Field>
       <FieldLabel htmlFor="gateway-api-key">{hasKey ? "Replace Gateway API key" : "Gateway API key"}</FieldLabel>
       <Input id="gateway-api-key" type="password" autoComplete="off" spellCheck={false} value={key} onChange={(event) => { setKey(event.target.value); setKeyError("") }} maxLength={4096} disabled={busy || hasKey === null} placeholder={hasKey ? "Paste a replacement key" : "Paste your Vercel AI Gateway API key"} aria-invalid={keyError ? true : undefined} aria-describedby={keyError ? "gateway-key-help gateway-key-error" : "gateway-key-help"} />
-      <FieldDescription id="gateway-key-help">Stored encrypted in Supabase Vault for the chat server. Your key is never shown back in the app, and usage is billed to your Gateway account.</FieldDescription>
+      <FieldDescription id="gateway-key-help">Stored encrypted in Supabase Vault for the AI server. Your key is never shown back in the app, and usage is billed to your Gateway account.</FieldDescription>
       <FieldError id="gateway-key-error">{keyError}</FieldError>
     </Field>
     <div className="flex flex-wrap gap-2">

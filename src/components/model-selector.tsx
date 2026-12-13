@@ -63,7 +63,7 @@ export function ModelSelector({ catalog, value, onValueChange, favourites, onTog
   }
 
   return <Popover open={open && !disabled} onOpenChange={(next) => { setOpen(next); if (!next) reset() }}>
-    <PopoverTrigger render={<Button variant="ghost" disabled={disabled} className="max-w-full justify-start px-2" />} aria-label={`Chat model: ${selected?.name ?? "Choose a model"}`}>
+    <PopoverTrigger render={<Button variant="ghost" disabled={disabled} className="max-w-full justify-start px-2" />} aria-label={`AI model: ${selected?.name ?? "Choose a model"}`}>
       <span className="truncate">{selected?.name ?? "Choose a model"}</span><ChevronDown aria-hidden className="size-3.5 text-muted-foreground" />
     </PopoverTrigger>
     <PopoverContent align="start" side="top" sideOffset={8} className="max-h-(--available-height) w-[min(26rem,calc(100vw-2rem))] gap-0 overflow-y-auto p-0">

@@ -28,7 +28,7 @@ export type CalendarModule = (typeof CALENDAR_MODULES)[number]
 export const PHONE_LINKS = {
   today: "Today", calendar: "Calendar", exams: "Practice", focus: "Timer",
   mistakes: "Mistakes", progress: "Progress", subjects: "Subjects", library: "Papers",
-  goals: "Goals", stoplight: "Skills", sacs: "SACs", atar: "ATAR", friends: "Friends", chat: "Chat",
+  goals: "Goals", stoplight: "Skills", sacs: "SACs", atar: "ATAR", friends: "Friends",
   predictor: "Scores", timetable: "Classes", vcaa: "VCAA",
 } as const
 export type PhoneLink = keyof typeof PHONE_LINKS

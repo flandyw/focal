@@ -75,7 +75,7 @@ export function SettingsPage({ sync, subjects, selectedSubjects, completedSubjec
     subjects: current.length ? `${current.length} current · ${current[0]} first` : completedSubjects.length ? `${completedSubjects.length} archived` : "None added",
     difficulty: difficulty.enabled ? `${STRENGTHS[difficulty.strength][0]} · ${difficulty.providerOrder.length} providers` : "Off",
     appearance: theme === "dark" ? "Dark" : theme === "light" ? "Light" : "Follows system",
-    ai: AI_ENABLED && chatgpt.isAuthenticated ? "ChatGPT connected" : "Study chat and overviews",
+    ai: AI_ENABLED && chatgpt.isAuthenticated ? "ChatGPT connected" : "AI overviews",
     app: "Add Focal to your Home Screen",
     updates: update.status === "available" || update.status === "ready" ? `Version ${update.version} available` : `Version ${import.meta.env.VITE_APP_VERSION}`,
     help: "Guided tour and subject setup",
@@ -478,8 +478,8 @@ function DifficultySection({ difficulty, providers, onChange }: { difficulty: Ex
 function AISection({ sync, signedIn }: { sync: ReturnType<typeof useSupabaseSync>; signedIn: boolean }) {
   const user = signedIn ? sync.user : null
   return (
-    <Panel description="Study chat and AI overviews use your Vercel AI Gateway key. Choose the chat model in Chat.">
-      <Group title="Study chat" padded>
+    <Panel description="AI overviews use your Vercel AI Gateway key.">
+      <Group title="Vercel AI Gateway" padded>
         {user ? <GatewaySettings key={user.id} userId={user.id} /> : <p className="py-4 text-sm text-muted-foreground">Sign in under Account to save your Gateway API key.</p>}
       </Group>
       {user ? <Group title="AI overviews" description="Short reads of your data with suggested next steps, cached so they cost a few cents a month." padded><AIOverviewSettings key={user.id} userId={user.id} /></Group> : null}

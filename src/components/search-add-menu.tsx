@@ -17,7 +17,7 @@ export function SearchAddMenu({ open, onOpenChange, placeholder, filter, childre
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange} onOpenChangeComplete={(shown) => { if (!shown) setQuery("") }}>
-      <DialogContent initialFocus={input} showCloseButton={false} className="max-w-lg gap-0 overflow-hidden p-0 max-sm:h-[80dvh] max-sm:pt-6 max-sm:pb-[env(safe-area-inset-bottom)] sm:top-[15dvh] sm:max-h-[75dvh] sm:translate-y-0">
+      <DialogContent initialFocus={input} showCloseButton={false} className="max-w-lg gap-0 overflow-hidden p-0 max-sm:h-[80dvh] max-sm:pt-6 max-sm:pb-[env(safe-area-inset-bottom)] sm:top-[calc((100dvh-var(--keyboard-inset))*0.15)] sm:max-h-[calc((100dvh-var(--keyboard-inset))*0.75)] sm:translate-y-0">
         <DialogTitle className="sr-only">{placeholder}</DialogTitle>
         <Command label={placeholder} filter={filter} loop className="min-h-0 rounded-none! p-0">
           <div className="flex shrink-0 items-center gap-3 border-b px-4 py-2" onKeyDown={(event) => {
@@ -45,7 +45,7 @@ export function SearchAddMenu({ open, onOpenChange, placeholder, filter, childre
           <CommandList className="max-h-none overscroll-contain p-1.5 [&_[cmdk-item]]:cursor-pointer max-sm:[&_[cmdk-item]]:min-h-12 [&_[cmdk-item]>svg:last-child]:hidden">
             {children(query.trim())}
           </CommandList>
-          <div aria-hidden className="hidden shrink-0 items-center justify-end gap-1.5 border-t bg-muted/30 px-4 py-2 text-xs text-muted-foreground sm:flex">
+          <div aria-hidden className="hidden shrink-0 items-center justify-end gap-1.5 border-t bg-muted/30 px-4 py-2 text-xs text-muted-foreground sm:pointer-fine:flex">
             <span className="text-sm">↑ ↓</span> Navigate <CornerDownLeft className="ml-3 size-3.5" /> Select
           </div>
         </Command>

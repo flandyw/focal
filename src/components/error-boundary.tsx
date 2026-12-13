@@ -5,6 +5,7 @@ import { FocalMark } from "./focal-mark"
 import { ArrowRight, RefreshCw, WifiOff } from "lucide-react"
 import { prepareReload } from "../lib/pwa"
 import { pendingPath } from "../app/use-app-route"
+import { IS_PREVIEW } from "../lib/host"
 
 const LOAD_ERROR = /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS|Loading chunk .+ failed/i
 const RELOAD_KEY = "examtrack:deployment-reload:v1"
@@ -24,6 +25,7 @@ export class AppErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundar
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error(error, info.componentStack)
     if (!LOAD_ERROR.test(error.message)) return
+    if (IS_PREVIEW) return this.setState({ updating: false })
     this.destination = pendingPath
     window.addEventListener("online", this.reconnect)
     window.addEventListener("offline", this.disconnect)
@@ -103,7 +105,7 @@ export class AppErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundar
             {backupError && <p role="alert" className="text-sm text-destructive">{backupError}</p>}
             <div className="grid w-full gap-2">
               <Button size="lg" disabled={exporting} onClick={() => loadError ? void this.recover(true) : location.reload()}><RefreshCw />{loadError ? "Try again" : "Reload"}</Button>
-              {loadError && (this.destination ?? location.pathname) !== "/today" && <Button size="lg" variant="outline" disabled={exporting} onClick={() => location.replace("/today")}>Go to Today<ArrowRight /></Button>}
+              {loadError && !IS_PREVIEW && (this.destination ?? location.pathname) !== "/today" && <Button size="lg" variant="outline" disabled={exporting} onClick={() => location.replace("/today")}>Go to Today<ArrowRight /></Button>}
               {!loadError && <Button variant="outline" onClick={() => this.setState({ error: null })}>Try again</Button>}
               <Button variant="ghost" className="text-muted-foreground" disabled={exporting} onClick={this.exportBackup}>{exporting ? "Exporting…" : "Export backup"}</Button>
             </div>

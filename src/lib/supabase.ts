@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js"
+import { IS_PREVIEW } from "./host"
 
 export function isSecureEndpoint(value: string | undefined): boolean {
   if (!value) return false
@@ -16,7 +17,7 @@ const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined
 
 /** Shared by the browser client and the desktop client; null when unset or insecure. */
-export const supabaseConfig = isSecureEndpoint(url) && key ? { url: url!, key } : null
+export const supabaseConfig = !IS_PREVIEW && isSecureEndpoint(url) && key ? { url: url!, key } : null
 
 // Capture recovery intent before the SDK consumes the callback URL.
 const authHash = new URLSearchParams(typeof window === "undefined" ? "" : window.location.hash.slice(1))

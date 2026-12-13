@@ -67,7 +67,7 @@ import { useTickingNow } from "./hooks/use-ticking-now"
 import { count } from "./lib/utils"
 import { materialiseTask, type CurriculumArea, type LearningWorkspaceUpdate, type StudyGoal } from "./lib/learning-workspace"
 import { localDate } from "./lib/local-date"
-import { AI_ENABLED } from "./lib/host"
+import { AI_ENABLED, IS_PREVIEW } from "./lib/host"
 import { useDesktopWidgets, widgetAtarSettings } from "./lib/widgets"
 import { applyItemLinks, collectLinkRecords, demoteGreens, restoreItems, withStoplightProgress, type ItemLink } from "./lib/stoplight"
 import { applyMistakeAutofills, applyMistakeEdits, applyMistakeFieldMergePlan, type MistakeAutofill, type MistakeEdit, type MistakeFieldMergePlan } from "./lib/mistake-autofill"
@@ -423,7 +423,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
     for (const scope of ["exam", "sac"] as const) void scheduleTimerAlerts(scope, upcoming.filter((alert) => alert.scope === scope))
     return () => timers.forEach(window.clearTimeout)
   }, [data.activeExamTimer, data.activeSacTimer])
-  useRouteUrl(embedded || guide === "tour", view, sheet?.kind === "marking"
+  useRouteUrl(embedded || IS_PREVIEW || guide === "tour", view, sheet?.kind === "marking"
     ? routePath({ view: "exams", id: sheet.attemptId }) + "?marking=1"
     : routePath({ view, subject: chosenSubject ?? selectedSubject, id: recordId }) + routeSearch + (typeof location === "undefined" ? "" : location.hash), consumeBack)
   // Consume one-shot launch links, so a reload lands on the saved page rather than replaying the link.
@@ -462,7 +462,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
     return watchDesktopNotifications(notificationUserId)
   }, [notificationUserId])
   useEffect(() => {
-    if (import.meta.env.VITE_DESKTOP || !("serviceWorker" in navigator)) return
+    if (import.meta.env.VITE_DESKTOP || IS_PREVIEW || !("serviceWorker" in navigator)) return
     const openNotification = (event: MessageEvent) => {
       if (event.data?.type === "focal:push-changed") void resyncPush(true).catch(() => undefined)
       if (event.data?.type !== "focal:notification-click" || event.data.path === "/") return

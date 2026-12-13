@@ -1,0 +1,186 @@
+html:has(.landing) {
+  scroll-padding: 5rem 0 0;
+  scrollbar-gutter: auto;
+  scroll-behavior: smooth;
+}
+
+.landing {
+  --app-font-heading: "Instrument Sans Variable", sans-serif;
+  --primary: #2458dc;
+  --ring: var(--primary);
+  --foreground: #0e203e;
+  --sky: url("./alpine-day.webp");
+  --haze: linear-gradient(#f3faff9c, #fff4 45%, transparent 70%);
+  --panorama: clamp(52rem, 63vw, 65rem);
+  position: relative;
+  isolation: isolate;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--app-font-heading);
+}
+
+.dark .landing {
+  --primary: #9dbbff;
+  --foreground: #f1f5ff;
+  --sky: url("./alpine-night.webp");
+  --haze: linear-gradient(#06123433, #0612344d 40%, transparent 70%);
+}
+
+.landing::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--panorama);
+  z-index: -1;
+  background: var(--haze), var(--sky) center top / cover no-repeat;
+  mask-image: linear-gradient(black 75%, transparent);
+}
+
+.site-header {
+  position: sticky;
+  z-index: 5;
+  top: 0;
+  padding-block: 1.25rem;
+  transition: background-color .16s ease-out, box-shadow .16s ease-out;
+}
+
+.site-width, #preview { width: min(90%, 74rem); margin-inline: auto; }
+.landing .lucide { width: 1.125rem; height: 1.125rem; stroke-width: 1.75; }
+.landing :focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
+
+.site-header[data-solid=true] {
+  background: var(--background);
+  box-shadow: 0 1px var(--border);
+}
+
+#site-nav {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  gap: 2rem;
+  font-size: .9375rem;
+  font-weight: 500;
+}
+
+#site-nav a { padding-block: .5rem; }
+#site-nav a:hover, .site-link:hover { text-decoration: underline; text-underline-offset: .3em; }
+
+.site-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  padding: 0 1.5rem;
+  min-height: 3rem;
+  font-weight: 600;
+  line-height: 1.25;
+  border-radius: .625rem;
+  transition: background-color .16s ease-out, transform .16s ease-out;
+}
+
+.site-button.small { font-size: .9375rem; min-height: 2.5rem; padding-inline: 1rem; }
+.site-button.primary { color: var(--background); background: var(--primary); }
+.site-button.secondary { background: var(--card); box-shadow: inset 0 0 0 1px var(--border); }
+.site-button.small:hover { background: color-mix(in srgb, var(--foreground) 85%, var(--primary)); }
+.site-button.primary:hover { background: color-mix(in srgb, var(--primary) 80%, var(--foreground)); }
+.site-button.secondary:hover { background: color-mix(in srgb, var(--card) 92%, var(--primary)); }
+.site-button:active { transform: scale(.98); }
+
+.landing .hero {
+  padding: clamp(4rem, 6vw, 6rem) 1rem 5rem;
+}
+
+.landing h1, .site-section h2, .site-download h2 {
+  font-size: clamp(2.25rem, 4vw, 3.5rem);
+  line-height: 1.1;
+  letter-spacing: -.035em;
+  font-weight: 500;
+  text-wrap: balance;
+}
+
+.landing h1 { font-size: clamp(4.25rem, 7.65vw, 8.25rem); line-height: 1; font-weight: 600; }
+.landing h1 span { margin-inline-start: .08em; font: 400 1.06em/1 Newsreader, serif; color: #174dbd; }
+.dark .landing h1 span { color: var(--primary); }
+.landing .hero p { font-size: clamp(1.125rem, 1.45vw, 1.375rem); line-height: 1.5; }
+
+#preview { scroll-margin-top: 1.5rem; }
+.demo-window {
+  display: block;
+  width: 100%;
+  height: clamp(30rem, 76svh, 49rem);
+  /* Keep fixed app controls on the same pixel grid as a standalone viewport. */
+  width: round(down, 100%, 1px);
+  height: round(down, clamp(30rem, 76svh, 49rem), 1px);
+  background: var(--card);
+  font-size: .875rem;
+  border-radius: 1rem;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--border), 0 16px 48px -16px #0003;
+}
+.site-section { padding-block: clamp(4rem, 7vw, 6rem); }
+.tool-art {
+  --blue: #3067ed;
+  --ink: #173c97;
+  --gold: #ffce54;
+  --wash: color-mix(in srgb, var(--primary) 15%, var(--card));
+  color: var(--primary);
+  width: 4.5rem;
+  margin-bottom: 1rem;
+}
+.site-link { display: inline-flex; align-items: center; gap: .25rem; color: var(--primary); font-size: .9375rem; font-weight: 500; padding-block: .5rem; }
+.site-download {
+  padding-block: 5rem clamp(12rem, 22vw, 25rem);
+  background: linear-gradient(var(--background), transparent 72%), var(--sky) center bottom / cover no-repeat;
+}
+
+@media (min-width: 116rem) {
+  .landing::before { background-position: center; }
+}
+
+@media (max-width: 74rem) {
+  .landing::before { background-position: 80% 40%; }
+}
+
+@media (max-width: 64rem) {
+  #site-nav { gap: 1.25rem; }
+  .landing { --panorama: 49rem; }
+}
+
+@media (max-width: 47.99rem) {
+  .site-header { padding-block: .75rem; }
+  .site-header > div > a { font-size: 1.375rem; }
+  .site-header .site-button { font-size: .875rem; padding-inline: .75rem; }
+  #site-nav {
+    inset: 100% 0 auto;
+    translate: none;
+    flex-direction: column;
+    gap: .5rem;
+    padding: .5rem 5% 1rem;
+    background: var(--background);
+    box-shadow: 0 8px 16px #0001;
+  }
+  .landing .hero { padding: 3rem 1rem 9rem; }
+  .landing h1 { font-size: clamp(3.5rem, 15vw, 4.5rem); }
+  .landing h1 span { display: block; margin: .125rem 0 0; }
+  .landing .hero p { max-width: 24em; font-size: 1.0625rem; }
+  .landing { --panorama: 55rem; --sky: url("./day-phone.webp"); }
+  .dark .landing { --sky: url("./night-phone.webp"); }
+  .site-button { padding-inline: 1rem; font-size: .9375rem; }
+  .site-download { background: linear-gradient(var(--background), transparent 80%), var(--sky) center 60% / cover no-repeat; }
+}
+
+@media (max-width: 23rem) {
+  .site-header > div > div { gap: .25rem; }
+  .site-header .small svg { display: none; }
+  .site-button { font-size: .875rem; padding-inline: .75rem; }
+  .landing .hero { padding-inline: .5rem; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .landing .hero { animation: rise-in .32s ease-out; }
+  .landing summary .lucide { transition: rotate .16s ease-out; }
+}
+
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(8px); }
+}

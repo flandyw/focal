@@ -1,4 +1,4 @@
-import { StrictMode } from 'react'
+import { type ComponentType, StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ThemeProvider } from 'next-themes'
 import './index.css'
@@ -7,54 +7,92 @@ import { AppErrorBoundary } from './components/error-boundary.tsx'
 import { applyAppearance } from './lib/appearance.ts'
 import App from './App.tsx'
 import { registerPwa, watchForUpdates } from './lib/pwa.ts'
-import { trackKeyboard } from './lib/mobile.ts'
+import { isStandalone, trackKeyboard } from './lib/mobile.ts'
+import { supabase } from './lib/supabase.ts'
+import { IS_PREVIEW } from './lib/host.ts'
 
 if (import.meta.env.VITE_DESKTOP) document.documentElement.dataset.desktop = ''
 
-// Set before the first render so the chosen accent never flashes in from the default.
-applyAppearance()
-if (import.meta.env.VITE_DESKTOP) await import("./lib/desktop")
-else {
-  void registerPwa()
-  watchForUpdates()
-  trackKeyboard()
+async function showHomepage() {
+  if (location.pathname !== '/' || location.search || isStandalone() || !navigator.onLine) return false
+  // Explicit site links are still shareable. Other hashes belong to the app or auth callbacks.
+  if (location.hash) return ['#top', '#preview', '#features', '#faq', '#download'].includes(location.hash)
+
+  // Back from /app should restore the homepage even when the browser evicted it from memory.
+  const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
+  if (navigation?.type === 'back_forward') return true
+
+  // Focal's saved view, guest sessions, onboarding and study data share this prefix.
+  // Check keys only, so returning users can boot without parsing data or waiting on auth.
+  try {
+    if (Object.keys(localStorage).some(key => key.startsWith('examtrack:'))) return false
+  } catch { /* Browser storage may be disabled. */ }
+  if (!supabase) return true
+  const { data, error } = await supabase.auth.getSession()
+  return !data.session && !error
 }
 
-// Reach the database a round trip sooner on the first sync after launch.
-if (import.meta.env.VITE_SUPABASE_URL) {
-  document.head.append(Object.assign(document.createElement('link'), { rel: 'preconnect', href: import.meta.env.VITE_SUPABASE_URL, crossOrigin: 'anonymous' }))
-}
-
-// Match the phone's status bar to the current surface and light/dark theme.
-const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-const syncThemeColor = () => {
-  const background = getComputedStyle(document.documentElement).getPropertyValue('--background').trim()
-  if (themeColor) themeColor.content = background
-  document.documentElement.style.background = background
-  try { localStorage.setItem('focal:boot-background', background) } catch { /* The next launch uses the default. */ }
-}
-syncThemeColor()
-new MutationObserver(syncThemeColor).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-surface'] })
-
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <ThemeProvider attribute="class" defaultTheme="light">
-      <AppErrorBoundary>
-        <App />
-      </AppErrorBoundary>
-    </ThemeProvider>
-  </StrictMode>,
-)
-
-// Give startup and sync time to settle, then warm two common next stops instead of every optional page.
-const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
-if (!connection?.saveData && !/2g|3g/.test(connection?.effectiveType ?? '')) {
-  const pages = Object.values(import.meta.glob(['./components/calendar-page.tsx', './components/study-timer-page.tsx']))
-  const idle = (next: () => void) => 'requestIdleCallback' in window ? requestIdleCallback(next) : setTimeout(next, 500)
-  const warm = () => {
-    if (document.hidden) return
-    const load = pages.shift()
-    if (load) void load().catch(() => undefined).finally(() => idle(warm))
+async function start() {
+  let Website: ComponentType<{ entry: string }> | undefined
+  try {
+    if (!import.meta.env.VITE_DESKTOP && !IS_PREVIEW && await showHomepage()) {
+      Website = (await import('./components/landing-page')).default
+    }
+  } catch {
+    // The app can handle auth recovery and still launch from cache if the site is unreachable.
   }
-  setTimeout(() => idle(warm), 8000)
+  if (Website) {
+    document.documentElement.dataset.surface = 'paper'
+    document.documentElement.dataset.accent = 'blue'
+  } else {
+    applyAppearance()
+  }
+  if (import.meta.env.VITE_DESKTOP) await import("./lib/desktop")
+  else if (!Website && !IS_PREVIEW) {
+    void registerPwa()
+    watchForUpdates()
+    trackKeyboard()
+  }
+
+  // Reach the database a round trip sooner on the first sync after launch.
+  if (!Website && !IS_PREVIEW && import.meta.env.VITE_SUPABASE_URL) {
+    document.head.append(Object.assign(document.createElement('link'), { rel: 'preconnect', href: import.meta.env.VITE_SUPABASE_URL, crossOrigin: 'anonymous' }))
+  }
+
+  // Match the phone's status bar to the current surface and light/dark theme.
+  const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+  const syncThemeColor = () => {
+    const background = getComputedStyle(document.documentElement).getPropertyValue('--background').trim()
+    if (themeColor) themeColor.content = background
+    document.documentElement.style.background = background
+    if (Website) return
+    try { localStorage.setItem('focal:boot-background', background) } catch { /* The next launch uses the default. */ }
+  }
+  syncThemeColor()
+  new MutationObserver(syncThemeColor).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-surface'] })
+
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <ThemeProvider attribute="class" defaultTheme="light">
+        <AppErrorBoundary>
+          {Website ? <Website entry={import.meta.url} /> : <App />}
+        </AppErrorBoundary>
+      </ThemeProvider>
+    </StrictMode>,
+  )
+
+  // Give startup and sync time to settle, then warm two common next stops instead of every optional page.
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
+  if (!Website && !IS_PREVIEW && !connection?.saveData && !/2g|3g/.test(connection?.effectiveType ?? '')) {
+    const pages = Object.values(import.meta.glob(['./components/calendar-page.tsx', './components/study-timer-page.tsx']))
+    const idle = (next: () => void) => 'requestIdleCallback' in window ? requestIdleCallback(next) : setTimeout(next, 500)
+    const warm = () => {
+      if (document.hidden) return
+      const load = pages.shift()
+      if (load) void load().catch(() => undefined).finally(() => idle(warm))
+    }
+    setTimeout(() => idle(warm), 8000)
+  }
 }
+
+void start()

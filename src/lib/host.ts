@@ -1,5 +1,7 @@
 import { toast } from "sonner"
 
+export const IS_PREVIEW = typeof document !== "undefined" && document.documentElement.hasAttribute("data-focal-preview")
+
 // Native hosts supply file dialogs; standalone web keeps browser downloads.
 export const examHost: {
   studySessions?: () => Promise<import("./types").StudySession[]>

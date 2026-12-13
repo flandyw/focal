@@ -130,10 +130,14 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close()
   const requested = event.notification.data?.path
   const path = PATHS.includes(requested) ? requested : "/"
-  const url = new URL(path, self.location.origin).href
+  const url = new URL(path === "/" ? "/app" : path, self.location.origin).href
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true })
-    const ours = windows.filter((client) => new URL(client.url).origin === self.location.origin)
+    // The public homepage doesn't have the app's notification handler.
+    const ours = windows.filter((client) => {
+      const page = new URL(client.url)
+      return page.origin === self.location.origin && (page.pathname !== "/" || page.search)
+    })
     const existing = ours.find((client) => client.focused) ?? ours[0]
     try {
       if (!existing) throw new Error("No open window")

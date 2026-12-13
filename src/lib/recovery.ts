@@ -2,7 +2,7 @@ import { EMPTY_APP_DATA, migrateAppData, type AppData } from "./exam-data"
 import { localDate } from "./local-date"
 import { openIndexedDb, requestResult, transactionDone } from "./outbox"
 import { isDeleted, parseCanonicalStudySession, type CanonicalStudySession } from "./sync/sessionContract"
-import { downloadExamFile } from "./host"
+import { downloadExamFile, IS_PREVIEW } from "./host"
 
 export type RecoveryEntry = {
   id: string
@@ -16,8 +16,10 @@ export type RecoveryEntry = {
 }
 
 const openRecovery = () => openIndexedDb("examtrack-recovery", 1, { entries: { keyPath: "id" } })
+const previewEntries = IS_PREVIEW ? new Map<string, RecoveryEntry>() : null
 
 export async function listRecovery(owner: string): Promise<RecoveryEntry[]> {
+  if (previewEntries) return [...previewEntries.values()].reverse()
   const transaction = (await openRecovery()).transaction("entries", "readonly")
   const entries = await requestResult(transaction.objectStore("entries").getAll() as IDBRequest<RecoveryEntry[]>)
   await transactionDone(transaction)
@@ -41,6 +43,10 @@ export async function saveRecovery(owner: string, kind: RecoveryEntry["kind"], l
     })),
     sessionIds: Object.fromEntries(sessions.map((session) => [session.id, crypto.randomUUID()])),
   }
+  if (previewEntries) {
+    if (!previewEntries.has(entry.id)) previewEntries.set(entry.id, entry)
+    return
+  }
   const transaction = (await openRecovery()).transaction("entries", "readwrite")
   const store = transaction.objectStore("entries")
   const entries = await requestResult(store.getAll() as IDBRequest<RecoveryEntry[]>)
@@ -56,6 +62,10 @@ export async function saveRecovery(owner: string, kind: RecoveryEntry["kind"], l
 }
 
 export async function deleteRecovery(owner: string, id: string): Promise<void> {
+  if (previewEntries) {
+    previewEntries.delete(id)
+    return
+  }
   const transaction = (await openRecovery()).transaction("entries", "readwrite")
   const store = transaction.objectStore("entries")
   const entry = await requestResult(store.get(id) as IDBRequest<RecoveryEntry | undefined>)

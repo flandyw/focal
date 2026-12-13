@@ -136,7 +136,8 @@ function aggregateToAtar(
   aggregate: number,
   reference: AtarAggregateReference,
 ): { atar: number | null; label: string } {
-  const points = reference.points.toSorted((first, second) => first.aggregate - second.aggregate)
+  // The published tables are already ordered by increasing aggregate.
+  const points = reference.points
   const lowest = points[0]
   const highest = points.at(-1)
   if (!lowest || !highest || !Number.isFinite(aggregate)) return { atar: null, label: "—" }

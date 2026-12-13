@@ -40,7 +40,7 @@ export type AtarModel = {
   /** Target minus estimated ATAR; negative once above target. */
   gap: number | null
   aggregateGap: number | null
-  targetPath: { steps: { name: string; points: number }[]; reachable: boolean } | null
+  targetPath: { steps: { id: string; name: string; score: number; points: number }[]; reachable: boolean } | null
   /** ATAR with every Focal estimate at the low/high end of its likely range; null without a Focal range. */
   range: { low: string; high: string; lowAtar: number | null; highAtar: number | null } | null
 }
@@ -131,34 +131,34 @@ export function buildAtarModel({ data, references, scaling, rows, year, target =
   }
 
   const aggregateTarget = targetAggregate(target, year)
-  let targetPath: AtarModel["targetPath"] = null
-  if (target !== null && estimate && (aggregateTarget === null || estimate.aggregate < aggregateTarget)) {
-    const scores = new Map(modelRows.filter((item) => item.study && item.source !== "final" && item.rawScore !== null).map((item) => [item, item.rawScore!]))
+  function findTargetPath(): AtarModel["targetPath"] {
+    if (target === null || !estimate || (aggregateTarget !== null && estimate.aggregate >= aggregateTarget)) return null
+    if (aggregateTarget === null) return { reachable: false, steps: [] }
+    // Raising every study to 50 can switch equivalent studies and invalidate an eligible combination.
+    const adjustable = modelRows.filter((item) => item.source !== "final" && item.rawScore !== null && item.rawScore < 50)
+    const scores = new Map(adjustable.map((item) => [item, item.rawScore!]))
     let aggregate = estimate.aggregate
     // ponytail: greedy may not find the global minimum; upgrade to bounded dynamic programming for an optimal path.
-    while (aggregateTarget !== null && aggregate < aggregateTarget) {
+    while (aggregate < aggregateTarget) {
       let best: { item: AtarModelRow; aggregate: number } | null = null
       for (const [item, score] of scores) {
         if (score >= 50) continue
         const bumped = estimateWithScores(new Map(scores).set(item, score + 1))
         if (bumped && (!best || bumped.aggregate > best.aggregate)) best = { item, aggregate: bumped.aggregate }
       }
-      if (!best) break
+      if (!best) return { reachable: false, steps: [] }
       scores.set(best.item, scores.get(best.item)! + 1)
       aggregate = best.aggregate
     }
-    const reachable = aggregateTarget !== null && aggregate >= aggregateTarget
     // Drop gains the target does not need, such as plateau steps in a study that never counts.
-    if (reachable) for (const [item, score] of scores) {
+    for (const [item, score] of scores) {
       let next = score
       while (next > item.rawScore! && (estimateWithScores(new Map(scores).set(item, next - 1))?.aggregate ?? 0) >= aggregateTarget) next--
       scores.set(item, next)
     }
-    targetPath = {
-      reachable,
-      steps: reachable ? [...scores].flatMap(([item, score]) => score > item.rawScore!
-        ? [{ name: item.study!.studyName, points: score - item.rawScore! }] : []) : [],
-    }
+    const steps = [...scores].flatMap(([item, score]) => score > item.rawScore!
+      ? [{ id: item.row.id, name: item.study!.studyName, score, points: score - item.rawScore! }] : [])
+    return { reachable: true, steps }
   }
   return {
     year,
@@ -169,7 +169,8 @@ export function buildAtarModel({ data, references, scaling, rows, year, target =
     targetAggregate: aggregateTarget,
     gap: target !== null && estimate?.atar != null ? round(target - estimate.atar) : null,
     aggregateGap: aggregateTarget !== null && estimate ? round(aggregateTarget - estimate.aggregate) : null,
-    targetPath,
+    // Only run the search when the suggestions are opened, never on each slider update.
+    get targetPath() { return findTargetPath() },
     range,
   }
 }
@@ -181,7 +182,7 @@ export function buildAtarHistory(input: Omit<Parameters<typeof buildAtarModel>[0
     const atar = item.atarLabel.trim() ? Number(item.atarLabel) : NaN
     return Number.isFinite(timestamp) && item.aggregate !== null ? [{ timestamp, atar: Number.isFinite(atar) ? atar : null, aggregate: item.aggregate, kind: "saved", label: item.atarLabel, name: item.name }] : []
   })
-  const current = buildAtarModel(input)
+  const current = buildAtarModel({ ...input, target: null })
   // Only dates of attempts that count as evidence; excluded attempts would plot as flat "re-estimates".
   const dates = [...new Set(current.rows.flatMap((item) => item.source === "focal" && item.prediction ? item.prediction.evidence.map((evidence) => evidence.attempt.completedAt) : []))].toSorted()
   // shortcut: one full model per practice date (O(dates × rows)); fine for a student's paper count.

@@ -161,6 +161,40 @@ export function isTwoPaperMathematics(subject: string) {
   return /^(general mathematics|mathematical methods|specialist mathematics)$/.test(normaliseScalingStudyName(subject))
 }
 
+function mathsPapers(subject: string) {
+  const general = normaliseScalingStudyName(subject) === "general mathematics"
+  return [
+    { number: 1 as const, label: "Exam 1", weightPercent: general ? 30 : 20 },
+    { number: 2 as const, label: "Exam 2", weightPercent: general ? 30 : 40 },
+  ]
+}
+
+export function mockExamPapers(subject: string, references: AssessmentReference[]) {
+  const exams = references.filter((item) => sameStudy(item.studyName, subject) && /exam/i.test(item.name))
+    .toSorted((a, b) => b.year - a.year)
+  const papers = isTwoPaperMathematics(subject) ? mathsPapers(subject)
+    : [{ number: null, label: "Exam", weightPercent: defaultExamWeight(subject) }]
+  return papers.map((paper) => ({
+    ...paper,
+    reference: exams.find((exam) => paper.number === null || paperNumber(exam.name) === paper.number),
+  }))
+}
+
+export function mockStudyScore(papers: ReturnType<typeof mockExamPapers>, marks: number[], sacMark: number, sacPercentile: number | null) {
+  let combinedZ = 0
+  const examWeight = papers.reduce((sum, paper) => sum + paper.weightPercent, 0) / 100
+  for (const [index, { reference, weightPercent }] of papers.entries()) {
+    const percentile = (mark: number) => reference ? analyseScore(mark * reference.maxScore / 100, reference).percentile : mark
+    const exam = percentile(marks[index])
+    // ponytail: use exam bands as a proxy until moderated SAC distributions are available.
+    const sac = sacPercentile ?? percentile(sacMark)
+    if (exam === null || sac === null) return null
+    const paperZ = examWeight * inverseNormalCdf(exam / 100) + (1 - examWeight) * inverseNormalCdf(sac / 100)
+    combinedZ += paperZ * weightPercent / (100 * examWeight)
+  }
+  return Math.round(clamp(30 + 7 * combinedZ, 0, 50))
+}
+
 export function requiredExamPercentile(target: number, sacPercentile: number | null, examWeightPercent: number) {
   if (!Number.isInteger(target) || target < 20 || target > 50 ||
     !Number.isFinite(examWeightPercent) || examWeightPercent <= 0 || examWeightPercent > 100 ||
@@ -335,11 +369,7 @@ export function predictStudyScore({
   let componentSummaries = [overall]
 
   if (isTwoPaperMathematics(subject)) {
-    const general = normaliseScalingStudyName(subject) === "general mathematics"
-    const definitions = [
-      { number: 1 as const, label: "Exam 1", weightPercent: general ? 30 : 20 },
-      { number: 2 as const, label: "Exam 2", weightPercent: general ? 30 : 40 },
-    ]
+    const definitions = mathsPapers(subject)
     const componentEvidence = definitions.map((definition) => {
       const matched = weightEvidence(linked.filter((item) => item.paper === definition.number))
       const summary = matched.length ? summariseEvidence(matched) : overall

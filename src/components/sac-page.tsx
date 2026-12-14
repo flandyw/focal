@@ -21,7 +21,7 @@ import type { SacTimerSession } from "../lib/ongoing-timers"
 import { useTickingNow } from "../hooks/use-ticking-now"
 import { localDate } from "../lib/local-date"
 import { getSubjectColor } from "../lib/progress-chart-theme"
-import { sameStudySubject, studySubjectId } from "../lib/studySubjects.js"
+import { sameStudySubject, studySubjectId, subjectKey } from "../lib/studySubjects.js"
 
 type SacPageProps = {
   openTimerRequest?: number
@@ -76,15 +76,17 @@ function SacTrend({ records }: { records: SacRecord[] }) {
   // One line per subject: a single line joining Methods to English results reads as a trend that isn't there.
   const { points, keys, config } = useMemo(() => {
     const completed = records.filter(isCompletedSac).toSorted((a, b) => (a.completedAt ?? a.scheduledAt).localeCompare(b.completedAt ?? b.scheduledAt))
-    const ids = [...new Set(completed.map((record) => studySubjectId(record.subject)))]
-    const keyFor = new Map(ids.map((id, index) => [id, `subject${index}`]))
-    const config: ChartConfig = Object.fromEntries(ids.map((id, index) => [`subject${index}`, { label: completed.find((record) => studySubjectId(record.subject) === id)!.subject, color: getSubjectColor(id) }]))
+    // Group as subject scoping does (`sameStudySubject`), so "chemistry" and "Chemistry" share one line.
+    const labels = new Map<string, string>()
+    for (const record of completed) if (!labels.has(subjectKey(record.subject))) labels.set(subjectKey(record.subject), record.subject)
+    const keyFor = new Map([...labels.keys()].map((id, index) => [id, `subject${index}`]))
+    const config: ChartConfig = Object.fromEntries([...labels.values()].map((subject, index) => [`subject${index}`, { label: subject, color: getSubjectColor(studySubjectId(subject)) }]))
     const points = completed.map((record) => ({
       id: record.id,
       timestamp: new Date(`${(record.completedAt ?? record.scheduledAt).slice(0, 10)}T00:00:00`).getTime(),
       date: formatDate(record.completedAt ?? record.scheduledAt),
       percentage: sacPercentage(record)!,
-      [keyFor.get(studySubjectId(record.subject))!]: sacPercentage(record)!,
+      [keyFor.get(subjectKey(record.subject))!]: sacPercentage(record)!,
       subject: record.subject,
       provider: record.provider,
       title: record.title,

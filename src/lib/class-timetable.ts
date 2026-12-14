@@ -1,7 +1,8 @@
 import { localDate } from "./local-date.js"
 import { VCE_SUBJECTS, type SchoolHoliday, type TimetableConfig, type TimetablePeriod } from "./types.js"
-import { getDayLabelForDate, getTimetablePeriodsForDate, resolveTimetableSubject } from "./class-timetable-core.js"
+import { getDayLabelForDate, getTimetablePeriodError, getTimetablePeriodsForDate, isTimetableBreakLabel, parseLocalDate, resolveTimetableSubject } from "./class-timetable-core.js"
 import { normaliseComparisonName } from "./exam-data.js"
+import { calendarDate, escapeCalendarText } from "./timetable.js"
 
 export { getDayLabelForDate }
 export {
@@ -10,6 +11,7 @@ export {
   getNextSchoolDay,
   getTimetablePeriodError,
   isTimetableBreakLabel,
+  parseLocalDate,
   parseTimetableImport,
 } from "./class-timetable-core.js"
 
@@ -49,4 +51,53 @@ export function classPeriodsOn(date: string, config: TimetableConfig | undefined
   const [year, month, day] = date.split("-").map(Number)
   if (!year || !month || !day) return []
   return getTimetablePeriodsForDate(new Date(year, month - 1, day), config)
+}
+
+export function buildClassTimetableCalendar(config: TimetableConfig, from: string, through: string) {
+  const date = parseLocalDate(from)
+  const end = parseLocalDate(through)
+  if (!date || !end || date > end) return null
+  const last = new Date(date)
+  last.setDate(last.getDate() + 364)
+  if (end > last) return null
+
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "")
+  const escape = (value: string) => escapeCalendarText(value.replace(/\r\n?/g, "\n"))
+  const events: string[][] = []
+  for (; date <= end; date.setDate(date.getDate() + 1)) {
+    const day = localDate(date)
+    const occurrences = new Map<string, number>()
+    for (const period of classPeriodsOn(day, config)) {
+      if (isTimetableBreakLabel(period.subject) || isTimetableBreakLabel(period.period) || getTimetablePeriodError(period)) continue
+      const label = period.period.trim()
+      const key = escape(label)
+      const occurrence = (occurrences.get(key) ?? 0) + 1
+      occurrences.set(key, occurrence)
+      const time = (value: string) => `${calendarDate(day)}T${value.replace(":", "")}00`
+      events.push([
+        "BEGIN:VEVENT",
+        // ponytail: periods have no stored ID; use the slot label and distinguish repeated labels by order.
+        `UID:class-${day}-${occurrence}-${key}@focal.local`,
+        `DTSTAMP:${stamp}`,
+        `DTSTART;TZID=Australia/Melbourne:${time(period.startTime)}`,
+        `DTEND;TZID=Australia/Melbourne:${time(period.endTime)}`,
+        `SUMMARY:${escape(periodSubjectName(period).trim() || label)}`,
+        ...(period.location ? [`LOCATION:${escape(period.location)}`] : []),
+        "END:VEVENT",
+      ])
+    }
+  }
+
+  return {
+    count: events.length,
+    calendar: [
+      "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Focal//Class Timetable//EN", "CALSCALE:GREGORIAN",
+      "BEGIN:VTIMEZONE", "TZID:Australia/Melbourne",
+      "BEGIN:STANDARD", "DTSTART:20080406T030000", "TZOFFSETFROM:+1100", "TZOFFSETTO:+1000",
+      "RRULE:FREQ=YEARLY;BYMONTH=4;BYDAY=1SU", "END:STANDARD",
+      "BEGIN:DAYLIGHT", "DTSTART:20081005T020000", "TZOFFSETFROM:+1000", "TZOFFSETTO:+1100",
+      "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=1SU", "END:DAYLIGHT", "END:VTIMEZONE",
+      ...events.flat(), "END:VCALENDAR", "",
+    ].join("\r\n"),
+  }
 }

@@ -604,6 +604,43 @@ export function formatExamTitle(provider: string, examYear: number, subject: str
   return `${provider.trim() || "Other"} ${examYear} ${subject.trim()}`
 }
 
+// Peter J. Acklam's inverse-normal approximation. It is accurate well beyond
+// the precision justified by a VCE study-score estimate.
+export function inverseNormalCdf(probability: number): number {
+  // Published grade bands cannot resolve the extreme tails beyond 0.1% precision.
+  const p = Math.min(0.999, Math.max(0.001, probability))
+  const a = [-39.6968302866538, 220.946098424521, -275.928510446969, 138.357751867269, -30.6647980661472, 2.50662827745924]
+  const b = [-54.4760987982241, 161.585836858041, -155.698979859887, 66.8013118877197, -13.2806815528857]
+  const c = [-0.00778489400243029, -0.322396458041136, -2.40075827716184, -2.54973253934373, 4.37466414146497, 2.93816398269878]
+  const d = [0.00778469570904146, 0.32246712907004, 2.445134137143, 3.75440866190742]
+  const lower = 0.02425
+  const upper = 1 - lower
+
+  if (p < lower) {
+    const q = Math.sqrt(-2 * Math.log(p))
+    return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) /
+      ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1)
+  }
+  if (p > upper) {
+    const q = Math.sqrt(-2 * Math.log(1 - p))
+    return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) /
+      ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1)
+  }
+
+  const q = p - 0.5
+  const r = q * q
+  return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q /
+    (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1)
+}
+
+export function normalPercentile(z: number): number {
+  const x = Math.abs(z)
+  const t = 1 / (1 + 0.2316419 * x)
+  const tail = Math.exp(-x * x / 2) / Math.sqrt(2 * Math.PI) * t *
+    (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))))
+  return Math.min(100, Math.max(0, (z >= 0 ? 1 - tail : tail) * 100))
+}
+
 export type AttemptAnalysis = {
   scaledScore: number
   percentage: number
@@ -634,11 +671,22 @@ export function analyseScore(
   const position = range > 0
     ? Math.min(1, Math.max(0, (scaledScore - (band.minScore ?? 0)) / range))
     : 0.5
-  const percentile = bandPercentage === null
-    ? null
-    : Math.min(100, Math.max(0, lowerPercentage + position * bandPercentage))
+  if (bandPercentage === null) return { grade: band.grade, percentile: null }
 
-  return { grade: band.grade, percentile }
+  // The top band runs to full marks, where almost nobody scores, so spreading its
+  // students evenly understates high marks. Continue the band below's normal-curve
+  // gradient (z per mark) into it instead.
+  const below = ordered[ordered.indexOf(band) - 1]
+  if (band === ordered.at(-1) && below?.percentage && below.minScore !== null && band.minScore !== null && band.minScore > below.minScore) {
+    const bandStartZ = inverseNormalCdf(lowerPercentage / 100)
+    const zPerMark = (bandStartZ - inverseNormalCdf((lowerPercentage - below.percentage) / 100)) / (band.minScore - below.minScore)
+    if (zPerMark > 0) {
+      const percentile = normalPercentile(bandStartZ + Math.max(0, scaledScore - band.minScore) * zPerMark)
+      return { grade: band.grade, percentile: Math.min(100, Math.max(lowerPercentage, percentile)) }
+    }
+  }
+
+  return { grade: band.grade, percentile: Math.min(100, Math.max(0, lowerPercentage + position * bandPercentage)) }
 }
 
 export function analyseAttempt(
@@ -1123,7 +1171,7 @@ function isAlternativeMistakeDeck(value: unknown): value is AlternativeMistakeDe
     typeof value.updatedAt === "string"
 }
 
-function isAtarEstimatorRow(value: unknown): value is AtarEstimatorRow {
+export function isAtarEstimatorRow(value: unknown): value is AtarEstimatorRow {
   if (!isRecord(value)) return false
   return typeof value.id === "string" &&
     typeof value.code === "string" &&

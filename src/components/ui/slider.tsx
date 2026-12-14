@@ -5,6 +5,9 @@ function Slider({
   className,
   defaultValue,
   value,
+  "aria-label": label,
+  "aria-labelledby": labelledBy,
+  "aria-valuetext": valueText,
   min = 0,
   max = 100,
   ...props
@@ -13,7 +16,7 @@ function Slider({
     ? value
     : Array.isArray(defaultValue)
       ? defaultValue
-      : [min, max]
+      : [value ?? defaultValue ?? min]
 
   return (
     <SliderPrimitive.Root
@@ -40,7 +43,11 @@ function Slider({
           <SliderPrimitive.Thumb
             data-slot="slider-thumb"
             key={index}
-            className="relative block size-4 shrink-0 rounded-full border border-ring bg-white ring-ring/30 transition-[color,box-shadow] select-none after:absolute after:-inset-2 pointer-coarse:after:-inset-3.5 hover:ring-2 focus-visible:ring-2 focus-visible:outline-hidden active:ring-3 disabled:pointer-events-none disabled:opacity-50"
+            index={index}
+            aria-label={_values.length === 1 ? label : `${label ?? "Range"} ${index === 0 ? "minimum" : index === _values.length - 1 ? "maximum" : index + 1}`}
+            aria-labelledby={_values.length === 1 ? labelledBy : undefined}
+            aria-valuetext={valueText}
+            className="relative block size-4 shrink-0 rounded-full border border-ring bg-white ring-ring/30 transition-[color,box-shadow] select-none after:absolute after:-inset-2 pointer-coarse:after:-inset-3.5 hover:ring-2 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background active:ring-3 disabled:pointer-events-none disabled:opacity-50"
           />
         ))}
       </SliderPrimitive.Control>

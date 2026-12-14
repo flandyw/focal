@@ -391,6 +391,9 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
 
   const requests = people.filter((person) => person.status === "incoming" || person.status === "outgoing")
   const incoming = requests.filter((person) => person.status === "incoming").length
+  const sharingSummary = profileError ? "Sharing settings are unavailable. Check Profile & sharing before continuing."
+    : profile ? `Friends see your name, status, live sessions, study time and streak. ${profile.share_subjects ? "They also see live subjects and subject totals." : "Subjects are hidden."} ${profile.share_exams ? "Recent scores, paper titles and exam dates are visible." : "Scores, paper titles and exam dates are hidden."} Your email stays private.`
+    : "Checking your sharing settings…"
   const friends = people.filter((person) => person.status === "friend")
   const studying = board.filter(({ person }) => person.studying_since)
   const me = board.find(({ person }) => person.status === "me")
@@ -448,12 +451,18 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
       </div> : null}
 
       {requests.length ? <Panel flush id="friend-requests" title={`Requests${incoming ? ` · ${incoming} to answer` : ""}`}>
+        {incoming > 0 && <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3 text-sm sm:px-5">
+          <p id="friend-sharing-summary" className="min-w-0 flex-1 basis-64 text-pretty">
+            {sharingSummary}
+          </p>
+          <Button variant="outline" size="sm" onClick={() => setDialog("profile")}>Change sharing</Button>
+        </div>}
         <ul className="divide-y">
           {requests.map((person) => <li key={person.user_id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm sm:px-5">
             <PersonAvatar person={person} />
             <span className="min-w-0 flex-1"><span className="block truncate font-medium">{personName(person)}</span><span className="block truncate text-xs text-muted-foreground">@{person.username} · {person.status === "incoming" ? "wants to be friends" : "request sent"}</span></span>
             <div className="flex gap-2">
-              {person.status === "incoming" ? <Button size="sm" disabled={!!pending} aria-label={`Accept ${personName(person)}'s friend request`} onClick={() => void call("friends_accept", { p_user_id: person.user_id }, "Could not accept the request.").then((ok) => { if (ok) toast.success("Friend request accepted") })}>Accept</Button> : null}
+              {person.status === "incoming" ? <Button size="sm" disabled={!!pending || !profile || profileError} aria-describedby="friend-sharing-summary" aria-label={`Accept ${personName(person)}'s friend request`} onClick={() => void call("friends_accept", { p_user_id: person.user_id }, "Could not accept the request.").then((ok) => { if (ok) toast.success("Friend request accepted") })}>Accept</Button> : null}
               <Button size="sm" variant="outline" disabled={!!pending} aria-label={`${person.status === "incoming" ? "Decline" : "Cancel"} ${personName(person)}'s friend request`} onClick={() => void call("friends_remove", { p_user_id: person.user_id }, "Could not update the request.").then((ok) => { if (ok) toast.success(person.status === "incoming" ? "Request declined" : "Request cancelled") })}>{person.status === "incoming" ? "Decline" : "Cancel"}</Button>
               {person.status === "incoming" ? <Button size="sm" variant="ghost" disabled={!!pending} aria-label={`Block ${personName(person)}`} onClick={() => void call("friends_block", { p_user_id: person.user_id }, "Could not block this person.").then((ok) => { if (ok) toast.success("Blocked") })}>Block</Button> : null}
             </div>
@@ -461,7 +470,7 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
         </ul>
       </Panel> : null}
 
-      {userId ? <FriendStudySessions userId={userId} sessions={sessions} friends={friends.map((person) => ({ id: person.user_id, name: personName(person), studying: !!person.studying_since }))} onOpenTimer={onJoin} /> : null}
+      {userId ? <FriendStudySessions userId={userId} sharingSummary={sharingSummary} sessions={sessions} friends={friends.map((person) => ({ id: person.user_id, name: personName(person), studying: !!person.studying_since }))} onOpenTimer={onJoin} /> : null}
       <div className="grid min-w-0 gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="focal-section-title">Overview</h2>

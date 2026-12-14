@@ -1,3 +1,4 @@
+import { formatStudyMinutes } from "../../lib/utils"
 import { useMemo } from "react"
 import { useReducedMotion } from "framer-motion"
 import {
@@ -39,14 +40,6 @@ export function TimeOfDayChart({ data }: TimeOfDayChartProps) {
     return max > 0 ? maxIdx : -1
   }, [data])
 
-  const formatMinutes = (value: number) => {
-    if (value === 0) return "0m"
-    if (value < 60) return `${value}m`
-    const h = Math.floor(value / 60)
-    const m = value % 60
-    return m > 0 ? `${h}h ${m}m` : `${h}h`
-  }
-
   return (
     <section className="h-full rounded-lg border border-border bg-card p-4 sm:p-5">
       <h3 className="focal-section-title mb-4">Study Time of Day</h3>
@@ -65,7 +58,7 @@ export function TimeOfDayChart({ data }: TimeOfDayChartProps) {
               tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
               axisLine={false}
               tickLine={false}
-              tickFormatter={formatMinutes}
+              tickFormatter={formatStudyMinutes}
             />
             <Tooltip
               cursor={{ fill: "var(--muted)", opacity: 0.3 }}
@@ -76,7 +69,7 @@ export function TimeOfDayChart({ data }: TimeOfDayChartProps) {
                 borderRadius: 12,
                 color: "var(--popover-foreground)",
               }}
-              formatter={(value: unknown) => [formatMinutes(Number(value)), "Study time"]}
+              formatter={(value: unknown) => [formatStudyMinutes(Number(value)), "Study time"]}
               labelFormatter={(label) =>
                 typeof label === "string" ? `Hour: ${label}` : "Hour"
               }

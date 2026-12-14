@@ -1,9 +1,25 @@
 import { isPerformanceContext, type PerformanceContext } from "./performance-context.js"
+import { parseISO } from "date-fns"
 import { localDate } from "./local-date.js"
 
 export const SAC_UNITS = [1, 2, 3, 4] as const
 
 export type SacUnit = (typeof SAC_UNITS)[number]
+
+/** Date-only assessments are local calendar dates. Timed entries use the same local day as Calendar. */
+export function sacDay(value: string) {
+  const date = parseISO(value)
+  return Number.isFinite(date.getTime()) ? localDate(date) : ""
+}
+
+export function moveSacDate(day: string, original?: string) {
+  if (!day || !original || !original.includes("T") || !sacDay(original)) return day
+  if (sacDay(original) === day) return original
+  const time = parseISO(original)
+  const date = parseISO(day)
+  time.setFullYear(date.getFullYear(), date.getMonth(), date.getDate())
+  return /(?:Z|[+-]\d{2}:?\d{2})$/.test(original) ? time.toISOString() : day + original.slice(10)
+}
 
 export function isSacUnit(value: unknown): value is SacUnit {
   return typeof value === "number" && SAC_UNITS.includes(value as SacUnit)
@@ -74,7 +90,7 @@ function validNonNegativeNumber(value: unknown) {
 export function validateSac(record: Pick<SacRecord, "subject" | "provider" | "title" | "unit" | "scheduledAt" | "durationMinutes" | "score" | "maxScore" | "weighting">): string | null {
   if (!record.subject.trim() || !record.provider.trim() || !record.title.trim()) return "Subject, school/provider, and SAC title are required."
   if (!isSacUnit(record.unit)) return "Unit must be between 1 and 4."
-  if (!record.scheduledAt) return "SAC date is required."
+  if (!sacDay(record.scheduledAt)) return "SAC date is required."
   if (!Number.isFinite(record.durationMinutes) || record.durationMinutes <= 0) return "Duration must be greater than zero."
   const hasScore = record.score !== undefined
   const hasMaximum = record.maxScore !== undefined
@@ -158,8 +174,8 @@ export function getSacTimerState(nowMs: number, startedAtMs: number, durationMin
 
 export function getUpcomingSacs(records: SacRecord[], today = localDate(new Date())): SacRecord[] {
   return records
-    .filter((record) => !isCompletedSac(record) && record.scheduledAt >= today)
-    .sort((first, second) => first.scheduledAt.localeCompare(second.scheduledAt))
+    .filter((record) => !isCompletedSac(record) && sacDay(record.scheduledAt) >= today)
+    .sort((first, second) => sacDay(first.scheduledAt).localeCompare(sacDay(second.scheduledAt)) || first.scheduledAt.localeCompare(second.scheduledAt))
 }
 
 export function computeSacStats(records: SacRecord[], today = localDate(new Date())): SacStats {
@@ -168,7 +184,7 @@ export function computeSacStats(records: SacRecord[], today = localDate(new Date
   let earliest: SacRecord | undefined, latest: SacRecord | undefined
   for (const record of records) {
     if (!isCompletedSac(record)) {
-      if (record.scheduledAt >= today) upcoming++
+      if (sacDay(record.scheduledAt) >= today) upcoming++
       continue
     }
     completed++

@@ -1,3 +1,4 @@
+import { formatStudyMinutes as duration } from "../lib/utils"
 import { useMemo, useState } from "react"
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react"
 import type { AppData } from "../lib/exam-data"
@@ -11,7 +12,6 @@ import { Checkbox } from "./ui/checkbox"
 import { Field, FieldLabel } from "./ui/field"
 import { Input } from "./ui/input"
 
-const duration = (minutes: number) => minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h${minutes % 60 ? ` ${minutes % 60}m` : ""}`
 // Small gains keep a decimal so a real improvement never reads as "+0".
 const gain = (points: number) => points >= 0.95 ? `+${points.toFixed(0)}` : points >= 0.1 ? `+${points.toFixed(1)}` : "under +0.1"
 
@@ -66,7 +66,7 @@ function WeeklyPlan({ suggestions, onPlan }: { suggestions: TaskDraft[]; onPlan:
         <Field><FieldLabel htmlFor={`weekly-date-${index}`}>Date</FieldLabel><Input id={`weekly-date-${index}`} type="date" required={task.selected} disabled={!task.selected} value={task.plannedFor} onChange={(event) => setTasks((current) => current.map((item, i) => i === index ? { ...item, plannedFor: event.target.value } : item))} /></Field>
         <Field><FieldLabel htmlFor={`weekly-minutes-${index}`}>Minutes</FieldLabel><Input id={`weekly-minutes-${index}`} type="number" min={1} max={1440} required={task.selected} disabled={!task.selected} value={Number.isFinite(task.durationMinutes) ? task.durationMinutes : ""} onChange={(event) => setTasks((current) => current.map((item, i) => i === index ? { ...item, durationMinutes: event.target.valueAsNumber } : item))} /></Field>
       </div>)}
-      <Button className="w-fit" type="submit" disabled={!selected.length || selected.some((task) => !task.title.trim())}>Add {selected.length} task{selected.length === 1 ? "" : "s"} to Calendar</Button>
+      <Button className="w-fit" type="submit" disabled={!selected.length || selected.some((task) => !task.title.trim())}>Preview {selected.length} task{selected.length === 1 ? "" : "s"}</Button>
     </form> : null}
   </div>
 }

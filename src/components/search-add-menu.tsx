@@ -5,9 +5,10 @@ import { Button } from "./ui/button"
 import { Command, CommandList } from "./ui/command"
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog"
 
-export function SearchAddMenu({ open, onOpenChange, placeholder, filter, children }: {
+export function SearchAddMenu({ open, onOpenChange, placeholder, filter, onClosed, children }: {
   open: boolean
   onOpenChange: (open: boolean) => void
+  onClosed?: () => void
   placeholder: string
   filter?: ComponentProps<typeof Command>["filter"]
   children: (query: string) => ReactNode
@@ -16,7 +17,7 @@ export function SearchAddMenu({ open, onOpenChange, placeholder, filter, childre
   const [query, setQuery] = useState("")
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} onOpenChangeComplete={(shown) => { if (!shown) setQuery("") }}>
+    <Dialog open={open} onOpenChange={onOpenChange} onOpenChangeComplete={(shown) => { if (!shown) { setQuery(""); onClosed?.() } }}>
       <DialogContent initialFocus={input} showCloseButton={false} className="max-w-lg gap-0 overflow-hidden p-0 max-sm:h-[80dvh] max-sm:pt-6 max-sm:pb-[env(safe-area-inset-bottom)] sm:top-[calc((100dvh-var(--keyboard-inset))*0.15)] sm:max-h-[calc((100dvh-var(--keyboard-inset))*0.75)] sm:translate-y-0">
         <DialogTitle className="sr-only">{placeholder}</DialogTitle>
         <Command label={placeholder} filter={filter} loop className="min-h-0 rounded-none! p-0">

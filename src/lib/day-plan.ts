@@ -1,6 +1,6 @@
 import { parseISO } from "date-fns"
 import { getMistakeSchedule, type ExamAttempt, type Mistake } from "./exam-data.js"
-import { isCompletedSac, type SacRecord } from "./sac.js"
+import { sacDay, isCompletedSac, type SacRecord } from "./sac.js"
 import { calendarDate, escapeCalendarText, examCalendarEvent, formatExamLabel, getExamEnd, getExamStart, nextCalendarDate, type Timetable, type TimetableEntry } from "./timetable.js"
 import type { LearningWorkspace, StudyTask, StudyTaskStatus } from "./learning-workspace.js"
 import { localDate } from "./local-date.js"
@@ -296,7 +296,7 @@ export function buildDayPlans(dates: string[], data: DayPlanSource, timetable: T
     if (!task.archivedAt) byDate.get(task.plannedFor)?.items.push(taskItem(task))
   }
   for (const record of data.sacRecords) {
-    byDate.get(record.scheduledAt.slice(0, 10))?.items.push(sacItem(record))
+    byDate.get(sacDay(record.scheduledAt))?.items.push(sacItem(record))
   }
   for (const event of data.events ?? []) {
     if (event.deleted_at) continue
@@ -389,7 +389,7 @@ function finishDay(date: string, items: DayItem[], dueMistakes: number): DayPlan
     items,
     ...totals,
     plannedMinutes: Math.round(totals.plannedMinutes),
-    completedMinutes: Math.round(totals.completedMinutes),
+    completedMinutes: totals.completedMinutes < 1 ? totals.completedMinutes : Math.round(totals.completedMinutes),
     totalCount: totals.plannedCount + totals.completedCount,
     dueMistakes,
   }

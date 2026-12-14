@@ -366,6 +366,11 @@ export function MistakeSheet({
     const validationError = validateMistakeDraft(draft, isEditingBatchDraft ? 0 : savedAttachments.length + questionImages.length + (saveImages ? images.length : 0))
     if (validationError) {
       setError(validationError)
+      const field = !draft.question.trim() ? "question"
+        : !draft.questionText.trim() && !savedAttachments.length && !questionImages.length && !(saveImages && images.length) ? "question-text"
+        : !draft.explanation.trim() ? "explanation" : !draft.correction.trim() ? "correction"
+        : !(draft.totalMarks > 0) ? "mistake-total-marks" : "mistake-marks-lost"
+      document.getElementById(field)?.focus()
       return
     }
 
@@ -470,8 +475,9 @@ export function MistakeSheet({
               ) : AI_ENABLED ? (
                 <Field>
                   <Collapsible className="rounded-xl border bg-muted/20 p-4">
-                    <CollapsibleTrigger className="group/trigger flex w-full items-center justify-between text-sm font-semibold"><span>Images & AI assistance <span className="font-normal text-muted-foreground">· optional</span></span><ChevronDown className="size-4 transition-transform group-data-[panel-open]/trigger:rotate-180" /></CollapsibleTrigger>
+                    <CollapsibleTrigger className="group/trigger flex w-full items-center justify-between text-sm font-semibold"><span>Draft with ChatGPT <span className="font-normal text-muted-foreground">· optional</span></span><ChevronDown className="size-4 transition-transform group-data-[panel-open]/trigger:rotate-180" /></CollapsibleTrigger>
                     <CollapsibleContent keepMounted><div className="mt-4 grid gap-4">
+                  <p className="text-sm text-muted-foreground">Connect ChatGPT to send the selected images for a draft. You can keep filling in the fields below without a connection.</p>
                   <FieldLabel htmlFor="mistake-image">Prompt, response, and feedback images</FieldLabel>
                   {!initialMistake ? (
                     <div className="grid grid-cols-2 gap-2 rounded-lg bg-muted p-1">
@@ -502,7 +508,7 @@ export function MistakeSheet({
                       }}
                     />
                     <Button type="button" variant="secondary" disabled={!images.length || analysing || batchDrafts.length > 0 || !auth.isAuthenticated} onClick={() => void analyse()}>
-                      <ScanText />{analysing ? "Analysing…" : importMode === "batch" ? `Import ${images.length > 1 ? `${images.length} ` : ""}questions` : "Fill with AI"}
+                      <ScanText />{analysing ? "Analysing…" : importMode === "batch" ? `Import ${images.length > 1 ? `${images.length} ` : ""}questions` : "Draft with ChatGPT"}
                     </Button>
                   </div>
                   <FieldDescription>{importMode === "batch" ? "Optionally choose a shared exam, then add 2–10 images. Each image becomes a separate mistake in the same order; each can be up to 3 MB and the batch up to 15 MB." : "Optionally choose an exam, then upload one or more related images totalling up to 3 MB. Matching VCAA attempts also include the official exam PDF for context."}</FieldDescription>
@@ -539,44 +545,21 @@ export function MistakeSheet({
                   </Combobox>
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor="question">Question number</FieldLabel>
+                  <FieldLabel htmlFor="question">Question number or name</FieldLabel>
                   <Input id="question" aria-required="true" value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Section B, Question 4 or Essay 1" />
                 </Field>
               </div>
 
               {!selectedAttempt ? <Field>
-                <FieldLabel htmlFor="mistake-subject">Subject</FieldLabel>
+                <FieldLabel htmlFor="mistake-subject">Subject (optional)</FieldLabel>
                 <SubjectCombobox id="mistake-subject" subjects={[...new Set([...(initialSubject ? [initialSubject] : []), ...studies.map((study) => study.studyName), ...attempts.map((attempt) => attempt.subject)])]} preferredSubjects={initialSubject ? [initialSubject] : []} value={subject} onValueChange={(next) => { if (!sameStudySubject(subject, next)) setItemIds([]); setSubject(next) }} allowCustom />
               </Field> : null}
 
-              <div className="grid gap-5 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-                <Field data-invalid={Boolean(marksError) || undefined}>
-                  <FieldLabel htmlFor="mistake-total-marks">Total marks</FieldLabel>
-                  <Input id="mistake-total-marks" type="number" inputMode="decimal" min="0.5" step="any" value={totalMarks || ""} aria-invalid={Boolean(marksError)} aria-describedby={marksError ? "mistake-marks-error" : undefined} onChange={(event) => setTotalMarks(event.target.valueAsNumber)} required />
-                </Field>
-                <Field data-invalid={Boolean(marksError) || undefined}>
-                  <FieldLabel htmlFor="mistake-marks-lost">Marks lost</FieldLabel>
-                  <Input id="mistake-marks-lost" type="number" inputMode="decimal" min="0" step="any" value={Number.isFinite(marksLost) ? marksLost : ""} aria-invalid={Boolean(marksError)} aria-describedby={marksError ? "mistake-marks-error" : undefined} onChange={(event) => setMarksLost(event.target.valueAsNumber)} required />
-                </Field>
-                <Button type="button" variant="outline" disabled={!(totalMarks > 0)} onClick={() => setMarksLost(totalMarks)}>All marks</Button>
-                {marksError ? <FieldError id="mistake-marks-error" className="sm:col-span-3">{marksError}</FieldError> : null}
-              </div>
+              <MarkdownField id="question-text" label="Prompt or task" required={!questionImages.length && !savedAttachments.length && !(saveImages && images.length)} rows={3} value={questionText} onChange={setQuestionText} placeholder="Enter the full question, essay prompt, stimulus task, or practical requirement." hint="Markdown and LaTeX ($x^2$) are supported." />
 
-              <Field>
-                <FieldLabel htmlFor="mistake-difficulty">Difficulty (optional)</FieldLabel>
-                <Select value={difficulty === undefined ? "unrated" : String(difficulty)} onValueChange={(value) => setDifficulty(MISTAKE_DIFFICULTIES.find((rating) => String(rating) === value))}>
-                  <SelectTrigger id="mistake-difficulty" className="w-full"><SelectValue>{difficulty === undefined ? "Unrated" : `${difficulty}/5`}</SelectValue></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="unrated">Unrated</SelectItem>
-                    {MISTAKE_DIFFICULTIES.map((rating) => <SelectItem key={rating} value={String(rating)}>{rating}/5{rating === 1 ? " · Easy" : rating === 5 ? " · Very hard" : ""}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-                <FieldDescription>How difficult this question feels: 1 is easy, 5 is very hard. Separate from your recall rating during reviews.</FieldDescription>
-              </Field>
-
-              <MarkdownField id="question-text" label="Prompt or task" rows={4} value={questionText} onChange={setQuestionText} placeholder="Enter the full question, essay prompt, stimulus task, or practical requirement." hint="Markdown and LaTeX ($x^2$) are supported." />
-
-              {!isEditingBatchDraft ? <Field>
+              {!isEditingBatchDraft && <details open={!!(savedAttachments.length || questionImages.length)} className="grid gap-3">
+                <summary className="cursor-pointer text-sm font-medium">Attach question images {storageUserId ? "(optional)" : "· Sign in to save images"}</summary>
+                <Field className="mt-3">
                 <FieldLabel htmlFor="question-images">Question images <span className="text-muted-foreground">(optional)</span></FieldLabel>
                 <FieldDescription>Add diagrams, screenshots, or multiple pages as part of this question. Up to 5 images, 5 MB each, 20 MB total including saved and retained AI images. Text above is optional when the question is in images.</FieldDescription>
                 <Input id="question-images" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple disabled={!storageUserId || saving || analysing || importMode === "batch"} onChange={async (event) => {
@@ -612,9 +595,30 @@ export function MistakeSheet({
                     </div>
                   ) : null}
 
-              </Field> : null}
+                </Field>
+              </details>}
 
-              <div className="border-t pt-5"><h3 className="focal-section-title">02 · Organise</h3><p className="mt-1 text-sm text-muted-foreground">Add labels to find patterns and build focused practice sets.</p></div>
+              <div className="grid gap-5 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                <Field data-invalid={Boolean(marksError) || undefined}>
+                  <FieldLabel htmlFor="mistake-total-marks">Total marks</FieldLabel>
+                  <Input id="mistake-total-marks" type="number" inputMode="decimal" min="0.5" step="any" value={totalMarks || ""} aria-invalid={Boolean(marksError)} aria-describedby={marksError ? "mistake-marks-error" : undefined} onChange={(event) => setTotalMarks(event.target.valueAsNumber)} required />
+                </Field>
+                <Field data-invalid={Boolean(marksError) || undefined}>
+                  <FieldLabel htmlFor="mistake-marks-lost">Marks lost</FieldLabel>
+                  <Input id="mistake-marks-lost" type="number" inputMode="decimal" min="0" step="any" value={Number.isFinite(marksLost) ? marksLost : ""} aria-invalid={Boolean(marksError)} aria-describedby={marksError ? "mistake-marks-error" : undefined} onChange={(event) => setMarksLost(event.target.valueAsNumber)} required />
+                </Field>
+                <Button type="button" variant="outline" disabled={!(totalMarks > 0)} onClick={() => setMarksLost(totalMarks)}>All marks</Button>
+                {marksError ? <FieldError id="mistake-marks-error" className="sm:col-span-3">{marksError}</FieldError> : null}
+              </div>
+
+              <div className="border-t pt-5"><h3 className="focal-section-title">02 · The takeaway</h3><p className="mt-1 text-sm text-muted-foreground">Write the lesson you want to remember next time.</p></div>
+              <MarkdownField id="explanation" label="What went wrong?" required rows={3} value={explanation} onChange={setExplanation} placeholder="Describe the gap: what was misunderstood, omitted, unsupported, unclear, or done inaccurately?" hint="Describe the error precisely enough to recognise it next time." />
+
+              <MarkdownField id="correction" label="Improved response or method" required rows={3} value={correction} onChange={setCorrection} placeholder="Write the correct idea, evidence, structure, process, or answer you should use next time." />
+
+              <details open={Boolean(initialMistake || isEditingBatchDraft)} className="border-t pt-4">
+                <summary className="cursor-pointer font-medium">Category, topic and difficulty · {category}</summary>
+                <div className="mt-4 grid gap-5">
               <Field>
                 <FieldLabel htmlFor="mistake-category">Category</FieldLabel>
                 <Select value={category} onValueChange={(value) => setCategory(value as MistakeCategory)}>
@@ -640,14 +644,23 @@ export function MistakeSheet({
                 <Field>
                   <FieldLabel htmlFor="mistake-items">Stoplight items <span className="text-muted-foreground">(optional)</span></FieldLabel>
                   <StoplightItemPicker id="mistake-items" items={items} subject={attempts.find((attempt) => attempt.id === selectedAttempt)?.subject ?? subject} value={itemIds} onChange={setItemIds} />
-                  <FieldDescription>Linked automatically with ChatGPT when left empty.</FieldDescription>
+                  <FieldDescription>Pick related skills to see this mistake when you revise them.</FieldDescription>
                 </Field>
               </div>
 
-              <div className="border-t pt-5"><h3 className="focal-section-title">03 · The takeaway</h3><p className="mt-1 text-sm text-muted-foreground">Write the lesson you want to remember next time.</p></div>
-              <MarkdownField id="explanation" label="What went wrong?" required rows={5} value={explanation} onChange={setExplanation} placeholder="Describe the gap: what was misunderstood, omitted, unsupported, unclear, or done inaccurately?" hint="Describe the error precisely enough to recognise it next time." />
-
-              <MarkdownField id="correction" label="Improved response or method" required rows={5} value={correction} onChange={setCorrection} placeholder="Write the correct idea, evidence, structure, process, or answer you should use next time." />
+              <Field>
+                <FieldLabel htmlFor="mistake-difficulty">Difficulty (optional)</FieldLabel>
+                <Select value={difficulty === undefined ? "unrated" : String(difficulty)} onValueChange={(value) => setDifficulty(MISTAKE_DIFFICULTIES.find((rating) => String(rating) === value))}>
+                  <SelectTrigger id="mistake-difficulty" className="w-full"><SelectValue>{difficulty === undefined ? "Unrated" : `${difficulty}/5`}</SelectValue></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="unrated">Unrated</SelectItem>
+                    {MISTAKE_DIFFICULTIES.map((rating) => <SelectItem key={rating} value={String(rating)}>{rating}/5{rating === 1 ? " · Easy" : rating === 5 ? " · Very hard" : ""}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+                <FieldDescription>How difficult this question feels: 1 is easy, 5 is very hard. Separate from your recall rating during reviews.</FieldDescription>
+              </Field>
+                </div>
+              </details>
             </FieldGroup>
           </form>
         )}

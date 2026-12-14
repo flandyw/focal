@@ -6,7 +6,7 @@ import { Button } from "./ui/button"
 const STEPS = [
   { view: "today", target: "goal", label: "Today", title: "Set a daily goal", text: "Choose your study days and a realistic time target. As you finish sessions, the bar on Today fills up.", action: "Set goal" },
   { view: "calendar", target: "event", label: "Calendar", title: "Make room for study", text: "Add a class, deadline or study block. Choose a date to see what else you have on that day.", action: "Add event" },
-  { view: "focus", target: "timer", label: "Study timer", title: "Choose how to study", text: "Use Study for timed blocks with breaks or a free-running clock. Choose Timed paper for exam conditions.", action: "Use timer" },
+  { view: "focus", target: "timer", label: "Study timer", title: "Choose how to study", text: "Start Free study right away, or choose a subject for Pomodoro blocks with breaks. Use Timed paper for exam conditions.", action: "Use timer" },
   { view: "exams", target: "exam", label: "Practice", title: "Learn from a paper", text: "Enter your mark after a practice exam. Save tricky questions in Mistakes and check your results in Progress.", action: "Log exam" },
   { view: "today", target: "task", label: "Today", title: "Plan your next task", text: "Try “Review 5 chemistry questions” for 20 minutes. Press play beside the task to start a session.", action: "Add task" },
 ] as const

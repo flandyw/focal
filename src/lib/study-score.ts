@@ -1,6 +1,8 @@
 import {
   analyseAttempt,
   analyseScore,
+  inverseNormalCdf,
+  normalPercentile,
   findAttemptReferenceById,
   normaliseComparisonName,
   validateAttempt,
@@ -59,43 +61,6 @@ type UnweightedEvidence = Omit<StudyScoreEvidence, "weight">
 
 function clamp(value: number, minimum: number, maximum: number) {
   return Math.min(maximum, Math.max(minimum, value))
-}
-
-// Peter J. Acklam's inverse-normal approximation. It is accurate well beyond
-// the precision justified by a VCE study-score estimate.
-function inverseNormalCdf(probability: number): number {
-  // Published grade bands cannot resolve the extreme tails beyond 0.1% precision.
-  const p = clamp(probability, 0.001, 0.999)
-  const a = [-39.6968302866538, 220.946098424521, -275.928510446969, 138.357751867269, -30.6647980661472, 2.50662827745924]
-  const b = [-54.4760987982241, 161.585836858041, -155.698979859887, 66.8013118877197, -13.2806815528857]
-  const c = [-0.00778489400243029, -0.322396458041136, -2.40075827716184, -2.54973253934373, 4.37466414146497, 2.93816398269878]
-  const d = [0.00778469570904146, 0.32246712907004, 2.445134137143, 3.75440866190742]
-  const lower = 0.02425
-  const upper = 1 - lower
-
-  if (p < lower) {
-    const q = Math.sqrt(-2 * Math.log(p))
-    return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) /
-      ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1)
-  }
-  if (p > upper) {
-    const q = Math.sqrt(-2 * Math.log(1 - p))
-    return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) /
-      ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1)
-  }
-
-  const q = p - 0.5
-  const r = q * q
-  return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q /
-    (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1)
-}
-
-function normalPercentile(z: number): number {
-  const x = Math.abs(z)
-  const t = 1 / (1 + 0.2316419 * x)
-  const tail = Math.exp(-x * x / 2) / Math.sqrt(2 * Math.PI) * t *
-    (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))))
-  return clamp((z >= 0 ? 1 - tail : tail) * 100, 0, 100)
 }
 
 /** One school from public/vcaa-school-results.json (built by `bun run vcaa:schools`). */
@@ -192,7 +157,19 @@ export function mockStudyScore(papers: ReturnType<typeof mockExamPapers>, marks:
     const paperZ = examWeight * inverseNormalCdf(exam / 100) + (1 - examWeight) * inverseNormalCdf(sac / 100)
     combinedZ += paperZ * weightPercent / (100 * examWeight)
   }
-  return Math.round(clamp(30 + 7 * combinedZ, 0, 50))
+  return Math.round(clamp(30 + 7 * combinedZ / sacExamSpread(examWeight), 0, 50))
+}
+
+// shortcut: assumed correlation between a student's moderated SAC and exam results; fit it if paired outcomes become available.
+const SAC_EXAM_CORRELATION = 0.6
+
+/**
+ * Standard deviation of a weighted SAC + exam average in z units. It is below 1
+ * because the parts are correlated, so dividing by it restores the study-score
+ * spread; otherwise consistent students are pulled towards 30.
+ */
+function sacExamSpread(examWeight: number) {
+  return Math.sqrt(examWeight ** 2 + (1 - examWeight) ** 2 + 2 * SAC_EXAM_CORRELATION * examWeight * (1 - examWeight))
 }
 
 export function requiredExamPercentile(target: number, sacPercentile: number | null, examWeightPercent: number) {
@@ -202,7 +179,7 @@ export function requiredExamPercentile(target: number, sacPercentile: number | n
   const examWeight = examWeightPercent / 100
   const targetZ = (target - 30) / 7
   const examZ = sacPercentile === null ? targetZ
-    : (targetZ - inverseNormalCdf(sacPercentile / 100) * (1 - examWeight)) / examWeight
+    : (targetZ * sacExamSpread(examWeight) - inverseNormalCdf(sacPercentile / 100) * (1 - examWeight)) / examWeight
   const percentile = normalPercentile(examZ)
   return { percentile, outOfReach: percentile > 99.9, alreadySecured: percentile < 0.1 }
 }
@@ -416,12 +393,14 @@ export function predictStudyScore({
     ? examPercentile
     : clamp(sacPercentile, 0.1, 99.9)
   const sacWeightPercent = 100 - resolvedExamWeightPercent
-  // shortcut: normal scores approximate GA standardisation; replace with cohort moments and covariance when available.
-  const combinedZ = combinedExamContribution + (hasSac ? inverseNormalCdf(resolvedSacPercentile / 100) : examZ) * sacWeightPercent / 100
+  // shortcut: normal scores approximate GA standardisation; replace with cohort moments when available.
+  // A projected SAC is the exam result itself (correlation 1), so only a real SAC needs restretching.
+  const spread = hasSac ? sacExamSpread(resolvedExamWeightPercent / 100) : 1
+  const combinedZ = (combinedExamContribution + (hasSac ? inverseNormalCdf(resolvedSacPercentile / 100) : examZ) * sacWeightPercent / 100) / spread
   const combinedPercentile = normalPercentile(combinedZ)
   // Projected SACs share the exam's uncertainty; assuming independence would narrow the range artificially.
   const uncertainty = hasSac
-    ? examUncertainty + (0.5 + sacUncertainty) * sacWeightPercent / 100
+    ? (examUncertainty + (0.5 + sacUncertainty) * sacWeightPercent / 100) / spread
     : (resolvedExamWeightPercent > 0 ? examUncertainty / (resolvedExamWeightPercent / 100) : overall.uncertainty) + 0.35 * sacWeightPercent / 100
   const confidence = components.some((item) => item.projected) || overall.effectiveSampleSize < 1.5
     ? "Low"

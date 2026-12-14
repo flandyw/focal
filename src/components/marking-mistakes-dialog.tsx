@@ -3,25 +3,30 @@ import { MISTAKE_CATEGORIES, type ExamAttempt, type Mistake, type MistakeCategor
 import { DiscardChangesDialog } from "./discard-changes-dialog"
 import { Button } from "./ui/button"
 import { Checkbox } from "./ui/checkbox"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./ui/dialog"
 import { Field, FieldError, FieldLabel } from "./ui/field"
 import { NativeSelect, NativeSelectOption } from "./ui/native-select"
 import { Textarea } from "./ui/textarea"
 
 export function MarkingMistakesDialog({ attempt, results, onClose, onSave }: { attempt: ExamAttempt; results: QuestionResult[]; onClose: () => void; onSave: (mistakes: Mistake[]) => void }) {
-  const [initial] = useState(() => results.map((result) => ({ result, selected: true, category: "Other" as MistakeCategory, explanation: result.examinerNote ?? "", correction: "" })))
+  const [initial] = useState(() => results.map((result) => ({ result, selected: false, category: "Other" as MistakeCategory, explanation: result.examinerNote ?? "", correction: "" })))
   const [cards, setCards] = useState(initial)
   const [confirmingClose, setConfirmingClose] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const selected = cards.filter((card) => card.selected)
   // Prefilled examiner notes alone aren't changes worth confirming.
-  function close() { if (JSON.stringify(cards) !== JSON.stringify(initial)) setConfirmingClose(true); else onClose() }
+  function close() { if (cards.some((card, index) => card.correction || card.explanation !== initial[index].explanation || card.category !== initial[index].category)) setConfirmingClose(true); else onClose() }
   return <Dialog open onOpenChange={(open) => { if (!open) close() }}>
-    <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
-      <DialogHeader><DialogTitle>Turn lost marks into revision</DialogTitle><DialogDescription>Your exam is saved. Pick the questions you want to revisit, jot down what went wrong, and add how to fix it next time. Questions you’ve already turned into cards are skipped.</DialogDescription></DialogHeader>
-      <form id="marked-mistakes" className="grid gap-5" onSubmit={(event) => {
+    <DialogContent className="overflow-hidden sm:max-w-2xl">
+      <DialogHeader><DialogTitle>Turn lost marks into revision</DialogTitle><DialogDescription>Your exam is saved. Select missed questions to write revision cards. You can return from the attempt in Practice.</DialogDescription></DialogHeader>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="submit" form="marked-mistakes" disabled={!selected.length}>Create {selected.length || ""} {selected.length === 1 ? "card" : "cards"}</Button>
+        <Button variant="outline" onClick={close}>Later</Button>
+      </div>
+      <form id="marked-mistakes" className="-mx-1 grid min-h-16 gap-3 overflow-y-auto px-1 py-1" onSubmit={(event) => {
         event.preventDefault()
         const timestamp = new Date().toISOString()
+        if (selected.some((card) => !card.explanation.trim() || !card.correction.trim())) return setError("Add an explanation and correction for each selected question.")
         setError(null)
         try { onSave(selected.map(({ result, category, explanation, correction }) => ({
           id: crypto.randomUUID(), attemptId: attempt.id, question: result.label, category,
@@ -43,7 +48,6 @@ export function MarkingMistakesDialog({ attempt, results, onClose, onSave }: { a
         </div>)}
       </form>
       {error ? <FieldError>{error}</FieldError> : null}
-      <DialogFooter><Button variant="ghost" onClick={close}>Skip for now</Button><Button type="submit" form="marked-mistakes" disabled={!selected.length || selected.some((card) => !card.explanation.trim() || !card.correction.trim())}>Save {selected.length} mistake{selected.length === 1 ? "" : "s"}</Button></DialogFooter>
     </DialogContent>
     <DiscardChangesDialog open={confirmingClose} onKeep={() => setConfirmingClose(false)} onDiscard={onClose} />
   </Dialog>

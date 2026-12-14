@@ -1,3 +1,4 @@
+import { formatStudyMinutes } from "../../lib/utils"
 import { useMemo } from "react"
 import { getSubjectColor } from "../../lib/progress-chart-theme"
 import { getSubjectById } from "../../lib/progress-utils"
@@ -48,9 +49,7 @@ export function EfficiencyChart({ data }: EfficiencyChartProps) {
                 </div>
                 <div className="flex shrink-0 items-center gap-3 text-xs text-muted-foreground">
                   <span className="tabular-nums">
-                    {item.minutes < 60
-                      ? `${item.minutes}m`
-                      : `${Math.floor(item.minutes / 60)}h ${item.minutes % 60}m`}
+                    {formatStudyMinutes(item.minutes)}
                   </span>
                   <span className="tabular-nums">
                     {count(item.sessionCount, "session")}
@@ -96,9 +95,7 @@ export function EfficiencyChart({ data }: EfficiencyChartProps) {
         Study efficiency: {data
           .map((d, i) => {
             const name = getSubjectById(d.subjectId)?.name ?? "Unassigned"
-            const h = Math.floor(d.minutes / 60)
-            const m = d.minutes % 60
-            const time = h > 0 ? `${h}h ${m}m` : `${m}m`
+            const time = formatStudyMinutes(d.minutes)
             return `${i > 0 ? "; " : ""}${name} ${time}, ${d.sessionCount} session${d.sessionCount === 1 ? "" : "s"}, confidence ${d.averageConfidence} of 5`
           })
           .join("")}

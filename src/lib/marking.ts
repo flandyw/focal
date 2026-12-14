@@ -2,6 +2,23 @@ import { questionKey, validateQuestionResults, type ExamAttempt, type Mistake, t
 
 export { questionKey }
 
+export function questionTotals(results: QuestionResult[]) {
+  const earned = results.reduce((sum, row) => sum + (row.marksAwarded || 0), 0)
+  const outOf = results.reduce((sum, row) => sum + (row.maxMarks || 0), 0)
+  return { earned: Number(earned.toPrecision(12)), outOf: Number(outOf.toPrecision(12)) }
+}
+
+export function validateBreakdown(results: QuestionResult[], score: number, maximum: number) {
+  const error = validateQuestionResults(results)
+  if (error || !results.length) return error
+  const { earned, outOf } = questionTotals(results)
+  // Partially marked papers can account for at most the marks earned and lost.
+  if (earned - score >= 0.01 || outOf - earned - (maximum - score) >= 0.01) {
+    return `Questions total ${Number(earned.toFixed(2))}/${Number(outOf.toFixed(2))}, which conflicts with ${score}/${maximum}. Correct the marks or choose “Use as overall mark”.`
+  }
+  return null
+}
+
 /** Accept spreadsheet TSV and quoted CSV without treating pasted cells as markup or code. */
 export function parseScoreTable(text: string): QuestionResult[] {
   if (text.length > 200_000) throw new Error("Paste up to 200 KB of scores at a time.")

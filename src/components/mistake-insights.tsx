@@ -5,12 +5,15 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./
 import { Button } from "./ui/button"
 import { Card, CardContent, CardDescription, CardTitle } from "./ui/card"
 import { MarkdownPreview } from "./markdown-preview"
+import { useChatGPT } from "../lib/chatgpt-client"
+import { ChatGPTConnection } from "./chatgpt-connection"
 import { formatChatGPTProgress, type ChatGPTProgress } from "../lib/mistake-ai-core"
 import type { AppData, MistakeInsights as MistakeInsightsData } from "../lib/exam-data"
 
 const MINIMIZED_KEY = "examtrack:mistake-insights-minimized"
 
 export function MistakeInsights({ data, priorityCategory, onSave }: { data: AppData; priorityCategory?: string; onSave: (insights: MistakeInsightsData) => void }) {
+  const { isAuthenticated } = useChatGPT()
   const [minimized, setMinimized] = useState(() => { try { return localStorage.getItem(MINIMIZED_KEY) === "true" } catch { return false } })
   const [running, setRunning] = useState(false)
   const [generatingQuestions, setGeneratingQuestions] = useState(false)
@@ -67,9 +70,11 @@ export function MistakeInsights({ data, priorityCategory, onSave }: { data: AppD
             </div>
           </AccordionTrigger>
           <AccordionContent className="grid gap-4 px-4 pb-4 [&_p:not(:last-child)]:mb-0">
+            <p className="text-xs text-muted-foreground">Analysis and practice questions use your ChatGPT plan. Each request includes all {data.mistakes.length} logged mistakes and their exam details.</p>
+            {!isAuthenticated && <ChatGPTConnection />}
             <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
               {progress ? <p role="status" aria-live="polite" className="text-sm text-muted-foreground tabular-nums">{formatChatGPTProgress(progress)}</p> : null}
-              <Button className="max-sm:w-full sm:ml-auto" variant={insights ? "outline" : "default"} onClick={() => void runAnalysis()} disabled={!data.mistakes.length || running || generatingQuestions}>
+              <Button className="max-sm:w-full sm:ml-auto" variant={insights ? "outline" : "default"} onClick={() => void runAnalysis()} disabled={!isAuthenticated || !data.mistakes.length || running || generatingQuestions}>
                 {insights ? <RefreshCw /> : <NotebookPen />}{running ? "Analysing…" : insights ? "Refresh" : "Analyse mistakes"}
               </Button>
             </div>
@@ -93,7 +98,7 @@ export function MistakeInsights({ data, priorityCategory, onSave }: { data: AppD
           {insights.otherInsights.length ? <div><p className="mb-2 text-sm font-medium">Other patterns</p><ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">{insights.otherInsights.map((item) => <li key={item}>{item}</li>)}</ul></div> : null}
           <div className="rounded-lg bg-muted/40 p-3 text-sm"><span className="font-medium">Next step: </span>{insights.nextStep}</div>
           <div className="flex flex-wrap items-center gap-3">
-            <Button variant="outline" onClick={() => void generateQuestions()} disabled={running || generatingQuestions}>
+            <Button variant="outline" onClick={() => void generateQuestions()} disabled={!isAuthenticated || running || generatingQuestions}>
               <NotebookPen />{generatingQuestions ? "Generating…" : insights.practiceQuestions ? "Regenerate practice questions" : "Generate practice questions"}
             </Button>
             {insights.questionsGeneratedAt ? <span className="text-xs text-muted-foreground">Questions updated {new Date(insights.questionsGeneratedAt).toLocaleString("en-AU", { dateStyle: "medium", timeStyle: "short" })}</span> : null}

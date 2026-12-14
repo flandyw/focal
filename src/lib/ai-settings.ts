@@ -1,14 +1,18 @@
+import { workspaceKey } from "./workspace"
+
 const REASONING_EFFORTS = ["none", "low", "medium", "high", "xhigh", "max"] as const
 
 export type ReasoningEffort = (typeof REASONING_EFFORTS)[number]
 
 export type AISettings = {
   model: string
+  autoLink: boolean
   reasoningEffort: ReasoningEffort
 }
 
 const DEFAULT_AI_SETTINGS: AISettings = {
   model: "auto",
+  autoLink: false,
   reasoningEffort: "medium",
 }
 
@@ -60,6 +64,7 @@ function parseAISettings(value: string | null): AISettings {
     if (!parsed || typeof parsed !== "object") return DEFAULT_AI_SETTINGS
     const settings = parsed as Record<string, unknown>
     return {
+      autoLink: settings.autoLink === true,
       model: typeof settings.model === "string" && settings.model ? settings.model : "auto",
       reasoningEffort: REASONING_EFFORTS.includes(settings.reasoningEffort as ReasoningEffort)
         ? settings.reasoningEffort as ReasoningEffort
@@ -72,7 +77,7 @@ function parseAISettings(value: string | null): AISettings {
 
 export function loadAISettings(): AISettings {
   try {
-    return parseAISettings(localStorage.getItem(STORAGE_KEY))
+    return parseAISettings(localStorage.getItem(workspaceKey(STORAGE_KEY)))
   } catch {
     return DEFAULT_AI_SETTINGS
   }
@@ -80,7 +85,7 @@ export function loadAISettings(): AISettings {
 
 export function saveAISettings(settings: AISettings) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))
+    localStorage.setItem(workspaceKey(STORAGE_KEY), JSON.stringify(settings))
   } catch {
     // Blocked or full storage: the choice still applies for this session.
   }

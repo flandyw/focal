@@ -2,9 +2,10 @@ import "./settings-page.css"
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { useTheme } from "next-themes"
 import { toast } from "sonner"
-import { ArrowDown, ArrowUp, Bell, ChevronLeft, ChevronRight, Cloud, Compass, Download, Eye, EyeOff, GraduationCap, LogOut, Plus, RefreshCw, Trash2, Upload, X } from "lucide-react"
+import { ArrowDown, ArrowUp, Bell, ChevronLeft, ChevronRight, Cloud, Compass, Download, ExternalLink, Eye, EyeOff, GraduationCap, LogOut, Plus, RefreshCw, Trash2, Upload, X } from "lucide-react"
+import { recoveryCounts } from "../lib/recovery"
 import { sameStudySubject } from "../lib/studySubjects"
-import { SETTINGS_SECTIONS, type SettingsSectionId } from "../lib/settings-sections"
+import { COMMANDS, commandScore, SETTINGS_SECTIONS, type CommandId, type SettingsSectionId } from "../lib/settings-sections"
 import { CompletedSubjects, CompletionDialog, type CompletionAction, type SubjectManager } from "./subject-completion"
 import { createChatGPTProvider, useChatGPT, type ChatGPTModel } from "../lib/chatgpt-client"
 import { AI_ENABLED } from "../lib/host"
@@ -35,8 +36,11 @@ const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const satisfies rea
 const EFFORT_LABELS: Record<(typeof EFFORTS)[number], string> = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max" }
 const STRENGTHS = { light: ["Light", 1], balanced: ["Balanced", 1.5], strong: ["Strong", 2] } as const
 
-export function SettingsPage({ sync, manager, onOpenSubject, providers, examDifficulty, onSubjectsChange, onExamDifficultyChange, onExport, onImport, onReplayOnboarding, onStartTour, section, onSection, recovery }: {
+export function SettingsPage({ controlRequest, control, onCommand, sync, manager, onOpenSubject, providers, examDifficulty, onSubjectsChange, onExamDifficultyChange, onExport, onImport, onReplayOnboarding, onStartTour, section, onSection, recovery }: {
   recovery: ReactNode
+  controlRequest: number
+  control: string | null
+  onCommand: (id: CommandId) => void
   section: string | null
   onSection: (id: SettingsSectionId | null) => void
   sync: ReturnType<typeof useSupabaseSync>
@@ -77,7 +81,9 @@ export function SettingsPage({ sync, manager, onOpenSubject, providers, examDiff
     data: "Export, import, restore",
   }
   const [query, setQuery] = useState("")
-  const matches = SETTINGS_SECTIONS.filter((item) => [item.label, item.group, ...item.keywords, summaries[item.id]].join(" ").toLowerCase().includes(query.trim().toLowerCase()))
+  const actions = query.trim() ? COMMANDS.filter((item) => commandScore(item.label, query, item.keywords))
+    .sort((a, b) => commandScore(b.label, query, b.keywords) - commandScore(a.label, query, a.keywords)) : []
+  const matches = SETTINGS_SECTIONS.filter((item) => commandScore(item.label, query, [item.group, ...item.keywords, summaries[item.id]]))
   const active: SettingsSectionId = sync.passwordRecovery ? "account" : SETTINGS_SECTIONS.find((item) => item.id === open)?.id ?? (sync.configured && !signedIn ? "account" : "subjects")
   const showDetail = Boolean(open || sync.passwordRecovery)
   const activeSection = SETTINGS_SECTIONS.find((item) => item.id === active)!
@@ -95,8 +101,17 @@ export function SettingsPage({ sync, manager, onOpenSubject, providers, examDiff
       <PageHeader title="Settings"  />
       <div className="grid gap-6 md:grid-cols-[14rem_minmax(0,1fr)] md:items-start xl:gap-10">
         <nav aria-label="Settings sections" className={`grid min-w-0 gap-5 md:sticky md:top-4 ${showDetail ? "max-md:hidden" : ""}`}>
-          <Input type="search" aria-label="Find a setting" placeholder="Find a setting" value={query} onChange={(event) => setQuery(event.target.value)} />
-          {!matches.length ? <p role="status" className="text-sm text-muted-foreground">No matching settings.</p> : null}
+          <Input type="search" aria-label="Find a setting" placeholder="Find a setting" value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => {
+            if (event.key === "Escape") setQuery("")
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+              if (actions[0]) onCommand(actions[0].id)
+              else if (matches[0]) openSection(matches[0].id)
+            }
+          }} />
+          {actions.length > 0 && <ul className="grid gap-1">{actions.map(({ id, label, icon: Icon }) => (
+            <li key={id}><Button className="h-auto min-h-10 w-full justify-start whitespace-normal text-left" variant="ghost" onClick={() => onCommand(id)}><Icon />{label}</Button></li>
+          ))}</ul>}
+          {!actions.length && !matches.length ? <p role="status" className="text-sm text-muted-foreground">No matching settings.</p> : null}
           {[...new Set(matches.map((item) => item.group))].map((group) => (
             <div key={group} className="grid gap-1.5">
               <h2 className="px-1 text-xs font-medium text-muted-foreground">{group}</h2>
@@ -126,17 +141,20 @@ export function SettingsPage({ sync, manager, onOpenSubject, providers, examDiff
           <header className="mb-6">
             <h2 id="settings-section-title" tabIndex={-1} className="font-heading text-2xl font-semibold tracking-tight outline-none">{activeSection.label}</h2>
           </header>
-          {active === "account" ? <AccountSection sync={sync} syncLabel={syncLabel} /> : null}
+          {active === "account" ? <AccountSection sync={sync} syncLabel={syncLabel} onExport={onExport} /> : null}
           {active === "notifications" ? <Panel description="Choose which alerts reach you and when. Preferences apply to this device."><Group padded><PushSettings key={sync.status === "sign-in-required" ? "signed-out" : sync.user?.id ?? "signed-out"} userId={sync.status === "sign-in-required" ? undefined : sync.user?.id} /></Group></Panel> : null}
           {active === "subjects" ? <SubjectsSection {...{ manager, onOpenSubject, onSubjectsChange }} /> : null}
           {active === "difficulty" ? <DifficultySection difficulty={difficulty} providers={providers} onChange={onExamDifficultyChange} /> : null}
-          {active === "appearance" ? <AppearanceSettings /> : null}
+          {active === "appearance" ? <AppearanceSettings key={`${control}:${controlRequest}`} control={control} /> : null}
           {active === "ai" ? <AISection sync={sync} signedIn={signedIn} /> : null}
           {active === "app" ? <PhoneSection onNotifications={() => openSection("notifications")} /> : null}
           {active === "updates" ? <UpdatesSection /> : null}
           {active === "help" && <Group>
             <Row title="Guided tour" description="Follow five steps or jump straight into a task."><Button onClick={onStartTour}><Compass />Start tour</Button></Row>
             <Row title="Welcome setup" description="Add current subjects and subjects you finished early."><Button variant="outline" onClick={onReplayOnboarding}>Open setup</Button></Row>
+            <Row title="Privacy and terms" description="What Focal collects and the rules for using it.">
+              {[["privacy", "Privacy policy"], ["terms", "Terms of use"]].map(([page, label]) => <Button key={page} nativeButton={false} variant="outline" render={<a href={`${LEGAL_BASE}/legal/${page}.html`} target="_blank" rel="noreferrer" />}>{label}<ExternalLink /></Button>)}
+            </Row>
           </Group>}
           {active === "data" ? <DataSection {...{ onExport, onImport, recovery }} /> : null}
         </section>
@@ -145,16 +163,19 @@ export function SettingsPage({ sync, manager, onOpenSubject, providers, examDiff
   )
 }
 
+// Desktop opens these in the system browser, so it needs the hosted site.
+const LEGAL_BASE = import.meta.env.VITE_DESKTOP ? "https://focal.flandolf.me" : ""
+
 function Panel({ description, children }: { description: string; children?: ReactNode }) {
-  return <div className="grid gap-8"><p className="-mt-4 max-w-[62ch] text-sm text-muted-foreground text-pretty">{description}</p>{children}</div>
+  return <div className="grid min-w-0 grid-cols-1 gap-8"><p className="-mt-4 max-w-[62ch] text-sm text-muted-foreground text-pretty">{description}</p>{children}</div>
 }
 
 /** A titled block of settings; `padded` hosts self-contained components instead of rows. */
 function Group({ title, description, action, padded, children }: { title?: string; description?: string; action?: ReactNode; padded?: boolean; children: ReactNode }) {
   return (
-    <section className="grid gap-2">
+    <section className="grid min-w-0 grid-cols-1 gap-2">
       {title ? (
-        <div className="flex items-end justify-between gap-4 px-1">
+        <div className="flex flex-wrap items-end justify-between gap-3 px-1">
           <div><h3 className="text-sm font-medium">{title}</h3>{description ? <p className="mt-0.5 max-w-[62ch] text-sm text-muted-foreground text-pretty">{description}</p> : null}</div>
           {action}
         </div>
@@ -168,7 +189,7 @@ function Row({ title, description, children }: { title: ReactNode; description?:
   return (
     <div className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
       <div className="min-w-0">
-        <div className="truncate text-sm font-medium">{title}</div>
+        <div className="text-sm font-medium wrap-anywhere">{title}</div>
         {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
       </div>
       {children ? <div className="flex shrink-0 flex-wrap items-center gap-2">{children}</div> : null}
@@ -190,7 +211,12 @@ function swap<T>(list: T[], a: number, b: number) {
   return next
 }
 
-function AccountSection({ sync, syncLabel }: { sync: ReturnType<typeof useSupabaseSync>; syncLabel: string }) {
+function AccountSection({ sync, syncLabel, onExport }: { sync: ReturnType<typeof useSupabaseSync>; syncLabel: string; onExport: () => void }) {
+  const [bringGuest, setBringGuest] = useState(false)
+  const [agreed, setAgreed] = useState(false)
+  const guest = sync.guestData
+  const summary = guest ? Object.entries({ ...recoveryCounts(guest), subjects: guest.subjects.length, timetables: Number(Boolean(guest.classTimetable)), papers: new Set([...guest.trackedExamIds, ...guest.completedExamIds]).size })
+    .filter(([, amount]) => amount).map(([label, amount]) => `${amount} ${amount === 1 ? label.slice(0, -1) : label}`).join(", ") : ""
   const [email, setEmail] = useState(sync.user?.email ?? "")
   const [password, setPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
@@ -229,10 +255,11 @@ function AccountSection({ sync, syncLabel }: { sync: ReturnType<typeof useSupaba
 
   async function create(form: HTMLFormElement | null) {
     if (!form?.reportValidity() || loading) return
-    setLoading("create")
     clear()
+    if (!agreed) return setError("Agree to the terms of use and privacy policy to create an account.")
+    setLoading("create")
     try {
-      if (!await sync.signUp(email.trim(), password)) setMessage("Check your email to confirm your account, then sign in.")
+      if (!await sync.signUp(email.trim(), password, bringGuest)) setMessage("Check your email to confirm your account, then sign in.")
       else setPassword("")
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Could not create the account. Try again.")
@@ -258,11 +285,17 @@ function AccountSection({ sync, syncLabel }: { sync: ReturnType<typeof useSupaba
             <p className="truncate text-sm font-medium">{sync.user.email ?? "Signed in"}</p>
             <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><Cloud className="size-3.5" aria-hidden />{syncLabel}</p>
           </div>
-          <Button variant="outline" onClick={() => { void sync.signOut().catch(() => setError("Could not sign out. Try again.")) }}><LogOut />Sign out</Button>
+          <Button variant="outline" onClick={() => { void sync.signOut().catch((error: unknown) => setError(error instanceof Error ? error.message : "Could not sign out. Try again.")) }}><LogOut />Sign out</Button>
         </div>
       </Group>
       {feedback}
-      <Group title="MCP access" description="Let an AI client such as Claude Code read and change your Focal data. Anyone with a token has full access to your account; revoke it here at any time." padded><McpTokens /></Group>
+      <details className="group">
+        <summary className="cursor-pointer rounded-lg py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring">Advanced integrations · MCP access</summary>
+        <Group padded>
+          <p className="py-3 text-sm text-muted-foreground">A connected AI client can read and change your Focal data. Anyone with a token has full account access. Revoke unused tokens here.</p>
+          <McpTokens />
+        </Group>
+      </details>
     </Panel>
   )
 
@@ -283,10 +316,22 @@ function AccountSection({ sync, syncLabel }: { sync: ReturnType<typeof useSupaba
             {recovering ? <FieldDescription>Use at least 6 characters.</FieldDescription> : null}
           </Field> : null}
           {recovering ? <Field><FieldLabel htmlFor="account-confirm-password">Confirm new password</FieldLabel><Input id="account-confirm-password" name="confirm-password" type={showPassword ? "text" : "password"} autoComplete="new-password" minLength={6} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required /></Field> : null}
+          {summary && !resetting && !recovering && <fieldset className="grid gap-2 rounded-lg border p-3 text-sm" disabled={Boolean(loading)}>
+            <legend className="px-1 font-medium">Guest work on this device</legend>
+            <p>{summary}</p>
+            <label className="flex items-center gap-2"><input type="radio" name="guest" checked={!bringGuest} onChange={() => setBringGuest(false)} />Leave on this device</label>
+            <label className="flex items-center gap-2"><input type="radio" name="guest" checked={bringGuest} onChange={() => setBringGuest(true)} />Bring a copy when creating an account</label>
+            <p className="text-xs text-muted-foreground">The original stays visible to guests here. Signing in to an existing account keeps work separate. Study sessions and live timers stay on this device.</p>
+            <Button type="button" variant="outline" size="sm" className="w-fit" onClick={onExport}><Download />Export guest data</Button>
+          </fieldset>}
+          {!recovering && !resetting ? <label className="flex items-start gap-2 text-sm text-muted-foreground">
+            <input type="checkbox" className="mt-1" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />
+            <span>New accounts: I agree to the <a className="text-foreground underline underline-offset-2" href={`${LEGAL_BASE}/legal/terms.html`} target="_blank" rel="noreferrer">terms of use</a> and <a className="text-foreground underline underline-offset-2" href={`${LEGAL_BASE}/legal/privacy.html`} target="_blank" rel="noreferrer">privacy policy</a>.</span>
+          </label> : null}
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={Boolean(loading)}>{loading && loading !== "create" ? <VortexAngularSpinLoader dotSize={2} gap={1} /> : <Cloud />}{recovering ? loading === "update" ? "Updating password…" : "Update password" : resetting ? loading === "reset" ? "Sending link…" : "Send reset link" : loading === "sign-in" ? "Signing in…" : "Sign in"}</Button>
             {!recovering && !resetting
-              ? <Button type="button" variant="outline" disabled={Boolean(loading)} onClick={(event) => void create(event.currentTarget.form)}>{loading === "create" ? <><VortexAngularSpinLoader dotSize={2} gap={1} />Creating account…</> : "Create account"}</Button>
+              ? <Button type="button" variant="outline" disabled={Boolean(loading) || !!sync.user} onClick={(event) => void create(event.currentTarget.form)}>{loading === "create" ? <><VortexAngularSpinLoader dotSize={2} gap={1} />Creating account…</> : "Create account"}</Button>
               : <Button type="button" variant="outline" disabled={Boolean(loading)} onClick={() => { sync.finishPasswordRecovery(); setResetRequested(false); setPassword(""); setConfirmPassword(""); clear() }}>Cancel</Button>}
           </div>
           {!recovering && !resetting ? <Button type="button" variant="link" className="w-fit px-0" disabled={Boolean(loading)} onClick={() => { setResetRequested(true); setPassword(""); setShowPassword(false); clear() }}>Forgot password?</Button> : null}
@@ -388,7 +433,7 @@ function DifficultySection({ difficulty, providers, onChange }: { difficulty: Ex
       </Group>
 
       <Group title="Provider ranking" description="Hardest first." action={
-        <div role="group" aria-label="Ranking presets" className="flex shrink-0 gap-1">
+        <div role="group" aria-label="Ranking presets" className="flex flex-wrap gap-1">
           <Button size="sm" variant="outline" disabled={off || order.join("|") === DEFAULT_PROVIDER_DIFFICULTY.join("|")} onClick={() => set({ providerOrder: [...DEFAULT_PROVIDER_DIFFICULTY] })}>General preset</Button>
           <Button size="sm" variant="outline" disabled={off || order.join("|") === MATHEMATICS_PROVIDER_DIFFICULTY.join("|")} onClick={() => set({ providerOrder: [...MATHEMATICS_PROVIDER_DIFFICULTY] })}>Maths preset</Button>
         </div>
@@ -396,9 +441,9 @@ function DifficultySection({ difficulty, providers, onChange }: { difficulty: Ex
         {order.map((name, index) => {
           const adjustment = Math.max(-8, Math.min(8, (baseline - index) * STRENGTHS[difficulty.strength][1]))
           return (
-            <div key={name} className={`flex items-center gap-1.5 py-1.5 pr-2 pl-3 sm:gap-2 sm:pl-4 ${name === "VCAA" ? "bg-muted" : ""}`}>
+            <div key={name} className={`flex flex-wrap items-center gap-1.5 py-1.5 pr-2 pl-3 sm:gap-2 sm:pl-4 ${name === "VCAA" ? "bg-muted" : ""}`}>
               <span className="w-5 shrink-0 text-sm tabular-nums text-muted-foreground">{index + 1}</span>
-              <span className="min-w-0 flex-1 wrap-anywhere text-sm font-medium">{name}</span>
+              <span className="min-w-0 flex-1 basis-24 wrap-anywhere text-sm font-medium" title={name}>{name}</span>
               {name === "VCAA" ? <Badge variant="secondary" className="shrink-0">Baseline</Badge> : (
                 <span className={`w-14 shrink-0 text-right text-xs tabular-nums ${!off && adjustment > 0 ? "text-primary" : "text-muted-foreground"}`}>{off ? "—" : `${adjustment > 0 ? "+" : ""}${adjustment} pts`}</span>
               )}
@@ -435,7 +480,7 @@ function AISection({ sync, signedIn }: { sync: ReturnType<typeof useSupabaseSync
       <Group title="Vercel AI Gateway" padded>
         {user ? <GatewaySettings key={user.id} userId={user.id} /> : <p className="py-4 text-sm text-muted-foreground">Sign in under Account to save your Gateway API key.</p>}
       </Group>
-      {user ? <Group title="AI overviews" description="Short reads of your data with suggested next steps, cached so they cost a few cents a month." padded><AIOverviewSettings key={user.id} userId={user.id} /></Group> : null}
+      {user ? <Group title="AI overviews" description="Optional summaries and next steps. Usage is billed through your Gateway account." padded><AIOverviewSettings key={user.id} userId={user.id} /></Group> : null}
       {AI_ENABLED ? <ChatGPTGroup /> : null}
     </Panel>
   )
@@ -465,17 +510,20 @@ function ChatGPTGroup() {
   const save = (next: AISettings) => { setSettings(next); saveAISettings(next) }
 
   return (
-    <Group title="ChatGPT" description="Fill with AI uses the connected account's ChatGPT plan." action={auth.isAuthenticated ? <Button size="sm" variant="ghost" disabled={loading} onClick={() => void refresh()}>{loading ? <VortexAngularSpinLoader dotSize={2} gap={1} /> : <RefreshCw />}Refresh models</Button> : null}>
+    <Group title="ChatGPT" description="Draft with ChatGPT uses your connected ChatGPT account. You can always enter work by hand." action={auth.isAuthenticated ? <Button size="sm" variant="ghost" disabled={loading} onClick={() => void refresh()}>{loading ? <VortexAngularSpinLoader dotSize={2} gap={1} /> : <RefreshCw />}Refresh models</Button> : null}>
       <div className="px-4 py-3"><ChatGPTConnection /></div>
+      <Row title="Link skills automatically" description="Send new mistakes, question details and relevant skills to ChatGPT to suggest links when you save. You can also link by hand.">
+        <Switch aria-label="Link skills automatically" disabled={!auth.isAuthenticated && !settings.autoLink} checked={settings.autoLink} onCheckedChange={(autoLink) => save({ ...settings, autoLink })} />
+      </Row>
       {model ? <>
         <Row title="Model" description="Access depends on your plan. Saved on this device.">
-          <Select items={Object.fromEntries(available.map((item) => [item.slug, item.displayName]))} value={model} onValueChange={(slug) => { if (slug) save({ model: slug, reasoningEffort: effort }) }}>
+          <Select items={Object.fromEntries(available.map((item) => [item.slug, item.displayName]))} value={model} onValueChange={(slug) => { if (slug) save({ ...settings, model: slug, reasoningEffort: effort }) }}>
             <SelectTrigger aria-label="Model" className="w-56"><SelectValue /></SelectTrigger>
             <SelectContent>{available.map((item) => <SelectItem key={item.slug} value={item.slug}>{item.displayName}</SelectItem>)}</SelectContent>
           </Select>
         </Row>
         <Row title="Reasoning" description="Higher levels take longer.">
-          <Segmented label="Reasoning level" value={effort} options={EFFORTS.map((item) => [item, EFFORT_LABELS[item]])} onChange={(reasoningEffort) => save({ model, reasoningEffort })} />
+          <Segmented label="Reasoning level" value={effort} options={EFFORTS.map((item) => [item, EFFORT_LABELS[item]])} onChange={(reasoningEffort) => save({ ...settings, model, reasoningEffort })} />
         </Row>
       </> : null}
       {error ? <p role="alert" className="px-4 py-3 text-sm text-destructive">{error}</p> : null}
@@ -495,7 +543,7 @@ function PhoneSection({ onNotifications }: { onNotifications: () => void }) {
       <Group>
         <Row title="Study reminders" description="Push reminders need the Home Screen app on iOS 16.4 or later."><Button variant="outline" onClick={onNotifications}><Bell />Notifications</Button></Row>
       </Group>
-      <p className="max-w-[62ch] px-1 text-xs text-muted-foreground">Saved study data stays in this browser. Sign in to carry it across devices and app installations.</p>
+      <p className="max-w-[62ch] px-1 text-xs text-muted-foreground">Guest work stays in this browser. Only work saved to your account follows you to another device.</p>
     </Panel>
   )
 }

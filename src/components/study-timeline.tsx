@@ -233,10 +233,10 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
   const study = blocks.filter((block) => block.tone !== "class" && block.tone !== "event")
   const contextRows = pack(context.filter((block) => block.end > 0))
   const studyRows = pack(study)
-  const studied = useMemo(() => Math.round(daySessions.reduce((sum, session) => {
+  const studied = useMemo(() => daySessions.reduce((sum, session) => {
     const projected = sessionItem(session, date, nowMs)
     return sum + (projected?.item.kind === "session" && projected.item.done ? projected.item.minutes : 0)
-  }, 0)), [daySessions, date, nowMs])
+  }, 0), [daySessions, date, nowMs])
   // A planned block whose time has gone by without being ticked off.
   const missed = (block: Block) => block.tone === "todo" && block.end <= now
   const minutesOf = (items: Block[]) => Math.round(items.reduce((sum, block) => sum + block.end - block.start, 0))
@@ -555,7 +555,7 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
   async function split(block: Block, cut: number) {
     const session = block.session
     if (!session?.subject_id || !splittable(block) || busy) return
-    if (cut - block.start < SNAP || block.end - cut < SNAP) return void toast.error(`Cut at least ${SNAP} minute from either end.`)
+    if (!Number.isFinite(cut) || cut - block.start < SNAP || block.end - cut < SNAP) return void toast.error(`Cut at least ${SNAP} minute from either end.`)
     const rest = { title: session.title, ...copiedSubjects(block, isoAt(date, cut), isoAt(date, block.end)), start: isoAt(date, cut), end: isoAt(date, block.end) }
     let created = false
     setBusy(true)
@@ -822,7 +822,7 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
         <div className="flex flex-wrap items-center gap-1.5">
           <div aria-label="Tool" className="flex items-center gap-0.5 rounded-md border p-0.5" role="group">
             <Button aria-pressed={!razor && !selecting} disabled={busy || adjust !== null} onClick={() => selectionMode(false)} size="icon-xs" title="Select (V)" variant={razor || selecting ? "ghost" : "secondary"}><MousePointer2 /><span className="sr-only">Select tool</span></Button>
-            <Button aria-pressed={razor} disabled={busy || adjust !== null} onClick={() => { selectionMode(false); setRazor(true) }} size="icon-xs" title="Razor: split a study block (C)" variant={razor ? "secondary" : "ghost"}><Scissors /><span className="sr-only">Razor tool</span></Button>
+            <Button aria-pressed={razor} disabled={busy || adjust !== null} onClick={() => { selectionMode(false); setRazor(true) }} size="icon-xs" title="Split a study block (C)" variant={razor ? "secondary" : "ghost"}><Scissors /><span className="sr-only">Split study block</span></Button>
             <Button aria-pressed={selecting} disabled={busy || adjust !== null} onClick={() => selectionMode(!selecting)} size="xs" title="Select sessions to merge" variant={selecting ? "secondary" : "ghost"}><CheckCheck />Merge</Button>
           </div>
           <div aria-label="Zoom" className="flex items-center gap-0.5 rounded-md border p-0.5" role="group">
@@ -1071,7 +1071,15 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
               {picked.event && onOpenEvent ? <Button onClick={() => onOpenEvent(picked.event!)} size="xs" variant="outline">Edit</Button> : null}
               {picked.period && onOpenClass ? <Button onClick={onOpenClass} size="xs" variant="outline">Edit timetable</Button> : null}
               {picked.session && missed(picked) && movable(picked) ? <Button disabled={adjust !== null} onClick={() => restart(picked)} size="xs" variant="outline"><RotateCcw />Move to now</Button> : null}
-              {splittable(picked) ? <Button disabled={busy} onClick={() => split(picked, splitPoint(picked))} size="xs" title={isToday && now > picked.start && now < picked.end ? "Split at the current time" : "Split in half"} variant="ghost"><Scissors />Split</Button> : null}
+              {splittable(picked) && picked.end - picked.start >= 2 * SNAP && <form key={picked.key} className="flex flex-wrap items-center gap-1.5" onSubmit={(event) => {
+                event.preventDefault()
+                const cut = new FormData(event.currentTarget).get("cut")
+                if (typeof cut === "string") void split(picked, parseHhmm(cut))
+              }}>
+                <Label htmlFor={`split-${picked.key}`} className="text-xs">Split at</Label>
+                <Input id={`split-${picked.key}`} className="h-8 w-auto" type="time" name="cut" min={hhmm(Math.ceil(picked.start + SNAP))} max={hhmm(Math.floor(picked.end - SNAP))} defaultValue={hhmm(splitPoint(picked))} required />
+                <Button type="submit" disabled={busy} size="xs" variant="outline"><Scissors />Split</Button>
+              </form>}
               {picked.session?.subject_id ? <Button onClick={() => repeatTomorrow(picked)} size="xs" variant="ghost"><CalendarPlus />Repeat tomorrow</Button> : null}
               <Button onClick={() => zoomTo(picked)} size="xs" variant="ghost"><ZoomIn />Zoom</Button>
               {picked.session && picked.tone !== "live" ? (

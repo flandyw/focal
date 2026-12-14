@@ -1,6 +1,5 @@
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react"
-import { Pin, PinOff, Sun, ArrowUpRight, Calculator, LayoutGrid, MoreHorizontal, FileText, BookOpen, CalendarDays, CalendarRange, ChartColumn, ChartNoAxesCombined, ChevronDown, CircleUserRound, GraduationCap, Layers, Library, ListChecks, Plus, Search, Settings2, Target, Timer, TrendingUp, Users, UsersRound } from "lucide-react"
-import { IS_PREVIEW } from "../lib/host"
+import { Pin, PinOff, Sun, ArrowUpRight, Calculator, LayoutGrid, MoreHorizontal, FileText, BookOpen, CalendarDays, CalendarRange, ChartColumn, ChartNoAxesCombined, ChevronDown, CircleUserRound, Globe, GraduationCap, Layers, Library, ListChecks, Plus, Search, Settings2, Target, Timer, TrendingUp, Users, UsersRound } from "lucide-react"
 import { toast } from "sonner"
 import { motion } from "framer-motion"
 import { Button } from "./ui/button"
@@ -33,6 +32,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { useSidebar } from "../hooks/use-sidebar"
 import type { CommandId } from "../lib/settings-sections"
 import type { AppView } from "../lib/app-view"
+import { IS_PREVIEW } from "../lib/host"
 import { NAVIGATION_GROUPS, SETTINGS_ITEM } from "../lib/navigation"
 import type { useStudySessionSync } from "../lib/study-session-sync"
 import { isPaused, isRunning } from "../lib/sync/sessionContract"
@@ -340,6 +340,17 @@ export function AppSidebar({
       <SidebarFooter className="gap-1 border-t border-sidebar-border p-3 group-data-[collapsible=icon]:p-2">
         <SharedSessions sessions={sessions} onControl={onControlSession} />
         <SidebarMenu>
+          {!IS_PREVIEW && <SidebarMenuItem>
+            <SidebarMenuButton
+              render={<a href={import.meta.env.VITE_DESKTOP ? "https://focal.flandolf.me/#top" : "/#top"} target="_blank" rel="noopener noreferrer" />}
+              tooltip="Focal website"
+              className="h-9 gap-2.5 px-3"
+            >
+              <Globe aria-hidden className="size-[1.125rem]! opacity-90" strokeWidth={1.5} />
+              <span>Focal website<span className="sr-only"> (opens in a new tab)</span></span>
+              <ArrowUpRight aria-hidden className="ml-auto size-3.5! opacity-50 group-data-[collapsible=icon]:hidden" />
+            </SidebarMenuButton>
+          </SidebarMenuItem>}
           <SidebarMenuItem>
             <SidebarMenuButton tooltip="Settings" data-tour="settings" className="relative isolate h-9 gap-2.5 rounded-md px-3 data-active:bg-transparent" isActive={view === "settings"} aria-current={view === "settings" ? "page" : undefined} onClick={() => navigate("settings")}>
               {navHighlight(view === "settings")}

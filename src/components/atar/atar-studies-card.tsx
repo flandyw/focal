@@ -1,20 +1,25 @@
-import { Info, Lock, LockOpen, Plus, X } from "lucide-react"
+import { useState } from "react"
+import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
+import { Calculator, Info, Lock, LockOpen, Plus, X } from "lucide-react"
 import { Button } from "../ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card"
 import { Input } from "../ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover"
 import { SubjectCombobox } from "../subject-combobox"
-import type { AtarEstimatorRow } from "../../lib/exam-data"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog"
+import { mockExamPapers, mockStudyScore, sacPercentileFromRank } from "../../lib/study-score"
+import type { AssessmentReference, AtarEstimatorRow } from "../../lib/exam-data"
 import type { AtarModel, AtarModelRow } from "../../lib/atar-model"
 import type { ScalingReference } from "../../lib/scaling"
 
 // Measure the space inside the card, accounting for the sidebar and reading width.
 const columns = "@[34rem]:grid-cols-[minmax(12rem,1.25fr)_minmax(8rem,1fr)_5rem_4rem_2rem]"
 
-export function AtarStudiesCard({ model, showEstimate, studies, subjects, unscaledSubjects, onUpdate, onLock, onAdd, onRemove, onLogPractice }: {
+export function AtarStudiesCard({ references, model, showEstimate, studies, subjects, unscaledSubjects, onUpdate, onLock, onAdd, onRemove, onLogPractice }: {
   model: AtarModel
   showEstimate: boolean
   studies: ScalingReference[]
+  references: AssessmentReference[]
   subjects: string[]
   unscaledSubjects: string[]
   onUpdate: (id: string, patch: Partial<AtarEstimatorRow>) => void
@@ -40,6 +45,7 @@ export function AtarStudiesCard({ model, showEstimate, studies, subjects, unscal
           {rows.toSorted((a, b) => Number(a.completedYear !== undefined) - Number(b.completedYear !== undefined)).map((item) => (
             <StudyRow
               key={item.row.id}
+              references={references}
               item={item}
               options={studies.filter((study) => study.code === item.row.code || !selected.has(study.code)).map((study) => study.studyName)}
               subjects={subjects}
@@ -59,9 +65,10 @@ export function AtarStudiesCard({ model, showEstimate, studies, subjects, unscal
   )
 }
 
-function StudyRow({ item, options, subjects, onUpdate, onLock, onStudy, onRemove, onLogPractice }: {
+function StudyRow({ references, item, options, subjects, onUpdate, onLock, onStudy, onRemove, onLogPractice }: {
   item: AtarModelRow
   options: string[]
+  references: AssessmentReference[]
   subjects: string[]
   onUpdate: (patch: Partial<AtarEstimatorRow>) => void
   onLock: (score: number | null) => void
@@ -91,6 +98,7 @@ function StudyRow({ item, options, subjects, onUpdate, onLock, onStudy, onRemove
                 <Button key={label} size="xs" variant="ghost" className="text-muted-foreground aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-xs" aria-pressed={row.usePrediction === (label === "Focal")} onClick={() => onUpdate({ usePrediction: label === "Focal" })}>{label}</Button>
               ))}
             </div>
+            {study && <MockScore key={study.code} subject={name} references={references} onApply={manual} />}
             {row.usePrediction && study ? <PracticeDetails item={item} onLogPractice={onLogPractice} /> : null}
             {completedYear !== undefined && !row.usePrediction && rawScore !== null ? (
               <Button size="sm" variant="outline" aria-label={`Lock in ${rawScore} as the final study score for ${name} across all scenarios`} onClick={() => onLock(rawScore)}><Lock />Lock in</Button>
@@ -157,5 +165,85 @@ function PracticeDetails({ item, onLogPractice }: { item: AtarModelRow; onLogPra
         <Button variant="outline" size="sm" onClick={onLogPractice}>Log practice</Button>
       </PopoverContent>
     </Popover>
+  )
+}
+
+function MockScore({ subject, references, onApply }: {
+  subject: string
+  references: AssessmentReference[]
+  onApply: (raw: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [byRank, setByRank] = useState(false)
+  const [values, setValues] = useState<Record<string, string>>({})
+  const papers = open ? mockExamPapers(subject, references) : []
+  const hasBands = papers.every((paper) => paper.reference)
+  const examWeight = papers.reduce((sum, paper) => sum + paper.weightPercent, 0)
+  const rank = sacPercentileFromRank(Number(values.rank), Number(values.size), Number(values.median || 30))
+  const invalidRank = byRank && values.rank && values.size && rank === null
+  const marks = papers.map((paper) => Number(values[paper.label] || NaN))
+  const sac = Number(values.sac || NaN)
+  const percent = (value: number) => value >= 0 && value <= 100
+  const valid = marks.every(percent) && (byRank ? rank !== null && (!values.median || (Number(values.median) >= 0 && Number(values.median) <= 50)) : percent(sac))
+  const score = open && valid ? mockStudyScore(papers, marks, sac, byRank ? rank : hasBands ? null : sac) : null
+
+  function field(key: string, label: string, min = 0, max?: number, step: number | "any" = "any") {
+    return (
+      <label key={key} className="grid min-w-0 gap-1.5 text-sm font-medium">
+        {label}
+        <Input type="number" inputMode={step === 1 ? "numeric" : "decimal"} min={min} max={max} step={step}
+          required={key !== "median"} placeholder={key === "median" ? "30" : undefined}
+          value={values[key] ?? ""} onChange={(event) => setValues({ ...values, [key]: event.target.value })} />
+      </label>
+    )
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogPrimitive.Trigger render={<Button size="xs" variant="outline" />} aria-label={`Mock score for ${subject}`}><Calculator />Mock score</DialogPrimitive.Trigger>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Mock study score</DialogTitle>
+          <DialogDescription>{subject} · Try hypothetical results without logging practice.</DialogDescription>
+        </DialogHeader>
+        <form className="grid gap-4" onSubmit={(event) => {
+          event.preventDefault()
+          if (score === null || score < 20) return
+          onApply(String(score))
+          setOpen(false)
+        }}>
+          <fieldset className="grid gap-2">
+            <legend className="mb-2 font-medium">SACs · {100 - examWeight}%</legend>
+            <div className="flex rounded-md bg-muted p-1">
+              {[hasBands ? "Average mark" : "Percentile", "School rank"].map((label, index) => (
+                <Button key={label} type="button" size="sm" variant="ghost" className="flex-1 aria-pressed:bg-card aria-pressed:shadow-xs" aria-pressed={byRank === (index === 1)} onClick={() => setByRank(index === 1)}>{label}</Button>
+              ))}
+            </div>
+            {byRank ? <>
+              <div className="grid grid-cols-2 gap-3">
+                {field("rank", "Your rank", 1, undefined, 1)}
+                {field("size", "Cohort size", 1, undefined, 1)}
+              </div>
+              {invalidRank && <p role="alert" className="text-xs text-destructive">Enter a whole rank from 1 to the cohort size.</p>}
+              {field("median", "School median study score (optional)", 0, 50)}
+              <p className="text-xs text-muted-foreground">Rank 1 is highest. A blank median assumes 30.</p>
+            </> : <>
+              {field("sac", hasBands ? "SAC average (%)" : "SAC percentile", 0, 100)}
+              <p className="text-xs text-muted-foreground">{hasBands ? "Uses exam grade bands as a rough guide to SAC difficulty. Choose rank if you know your position." : "Some exam bands are unavailable. Enter your estimated statewide SAC percentile."}</p>
+            </>}
+          </fieldset>
+          <div className="grid auto-cols-fr grid-flow-col gap-3">
+            {papers.map(({ label, weightPercent, reference }) => field(label, `${label} ${reference ? "(%)" : "percentile"} · ${weightPercent}%`, 0, 100))}
+          </div>
+          {(!byRank && (sac < 0 || sac > 100) || marks.some((mark) => mark < 0 || mark > 100)) && <p role="alert" className="text-xs text-destructive">Enter marks and percentiles from 0 to 100.</p>}
+          {byRank && (Number(values.median) < 0 || Number(values.median) > 50) && <p role="alert" className="text-xs text-destructive">Enter a school median from 0 to 50.</p>}
+          <div role="status" className="grid gap-1 rounded-lg bg-muted p-3">
+            <div className="flex items-center justify-between font-medium">Estimated raw score <span className="text-xl tabular-nums">{score ?? "—"} / 50</span></div>
+            <p className="text-xs text-muted-foreground">{score !== null && score < 20 ? "VTAC scaling starts at 20. This score can’t be applied." : valid && score === null ? "No grade band matches these marks." : `${papers.map(({ reference, label }) => reference ? label + " · " + reference.year + " VCAA" : label + " · estimated percentile").join(" / ")}. Actual moderation may differ.`}</p>
+          </div>
+          <Button type="submit" disabled={score === null || score < 20}>Use in ATAR as manual score</Button>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }

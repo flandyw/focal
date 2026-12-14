@@ -166,6 +166,7 @@ export function AtarEstimator({
       </div>
       <div className="grid min-w-0 grid-cols-1 items-start gap-4 @[58rem]/atar:grid-cols-[minmax(0,1.9fr)_minmax(20rem,1fr)]">
         <AtarStudiesCard
+          references={references}
           model={model}
           showEstimate={!summaryVisible}
           studies={studies}

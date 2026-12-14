@@ -10,7 +10,13 @@ import { localDate } from "./local-date.js"
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const RECHECK_DAYS = { green: 21, amber: 14 }
-const TYPES: StoplightType[] = ["recall", "technique", "apply", "practical"]
+export const SKILL_TYPES: Array<{ id: StoplightType; label: string }> = [
+  { id: "recall", label: "Recall" },
+  { id: "technique", label: "Technique" },
+  { id: "apply", label: "Apply" },
+  { id: "practical", label: "Practical" },
+]
+const TYPES: StoplightType[] = SKILL_TYPES.map(({ id }) => id)
 const UNGROUPED = "Ungrouped"
 
 export const RATINGS: Array<{ id: StoplightRating; label: string; meaning: string }> = [
@@ -170,7 +176,10 @@ export function restoreItems(learning: LearningWorkspace, previous: CurriculumAr
   const byId = new Map(previous.map((item) => [item.id, item]))
   return {
     ...learning,
-    curriculumAreas: learning.curriculumAreas.map((item) => byId.has(item.id) ? { ...byId.get(item.id)!, ratedAt: timestamp, updatedAt: timestamp } : item),
+    curriculumAreas: learning.curriculumAreas.map((item) => {
+      const prev = byId.get(item.id)
+      return prev ? { ...item, rating: prev.rating, ratedAt: timestamp, updatedAt: timestamp } : item
+    }),
     updatedAt: timestamp,
   }
 }

@@ -540,10 +540,10 @@ function UpdatesSection() {
 function DataSection({ onExport, onImport, recovery }: { onExport: () => void; onImport: (file: File) => Promise<void>; recovery: ReactNode }) {
   const importInput = useRef<HTMLInputElement>(null)
   return (
-    <Panel description="Keep a copy of your Focal data, restore from one, or recover something you deleted.">
+    <Panel description="Keep a backup file somewhere safe, or use this device’s recovery history to restore records.">
       <Group title="Backup file">
-        <Row title="Export" description="Download everything as a JSON file."><Button variant="outline" onClick={onExport}><Download />Export</Button></Row>
-        <Row title="Import" description="Replace your data with a backup. You’ll confirm before anything changes.">
+        <Row title="Export" description="Download your app data as a JSON file."><Button variant="outline" onClick={onExport}><Download />Export</Button></Row>
+        <Row title="Import" description="Choose a Focal backup file to review before restoring.">
           <Button variant="outline" onClick={() => importInput.current?.click()}><Upload />Import</Button>
           <input ref={importInput} hidden type="file" accept="application/json,.json" onChange={(event) => {
             const file = event.target.files?.[0]

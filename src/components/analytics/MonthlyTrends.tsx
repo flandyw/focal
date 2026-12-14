@@ -1,3 +1,4 @@
+import { formatStudyMinutes } from "../../lib/utils"
 import { useMemo, type ReactNode } from "react"
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "recharts"
 import { analyseAttempt, validateAttempt, type ExamAttempt } from "../../lib/exam-data"
@@ -10,13 +11,6 @@ const UNASSIGNED = "_unassigned"
 const MONTHS = 12
 const monthKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`
 const monthLabel = (key: string, year = false) => new Date(`${key}-01T00:00:00`).toLocaleDateString("en-AU", year ? { month: "long", year: "numeric" } : { month: "short" })
-
-function formatHours(minutes: number) {
-  if (minutes < 60) return `${minutes}m`
-  const h = Math.floor(minutes / 60)
-  const m = minutes % 60
-  return m ? `${h}h ${m}m` : `${h}h`
-}
 
 function signed(value: number | null, unit: string, digits = 1) {
   if (value === null || !Number.isFinite(value)) return "—"
@@ -95,8 +89,11 @@ export function MonthlyTrends({ points, attempts, periodEnd }: {
   const best = active.reduce<(typeof months)[number] | null>((top, month) => month.minutes > (top?.minutes ?? 0) ? month : top, null)
   const current = months[months.length - 1]
   const previous = months[months.length - 2]
-  const averageMinutes = active.length ? Math.round(active.reduce((sum, month) => sum + month.minutes, 0) / active.length) : 0
+  const averageMinutes = active.length ? active.reduce((sum, month) => sum + month.minutes, 0) / active.length : 0
   const marked = months.filter((month) => month.mark !== null)
+  if (months.filter((month) => month.minutes || month.papers).length < 2) {
+    return <p className="text-sm text-muted-foreground">Monthly trends appear after you log study or papers in two different months.</p>
+  }
   const markTrend = marked.length >= 2 ? marked[marked.length - 1].mark! - marked[0].mark! : null
   const lowestMark = Math.min(...marked.map((month) => month.mark!))
   const axis = { tickLine: false, axisLine: false } as const
@@ -108,10 +105,10 @@ export function MonthlyTrends({ points, attempts, periodEnd }: {
 
       <dl className="mt-4 mb-6 grid grid-cols-2 gap-x-5 gap-y-3 sm:grid-cols-4">
         {[
-          [`${monthLabel(current.key)} so far`, formatHours(current.minutes), previous ? `${signed(previous.minutes ? (current.minutes - previous.minutes) / previous.minutes * 100 : null, "%", 0)} vs all of ${monthLabel(previous.key)}` : undefined],
-          ["Monthly average", formatHours(averageMinutes), `across ${active.length} active ${active.length === 1 ? "month" : "months"}`],
-          ["Biggest month", best ? monthLabel(best.key, true) : "—", best ? formatHours(best.minutes) : undefined],
-          ["Exam average trend", signed(markTrend, " pp"), marked.length >= 2 ? `${monthLabel(marked[0].key)} → ${monthLabel(marked[marked.length - 1].key)}` : "needs two marked months"],
+          ...(active.length ? [[`${monthLabel(current.key)} so far`, formatStudyMinutes(current.minutes), previous?.minutes ? `${signed((current.minutes - previous.minutes) / previous.minutes * 100, "%", 0)} vs all of ${monthLabel(previous.key)}` : undefined],
+          ["Monthly average", formatStudyMinutes(averageMinutes), `across ${active.length} active ${active.length === 1 ? "month" : "months"}`],
+          ["Biggest month", best ? monthLabel(best.key, true) : "—", best ? formatStudyMinutes(best.minutes) : undefined]] : []),
+          ...(marked.length >= 2 ? [["Exam average trend", signed(markTrend, " pp"), `${monthLabel(marked[0].key)} → ${monthLabel(marked[marked.length - 1].key)}`]] : []),
         ].map(([label, value, detail]) => <div key={label}>
           <dt className="text-xs text-muted-foreground">{label}</dt>
           <dd className="mt-1 text-xl font-medium tabular-nums">{value}</dd>
@@ -120,13 +117,14 @@ export function MonthlyTrends({ points, attempts, periodEnd }: {
       </dl>
 
       <div className="grid min-w-0 gap-x-7 gap-y-8 min-[900px]:grid-cols-2 [&>*]:min-w-0">
+        {active.length > 0 && <>
         <Panel title="Study hours by month" note="Stacked by subject.">
           <ChartContainer config={config} className="h-56 w-full aspect-auto" aria-label="Study hours per month by subject">
             <BarChart data={months} accessibilityLayer margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
               <CartesianGrid vertical={false} />
               <XAxis dataKey="label" {...axis} interval={0} />
               <YAxis tickFormatter={(h) => `${h}h`} {...axis} />
-              <ChartTooltip content={<ChartTooltipContent labelKey="key" labelFormatter={(_, payload) => monthLabel(payload[0]?.payload.key, true)} formatter={(value, name) => <Row label={config[name as string]?.label} value={formatHours(Math.round(Number(value) * 60))} />} />} />
+              <ChartTooltip content={<ChartTooltipContent labelKey="key" labelFormatter={(_, payload) => monthLabel(payload[0]?.payload.key, true)} formatter={(value, name) => <Row label={config[name as string]?.label} value={formatStudyMinutes(Number(value) * 60)} />} />} />
               {subjects.map(({ key }, index) => <Bar key={key} dataKey={key} stackId="hours" fill={`var(--color-${key})`} radius={index === subjects.length - 1 ? [3, 3, 0, 0] : 0} maxBarSize={36} isAnimationActive={false} />)}
               {subjects.length > 1 && <ChartLegend content={<ChartLegendContent />} />}
             </BarChart>
@@ -142,7 +140,7 @@ export function MonthlyTrends({ points, attempts, periodEnd }: {
               <YAxis yAxisId="hours" orientation="right" tickFormatter={(h) => `${h}h`} {...axis} width={36} />
               <ChartTooltip content={<ChartTooltipContent labelFormatter={(_, payload) => monthLabel(payload[0]?.payload.key, true)} formatter={(value, name, item) => name === "consistency"
                 ? <Row label="Days studied" value={`${item.payload.studyDays} of ${item.payload.days} · ${value}%`} />
-                : <Row label="Per study day" value={formatHours(Math.round(item.payload.studyDays ? item.payload.minutes / item.payload.studyDays : 0))} />} />} />
+                : <Row label="Per study day" value={formatStudyMinutes(item.payload.studyDays ? item.payload.minutes / item.payload.studyDays : 0)} />} />} />
               <Bar yAxisId="pct" dataKey="consistency" fill="var(--color-consistency)" fillOpacity={0.55} radius={[3, 3, 0, 0]} maxBarSize={36} isAnimationActive={false} />
               <Line yAxisId="hours" dataKey="perDay" stroke="var(--color-perDay)" strokeWidth={1.5} dot={{ r: 2.5, fill: "var(--background)" }} isAnimationActive={false} />
               <ChartLegend content={<ChartLegendContent />} />
@@ -150,8 +148,9 @@ export function MonthlyTrends({ points, attempts, periodEnd }: {
           </ChartContainer>
         </Panel>
 
-        <Panel title="Exam results by month" note="Average raw mark, with the number of papers logged.">
-          {marked.length ? <ChartContainer config={config} className="h-56 w-full aspect-auto" aria-label="Average exam mark and papers logged per month">
+        </>}
+        {marked.length > 0 && <Panel title="Exam results by month" note="Average raw mark, with the number of papers logged.">
+          <ChartContainer config={config} className="h-56 w-full aspect-auto" aria-label="Average exam mark and papers logged per month">
             <ComposedChart data={months} accessibilityLayer margin={{ top: 4, right: 0, left: -20, bottom: 0 }}>
               <CartesianGrid vertical={false} />
               <XAxis dataKey="label" {...axis} interval={0} />
@@ -164,20 +163,20 @@ export function MonthlyTrends({ points, attempts, periodEnd }: {
               <Line yAxisId="mark" dataKey="mark" stroke="var(--color-mark)" strokeWidth={2} connectNulls dot={{ r: 3, fill: "var(--background)" }} isAnimationActive={false} />
               <ChartLegend content={<ChartLegendContent />} />
             </ComposedChart>
-          </ChartContainer> : <Empty>No marked papers in these months.</Empty>}
-        </Panel>
+          </ChartContainer>
+        </Panel>}
 
-        <Panel title="Total study time" note="Running total of every completed session.">
+        {active.length > 0 && <Panel title="Total study time" note="Running total of every completed session.">
           <ChartContainer config={config} className="h-56 w-full aspect-auto" aria-label="Cumulative study hours by month">
             <AreaChart data={months} accessibilityLayer margin={{ top: 4, right: 4, left: -12, bottom: 0 }}>
               <CartesianGrid vertical={false} />
               <XAxis dataKey="label" {...axis} interval={0} />
               <YAxis tickFormatter={(h) => `${h}h`} {...axis} />
-              <ChartTooltip content={<ChartTooltipContent labelFormatter={(_, payload) => payload[0]?.payload.totalAt} formatter={(value, _, item) => <Row label="Total" value={`${formatHours(Math.round(Number(value) * 60))} (+${formatHours(item.payload.minutes)})`} />} />} />
+              <ChartTooltip content={<ChartTooltipContent labelFormatter={(_, payload) => payload[0]?.payload.totalAt} formatter={(value, _, item) => <Row label="Total" value={`${formatStudyMinutes(Number(value) * 60)} (+${formatStudyMinutes(item.payload.minutes)})`} />} />} />
               <Area dataKey="cumulative" stroke="var(--color-cumulative)" fill="var(--color-cumulative)" fillOpacity={0.12} strokeWidth={2} isAnimationActive={false} />
             </AreaChart>
           </ChartContainer>
-        </Panel>
+        </Panel>}
       </div>
 
       <div className="mt-8 overflow-x-auto">
@@ -192,10 +191,10 @@ export function MonthlyTrends({ points, attempts, periodEnd }: {
               const change = prior?.minutes ? (month.minutes - prior.minutes) / prior.minutes * 100 : null
               return <tr key={month.key}>
                 <th scope="row" className="py-2.5 pr-3 font-medium whitespace-nowrap">{monthLabel(month.key, true)}</th>
-                <td className="py-2.5 pr-3 text-right">{formatHours(month.minutes)}</td>
+                <td className="py-2.5 pr-3 text-right">{formatStudyMinutes(month.minutes)}</td>
                 <td className={`py-2.5 pr-3 text-right ${change === null ? "text-muted-foreground" : change < 0 ? "text-destructive" : "text-success"}`}>{signed(change, "%", 0)}</td>
                 <td className="py-2.5 pr-3 text-right">{month.studyDays} / {month.days}</td>
-                <td className="py-2.5 pr-3 text-right">{month.studyDays ? formatHours(Math.round(month.minutes / month.studyDays)) : "—"}</td>
+                <td className="py-2.5 pr-3 text-right">{month.studyDays ? formatStudyMinutes(month.minutes / month.studyDays) : "—"}</td>
                 <td className="py-2.5 pr-3">{month.top ? <span className="flex items-center gap-2 whitespace-nowrap"><span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: getSubjectColor(month.top) }} />{getSubjectById(month.top)?.name ?? "Unassigned"}</span> : <span className="text-muted-foreground">—</span>}</td>
                 <td className="py-2.5 pr-3 text-right">{month.papers || "—"}</td>
                 <td className="py-2.5 text-right">{month.mark === null ? "—" : `${month.mark.toFixed(1)}%`}</td>
@@ -218,8 +217,4 @@ function Panel({ title, note, children }: { title: string; note: string; childre
 
 function Row({ label, value }: { label?: ReactNode; value: string }) {
   return <div className="flex flex-1 items-center justify-between gap-4"><span className="text-muted-foreground">{label}</span><span className="font-medium tabular-nums">{value}</span></div>
-}
-
-function Empty({ children }: { children: ReactNode }) {
-  return <div className="flex h-56 items-center justify-center bg-muted/30 px-5 text-center text-sm text-muted-foreground">{children}</div>
 }

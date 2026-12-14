@@ -1,4 +1,4 @@
-import { startTransition, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { startTransition, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
 import { isAppView, loadAppView, saveAppView, type AppView } from "../lib/app-view"
 import { handleBack } from "../lib/mobile"
 import { ALL_NAVIGATION } from "../lib/navigation"
@@ -7,10 +7,9 @@ import { parseRoute, routePath, type AppRoute } from "../lib/routes"
 // A page whose code can't load never commits, so update recovery reloads into it rather than the page the user left.
 export let pendingPath: string | undefined
 
-const initialRoute = typeof location === "undefined" ? null : parseRoute(location.pathname)
-
 /** Router state: the current page, its record id and query. The URL is written by useRouteUrl once the subject is known. */
-export function useAppRoute(embedded: boolean, onBack: (route: AppRoute | null, search: string) => void) {
+export function useAppRoute(embedded: boolean, onBack: (route: AppRoute | null, search: string) => void, launch?: { view: AppView; search: string }) {
+  const [initialRoute] = useState<AppRoute | null>(() => typeof location === "undefined" ? null : parseRoute(location.pathname) ?? launch ?? null)
   const [view, commitView] = useState<AppView>(() => embedded ? "exams" : initialRoute?.view ?? loadAppView(
     typeof localStorage === "undefined" ? null : localStorage,
     typeof location === "undefined" ? "" : location.search,
@@ -18,7 +17,7 @@ export function useAppRoute(embedded: boolean, onBack: (route: AppRoute | null, 
   // The tab bar answers the tap at once; the page swaps in a transition, so a slow page or chunk never freezes the tap.
   const [navView, setNavView] = useState(view)
   const [recordId, setRecordId] = useState(initialRoute?.id)
-  const [routeSearch, setRouteSearch] = useState(() => typeof location === "undefined" ? "" : location.search)
+  const [routeSearch, setRouteSearch] = useState(() => launch?.search ?? (typeof location === "undefined" ? "" : location.search))
   const fromBack = useRef(false)
   const scrollByView = useRef(new Map<AppView, number>())
 
@@ -47,6 +46,7 @@ export function useAppRoute(embedded: boolean, onBack: (route: AppRoute | null, 
     return () => target.removeEventListener("scroll", remember)
   }, [view, embedded])
   useEffect(() => { document.title = `${ALL_NAVIGATION.find((item) => item.id === view)?.label ?? "Study"} · Focal` }, [view])
+  const restoreRoute = useEffectEvent(onBack)
   // Without history entries, Android's back button quits the installed app from any page.
   useEffect(() => {
     if (embedded) return
@@ -58,13 +58,12 @@ export function useAppRoute(embedded: boolean, onBack: (route: AppRoute | null, 
       else history.replaceState({ view: nextView }, "", routePath({ view: nextView }))
       setNavView(nextView)
       startTransition(() => {
-        onBack(route, location.search)
+        restoreRoute(route, location.search)
         setRecordId(route?.id)
         setRouteSearch(location.search)
         commitView(nextView)
       })
     })
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- onBack only touches stable state setters
   }, [embedded])
 
   // True once for the render Back caused, so the URL effect leaves that history entry alone.

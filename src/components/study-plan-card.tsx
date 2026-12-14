@@ -90,9 +90,9 @@ export function StudyPlanCard({
   return (
     <Card className={className}>
       <CardHeader>
-        <CardTitle>Plan a session</CardTitle>
+        <CardTitle>Draft with ChatGPT</CardTitle>
         <CardDescription className="max-w-[68ch]">
-          Tell ChatGPT what you want to work on and when, and it’ll sketch out focus blocks and breaks for you to review before changing anything.
+          Connect ChatGPT to draft focus blocks from your request, subjects, current time, timer settings and blocks completed today. Review the draft before applying it.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
@@ -138,7 +138,7 @@ export function StudyPlanCard({
         </div>
 
         {!auth.isAuthenticated ? (
-          <p className="text-sm text-muted-foreground">Connect ChatGPT in Settings to use session planning.</p>
+          <p className="text-sm text-muted-foreground">Connect ChatGPT in Settings → AI, or use Plan study to schedule a session by hand.</p>
         ) : null}
         {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
 

@@ -5,7 +5,8 @@ import { toast } from "sonner"
 import { supabase, withSupabaseSession } from "../lib/supabase"
 import { canonicalNow } from "../lib/study-session-sync"
 import { useTickingNow } from "../hooks/use-ticking-now"
-import type { CanonicalStudySession } from "../lib/sync/sessionContract"
+import { loadFocusSession } from "../lib/study-timer"
+import { isRunning, isPaused, type CanonicalStudySession } from "../lib/sync/sessionContract"
 import { Button } from "./ui/button"
 import { Input } from "./ui/input"
 import { Label } from "./ui/label"
@@ -38,11 +39,12 @@ function Initial({ name }: { name: string }) {
   return <Avatar className="size-9 shrink-0" aria-hidden><AvatarFallback>{name.slice(0, 1).toUpperCase()}</AvatarFallback></Avatar>
 }
 
-export function FriendStudySessions({ userId, friends = [], sessions = [], compact = false, onOpenTimer, onOpenFriends }: {
+export function FriendStudySessions({ userId, sharingSummary, friends = [], sessions = [], compact = false, onOpenTimer, onOpenFriends }: {
   userId: string
   friends?: Friend[]
   sessions?: CanonicalStudySession[]
   compact?: boolean
+  sharingSummary?: string
   onOpenTimer: (subject?: string, intent?: string, sessionId?: string) => void
   onOpenFriends?: () => void
 }) {
@@ -154,7 +156,7 @@ export function FriendStudySessions({ userId, friends = [], sessions = [], compa
     }
     if (await mutate("friend_study_create", { p_id: draft.id, p_title: draft.title.trim(), p_note: draft.note, p_kind: draft.kind,
       p_visibility: draft.visibility, p_starts_at: start?.toISOString() ?? null, p_focus_minutes: Number(draft.focus),
-      p_break_minutes: draft.kind === "round" ? Number(draft.pause) : 0, p_members: draft.members }, draft.scheduled ? "Session planned and invitations sent" : "Your session is open")) {
+      p_break_minutes: draft.kind === "round" ? Number(draft.pause) : 0, p_members: draft.members }, draft.scheduled ? draft.members.length ? "Session planned and invitations sent" : "Session planned" : "Your session is open")) {
       setSelectedId(draft.id); setDraft(null); setTask("")
     }
   }
@@ -176,8 +178,8 @@ export function FriendStudySessions({ userId, friends = [], sessions = [], compa
       const remaining = Date.parse(room.starts_at) - now.getTime()
       return { label: "Starts in", value: remaining >= 86_400_000 ? `${Math.floor(remaining / 86_400_000)}d ${Math.floor(remaining / 3_600_000) % 24}h` : timer(remaining) }
     }
-    if (room.kind === "desk") return { label: "Studying together for", value: timer(now.getTime() - Date.parse(room.starts_at)) }
-    return now.getTime() < focusEnd ? { label: `Focus ends at ${time(focusEnd)}`, value: timer(focusEnd - now.getTime()) }
+    if (room.kind === "desk") return { label: "Room time", value: timer(now.getTime() - Date.parse(room.starts_at)) }
+    return now.getTime() < focusEnd ? { label: `Room focus ends at ${time(focusEnd)}`, value: timer(focusEnd - now.getTime()) }
       : { label: "Take a break · pause your personal timer", value: timer(Date.parse(room.ends_at) - now.getTime()) }
   }
 
@@ -223,11 +225,11 @@ export function FriendStudySessions({ userId, friends = [], sessions = [], compa
           {selected.my_status === "joined" && !ended(selected, now) ? <section className="grid gap-3 border-t pt-6">
             <h3 className="font-heading text-xl">Your focus</h3><Label htmlFor="shared-study-task">What are you working on?</Label>
             <Input id="shared-study-task" value={task} onChange={(event) => setTask(event.target.value)} maxLength={200} placeholder="e.g. Finish questions 8–12 on differentiation" />
-            <p className="text-sm text-muted-foreground">Only you see this task; it’s used for a new personal timer. Existing timers and plans stay unchanged. Shared breaks do not pause your timer.</p>
+            <p className="text-sm text-muted-foreground">Only you see this task. Shared breaks do not pause your personal timer.</p>
             <Button className="justify-self-start" onClick={() => {
               const plan = sessions.find((session) => session.id === `friend-study:${selected.id}` && !session.cancelled_at && !session.completed)
               onOpenTimer(undefined, task.trim() || selected.title, plan?.id)
-            }}>Open personal timer</Button>
+            }}>{loadFocusSession() || sessions.some((session) => isRunning(session) || isPaused(session)) ? "Open my timer" : "Start my timer"}</Button>
           </section> : null}
         </section>
         <aside className="grid min-w-0 content-start gap-6 border-t pt-6 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
@@ -261,9 +263,14 @@ export function FriendStudySessions({ userId, friends = [], sessions = [], compa
         <Label className="grid gap-2">Who can join?<NativeSelect className="w-full" value={draft.visibility} onChange={(e) => setDraft({ ...draft, visibility: e.target.value as Room["visibility"] })}><NativeSelectOption value="friends">My accepted friends</NativeSelectOption><NativeSelectOption value="invite">Only invited friends</NativeSelectOption></NativeSelect></Label>
         <Label className="grid gap-2">Note for friends (optional)<Input maxLength={500} value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} placeholder="e.g. Bring a question you’re stuck on" /></Label>
         {memberPicker(draft.members, (members) => setDraft({ ...draft, members }))}
-        <p className="text-sm text-muted-foreground">{draft.kind === "desk" ? "Desks close after 12 hours, or whenever you end them. " : "The shared round kicks off at the set time, even if someone joins late. "}Only the friends you pick get an invite. Your subjects, tasks, and exam results keep their usual privacy settings.</p>
+        <p className="text-sm text-muted-foreground">{draft.kind === "desk" ? "Desks close after 12 hours, or whenever you end them. " : "The shared round kicks off at the set time, even if someone joins late. "}People who can join can see the session name and note.</p>
+        <p className="text-sm text-muted-foreground">{sharingSummary}</p>
       </fieldset></form> : null}
-      <DialogFooter><Button variant="outline" disabled={busy} onClick={closeDraft}>Cancel</Button><Button type="submit" form="shared-study-form" disabled={busy || !draft?.title.trim()}>{busy ? "Saving…" : draft?.scheduled ? "Plan and invite" : "Start session"}</Button></DialogFooter>
+      {draft && <div className="grid gap-1 border-t pt-3 text-sm" aria-live="polite">
+        <p><strong>Can join</strong> · {draft.visibility === "friends" ? "All accepted friends" : draft.members.length ? "Invited friends only" : "Just you until you invite someone"}</p>
+        <p className="wrap-anywhere"><strong>Invitations</strong> · {draft.members.length ? friends.filter((friend) => draft.members.includes(friend.id)).map((friend) => friend.name).join(", ") : "None"}</p>
+      </div>}
+      <DialogFooter><Button variant="outline" disabled={busy} onClick={closeDraft}>Cancel</Button><Button type="submit" form="shared-study-form" disabled={busy || !draft?.title.trim()}>{busy ? "Saving…" : draft?.scheduled ? draft.members.length ? "Plan and invite" : "Plan session" : "Start session"}</Button></DialogFooter>
     </DialogContent></Dialog>
     <DiscardChangesDialog open={confirmingDiscard} onKeep={() => setConfirmingDiscard(false)} onDiscard={() => { setConfirmingDiscard(false); setDraft(null) }} />
     <Dialog open={!!inviting} onOpenChange={(open) => { if (!open && !busy) setInviting(null) }}><DialogContent showCloseButton={!busy}><DialogHeader><DialogTitle>Invite to your session</DialogTitle><DialogDescription>Only the friends you pick get an invite, and they can choose whether to join.</DialogDescription></DialogHeader>

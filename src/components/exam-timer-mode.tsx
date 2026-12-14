@@ -1,4 +1,5 @@
 import { isTwoPaperMathematics } from "../lib/study-score"
+import { SavedView } from "./saved-view"
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import { Check, ExternalLink, LogOut, MoreHorizontal, Pause, Play, SkipForward, SlidersHorizontal, Trash2 } from "lucide-react"
 import { toast } from "sonner"
@@ -26,7 +27,8 @@ import { PerformanceContextFields } from "./performance-context-fields"
 import { ExamWorkspace } from "./exam-workspace"
 import { useTickingNow } from "../hooks/use-ticking-now"
 import { canonicalNow } from "../lib/study-session-sync"
-import { formatExamTitle, formatReferenceName, validateAttempt, validateQuestionResults, type AssessmentReference, type ExamAttempt, type QuestionResult } from "../lib/exam-data"
+import { questionTotals, validateBreakdown } from "../lib/marking"
+import { formatExamTitle, formatReferenceName, validateAttempt, type AssessmentReference, type ExamAttempt, type QuestionResult } from "../lib/exam-data"
 import { buildCompanyExamSuggestions, buildExamSuggestions, findLatestAttempt, type ExamSuggestion } from "../lib/exam-suggestions"
 import { getKnownExamConditions, type KnownExamConditions } from "../lib/exam-conditions"
 import { formatTimer, getExamClock, type ExamClock } from "../lib/exam-timer"
@@ -41,6 +43,7 @@ import { localDate } from "../lib/local-date"
 export type ExamTimerPreset = Pick<ExamTimerSession, "subject" | "provider" | "examYear" | "paper" | "marks"> & Partial<Pick<ExamTimerSession, "readingMinutes" | "writingMinutes">>
 
 export type ExamTimerModeProps = ExamProgressionProps & {
+  onOpenLibrary: () => void
   attempts: ExamAttempt[]
   references: AssessmentReference[]
   studies: VcaaStudyResources[]
@@ -136,7 +139,7 @@ function shouldShowPaper(subjectName: string, options: string[]) {
   return isTwoPaperMathematics(subjectName) || options.length === 0 || options.some((option) => /\b(?:exam|paper)\s*[12]\b/i.test(option))
 }
 
-export function ExamTimerMode({ progression, activeSubject, onProgressionChange, attempts, references, studies, preferredSubjects, initialExam, activeSession, saveStatus, syncAction, onLeave, onSessionChange, onSave }: ExamTimerModeProps) {
+export function ExamTimerMode({ onOpenLibrary, progression, activeSubject, onProgressionChange, attempts, references, studies, preferredSubjects, initialExam, activeSession, saveStatus, syncAction, onLeave, onSessionChange, onSave }: ExamTimerModeProps) {
   const session = activeSession ?? null
   const now = useTickingNow(session && session.pausedAt === undefined ? 1000 : 30_000)
   const defaultSubject = initialExam?.subject ?? firstPreferredSubject(references.map((item) => item.studyName), preferredSubjects)
@@ -155,12 +158,16 @@ export function ExamTimerMode({ progression, activeSubject, onProgressionChange,
   const [conditionsOpen, setConditionsOpen] = useState(false)
   const [discardOpen, setDiscardOpen] = useState(false)
   const [rawScore, setRawScore] = useState(Number.NaN)
+  const manualScore = useRef(false)
   const [rawMax, setRawMax] = useState(initialExam?.marks ?? initialConditions?.marks ?? 100)
   const [comment, setComment] = useState("")
   const [performanceContext, setPerformanceContext] = useState<PerformanceContext>({})
   const [completedAt, setCompletedAt] = useState(today)
   const [markingError, setMarkingError] = useState<string | null>(null)
-  const [questionResults, setQuestionResults] = useState<QuestionResult[]>([])
+  const [byQuestion, setByQuestion] = useState(false)
+  const [breakdown, setQuestionResults] = useState<QuestionResult[]>([])
+  const questionResults = byQuestion ? breakdown : []
+  const totals = questionTotals(questionResults)
   const autofilledConditions = useRef<KnownExamConditions | null>(initialExam ? null : initialConditions)
   const history = useMemo(() => loadAppData(), [])
   const suggestions = useMemo(
@@ -252,6 +259,8 @@ export function ExamTimerMode({ progression, activeSubject, onProgressionChange,
     setMarkingOpen(false)
     setDiscardOpen(false)
     setQuestionResults([])
+    setByQuestion(false)
+    manualScore.current = false
     setRawScore(Number.NaN)
     setComment("")
     setPerformanceContext({})
@@ -270,7 +279,14 @@ export function ExamTimerMode({ progression, activeSubject, onProgressionChange,
     pause()
     setRawMax(session.marks)
     setCompletedAt(today())
-    if (!questionResults.length && session.workspaceItems?.length) {
+    setMarkingError(null)
+    setMarkingOpen(true)
+  }
+
+  function chooseMarking(detailed: boolean) {
+    setByQuestion(detailed)
+    setMarkingError(null)
+    if (detailed && !breakdown.length && session?.workspaceItems?.length) {
       setQuestionResults(session.workspaceItems.map((item) => ({
         id: item.id,
         label: item.label,
@@ -280,8 +296,6 @@ export function ExamTimerMode({ progression, activeSubject, onProgressionChange,
         examinerNote: [item.status === "flagged" ? "Flagged during the timed attempt" : "", item.note ?? ""].filter(Boolean).join(" · ") || undefined,
       })))
     }
-    setMarkingError(null)
-    setMarkingOpen(true)
   }
 
   function saveMark(event: FormEvent) {
@@ -289,13 +303,8 @@ export function ExamTimerMode({ progression, activeSubject, onProgressionChange,
     if (!session || !clock) return
     const error = validateAttempt({ rawScore, rawMax })
     if (error) return setMarkingError(error)
-    const questionError = validateQuestionResults(questionResults)
+    const questionError = validateBreakdown(questionResults, rawScore, rawMax)
     if (questionError) return setMarkingError(questionError)
-    const questionMaximum = questionResults.reduce((total, result) => total + result.maxMarks, 0)
-    const questionScore = questionResults.reduce((total, result) => total + result.marksAwarded, 0)
-    if (questionResults.length && Math.abs(questionMaximum - rawMax) < 0.01 && Math.abs(questionScore - rawScore) >= 0.01) {
-      return setMarkingError(`The question results total ${questionScore}/${questionMaximum}, but the overall mark is ${rawScore}/${rawMax}. Make the totals match.`)
-    }
     // This timestamp is captured by the submit handler, outside render.
     // oxlint-disable-next-line react/purity
     const timestamp = new Date().toISOString()
@@ -334,8 +343,13 @@ export function ExamTimerMode({ progression, activeSubject, onProgressionChange,
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <Card className="min-w-0 gap-5">
           <CardHeader>
-            <CardTitle>New timed paper</CardTitle>
-            <CardDescription>Pick a paper and its conditions. Reading moves into writing automatically, and overtime is recorded.</CardDescription>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle>New timed paper</CardTitle>
+              <SavedView options={{ kind: "paper", subject: subject.trim(), provider: provider.trim(), paper: showPaper ? paper : "", examYear, readingMinutes, writingMinutes, marks }}
+                summary={`${provider} ${examYear} ${showPaper ? paper : ""} · ${readingMinutes} min reading · ${writingMinutes} min writing · ${marks} marks`} />
+            </div>
+            <CardDescription>Use the published timings for an official paper or set your own below.</CardDescription>
+            <Button className="w-fit" variant="outline" onClick={onOpenLibrary}>Pick a paper</Button>
           </CardHeader>
           <CardContent>
             <form onSubmit={start}>
@@ -507,19 +521,23 @@ export function ExamTimerMode({ progression, activeSubject, onProgressionChange,
       }} /> : null}
 
       <Dialog open={markingOpen} onOpenChange={setMarkingOpen}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-4xl">
+        <DialogContent className="overflow-hidden sm:max-w-4xl">
           <DialogHeader>
             <DialogTitle>Mark and log exam</DialogTitle>
             <DialogDescription className="tabular-nums">
               {formatTimer(clock.writingElapsedSeconds)} writing{clock.overtimeSeconds ? ` + ${formatTimer(clock.overtimeSeconds)} overtime` : ""}. The clock is paused while you mark.
             </DialogDescription>
           </DialogHeader>
-          <form id="timer-marking-form" onSubmit={saveMark}>
+          <form id="timer-marking-form" className="-mx-1 min-h-16 overflow-y-auto px-1 py-1" onSubmit={saveMark}>
             <FieldGroup>
+              <div role="group" aria-label="Marking method" className="flex flex-wrap gap-2">
+                <Button type="button" variant={byQuestion ? "outline" : "secondary"} aria-pressed={!byQuestion} onClick={() => chooseMarking(false)}>Total only</Button>
+                <Button type="button" variant={byQuestion ? "secondary" : "outline"} aria-pressed={byQuestion} onClick={() => chooseMarking(true)}>Mark by question</Button>
+              </div>
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
                 <Field data-invalid={markingError ? true : undefined}>
                   <FieldLabel htmlFor="timer-score">Mark</FieldLabel>
-                  <Input id="timer-score" type="number" min="0" step="any" value={Number.isFinite(rawScore) ? rawScore : ""} onChange={(event) => { setRawScore(event.target.valueAsNumber); setMarkingError(null) }} aria-invalid={markingError ? true : undefined} aria-describedby={markingError ? "timer-marking-error" : undefined} autoFocus required />
+                  <Input id="timer-score" type="number" min="0" step="any" value={Number.isFinite(rawScore) ? rawScore : ""} onChange={(event) => { manualScore.current = event.target.value !== ""; setRawScore(event.target.valueAsNumber); setMarkingError(null) }} aria-invalid={markingError ? true : undefined} aria-describedby={markingError ? "timer-marking-error" : undefined} autoFocus required />
                 </Field>
                 <Field data-invalid={markingError ? true : undefined}>
                   <FieldLabel htmlFor="timer-maximum">Out of</FieldLabel>
@@ -530,21 +548,22 @@ export function ExamTimerMode({ progression, activeSubject, onProgressionChange,
                   <Input id="timer-completed" type="date" max={today()} value={completedAt} onChange={(event) => setCompletedAt(event.target.value)} required />
                 </Field>
               </div>
-              <QuestionResultsEditor value={questionResults} attempts={attempts} paper={session} onUseTotal={(earned, maximum) => { setRawScore(earned); setRawMax(maximum); setMarkingError(null) }} onChange={(results) => {
+              {byQuestion && <QuestionResultsEditor value={questionResults} attempts={attempts} paper={session} onUseTotal={(earned, maximum) => { manualScore.current = false; setRawScore(earned); setRawMax(maximum); setMarkingError(null) }} onChange={(results) => {
                 setQuestionResults(results)
-                const maximum = results.reduce((total, result) => total + result.maxMarks, 0)
-                if (Math.abs(maximum - rawMax) < 0.01) setRawScore(results.reduce((total, result) => total + result.marksAwarded, 0))
+                const { earned, outOf } = questionTotals(results)
+                if (!manualScore.current && Math.abs(outOf - rawMax) < 0.01) setRawScore(earned)
                 setMarkingError(null)
-              }} />
+              }} />}
               <PerformanceContextFields value={performanceContext} onChange={setPerformanceContext} idPrefix="exam-timer-context" />
               <Field>
                 <FieldLabel htmlFor="timer-comment">Comment <span className="text-muted-foreground">(optional)</span></FieldLabel>
                 <Textarea id="timer-comment" value={comment} onChange={(event) => setComment(event.target.value)} placeholder="What went well, and what to change next time?" />
               </Field>
-              <FieldError id="timer-marking-error">{markingError}</FieldError>
             </FieldGroup>
           </form>
-          <DialogFooter>
+          <FieldError id="timer-marking-error">{markingError}</FieldError>
+          <DialogFooter className="flex-row flex-wrap items-center justify-end py-3">
+            <span className="mr-auto text-sm font-medium tabular-nums">Overall {Number.isFinite(rawScore) ? rawScore : "—"} / {Number.isFinite(rawMax) ? rawMax : "—"}{byQuestion && ` · Questions ${totals.earned} / ${totals.outOf}`}{!byQuestion && breakdown.length > 0 ? " · Total only, question marks won’t be saved" : ""}</span>
             <Button variant="outline" onClick={() => setMarkingOpen(false)}>Back to exam</Button>
             <Button type="submit" form="timer-marking-form">Log attempt</Button>
           </DialogFooter>

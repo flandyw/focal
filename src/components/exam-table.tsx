@@ -1,5 +1,9 @@
 import { Fragment, lazy, Suspense, useDeferredValue, useEffect, useMemo, useState } from "react"
 import { ChevronDown, ChevronUp, ChevronsUpDown, CircleAlert, MoreHorizontal } from "lucide-react"
+import { useRoutine } from "../lib/routines"
+import { SavedView } from "./saved-view"
+import { Checkbox } from "./ui/checkbox"
+import { Label } from "./ui/label"
 import { Alert, AlertDescription, AlertTitle } from "./ui/alert"
 import { Badge } from "./ui/badge"
 import { Button } from "./ui/button"
@@ -42,6 +46,7 @@ function SortableHead({ column, label, sortKey, direction, onSort }: {
 }
 
 export function ExamTable({
+  subject,
   attempts,
   mistakes,
   references,
@@ -52,6 +57,7 @@ export function ExamTable({
   onReviewMissedQuestions,
   onDelete,
 }: {
+  subject?: string
   attempts: ExamAttempt[]
   mistakes: Mistake[]
   references: AssessmentReference[]
@@ -62,11 +68,16 @@ export function ExamTable({
   onReviewMissedQuestions: (attempt: ExamAttempt) => void
   onDelete: (attempt: ExamAttempt) => void
 }) {
-  const [query, setQuery] = useState("")
+  const saved = useRoutine("exams")
+  const [query, setQuery] = useState(saved?.query ?? "")
+  const [hidden, setHidden] = useState(saved?.hidden ?? [])
+  useEffect(() => {
+    if (saved) document.getElementById("all-exams")?.scrollIntoView({ block: "start" })
+  }, [saved])
   const deferredQuery = useDeferredValue(query)
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [visibleCount, setVisibleCount] = useState(60)
-  const [sort, setSort] = useState<{ key: ExamSortKey, direction: SortDirection }>({ key: "completedAt", direction: "desc" })
+  const [sort, setSort] = useState<{ key: ExamSortKey, direction: SortDirection }>(saved?.sort ?? { key: "completedAt", direction: "desc" })
   const comparisonYears = useMemo(
     () => [...new Set(references.map((reference) => reference.year))].toSorted((a, b) => b - a),
     [references],
@@ -95,6 +106,7 @@ export function ExamTable({
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" />}><MoreHorizontal /><span className="sr-only">Actions for {attempt.title}</span></DropdownMenuTrigger>
       <DropdownMenuContent align="end">
+        {unloggedMistakes(attempt, mistakes).length > 0 && <DropdownMenuItem onClick={() => onReviewMissedQuestions(attempt)}>Review missed questions</DropdownMenuItem>}
         <DropdownMenuItem onClick={() => onEdit(attempt)}>Edit exam</DropdownMenuItem>
         <DropdownMenuItem onClick={() => onAddMistake(attempt.id)}>Log mistake</DropdownMenuItem>
         <DropdownMenuSeparator />
@@ -145,19 +157,32 @@ export function ExamTable({
 
   return (
     <>
-      <section id="all-exams" aria-labelledby="all-exams-title" className="grid scroll-mt-20 gap-4">
+      <section id="all-exams" aria-labelledby="all-exams-title" className="grid min-w-0 grid-cols-1 scroll-mt-20 gap-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 id="all-exams-title" className="focal-section-title">All exams</h2>
             <p className="max-w-[68ch] text-sm text-muted-foreground text-pretty">{wide ? "Click" : "Tap"} an exam to see its VCAA distribution. Use the menu at the end of a row to edit it or log a mistake.</p>
           </div>
+          <SavedView options={{ kind: "exams", subject: subject ?? "all", query, comparisonYear, sort, hidden }}
+            summary={[query.trim() && `“${query}”`, `${SORT_LABELS[sort.key]} · ${sort.direction === "asc" ? "ascending" : "descending"}`, `VCAA ${comparisonYear}`, hidden.length && `Hidden columns · ${hidden.map((id) => SORT_LABELS[id]).join(", ")}`].filter(Boolean).join(" · ")} />
           <Input type="search" className="w-full sm:w-80" aria-label="Search exams" placeholder="Search exams…" value={query} onChange={(event) => { setQuery(event.target.value); setVisibleCount(60) }} />
         </div>
+        {wide && <details>
+          <summary className="w-fit cursor-pointer text-sm font-medium">Columns{hidden.length > 0 ? ` · ${hidden.length} hidden` : ""}</summary>
+          <div className="mt-3 flex flex-wrap gap-4">{(["completedAt", "mark", "comparison"] as const).map((key) =>
+            <Label key={key} className="flex items-center gap-2">
+              <Checkbox checked={!hidden.includes(key)} onCheckedChange={(show) => {
+                setHidden(show ? hidden.filter((id) => id !== key) : [...hidden, key])
+                if (!show && sort.key === key) setSort({ key: "examYear", direction: "desc" })
+              }} />{SORT_LABELS[key]}
+            </Label>
+          )}</div>
+        </details>}
         {rows.length && !wide ? (
-          <div className="grid gap-3">
-            <div className="flex items-center gap-2">
+          <div className="grid min-w-0 grid-cols-1 gap-3">
+            <div className="flex flex-wrap items-center gap-2">
               <Select value={sort.key} onValueChange={(value) => setSort((current) => ({ ...current, key: (value ?? "completedAt") as ExamSortKey }))}>
-                <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label="Sort exams"><SelectValue>{SORT_LABELS[sort.key]}</SelectValue></SelectTrigger>
+                <SelectTrigger size="sm" className="min-w-0 flex-1 basis-32" aria-label="Sort exams"><SelectValue>{SORT_LABELS[sort.key]}</SelectValue></SelectTrigger>
                 <SelectContent>{(Object.keys(SORT_LABELS) as ExamSortKey[]).map((key) => <SelectItem key={key} value={key}>{SORT_LABELS[key]}</SelectItem>)}</SelectContent>
               </Select>
               <Button size="icon-sm" variant="outline" aria-label={sort.direction === "asc" ? "Sorted ascending, switch to descending" : "Sorted descending, switch to ascending"} onClick={() => setSort((current) => ({ ...current, direction: current.direction === "asc" ? "desc" : "asc" }))}>{sort.direction === "asc" ? <ChevronUp /> : <ChevronDown />}</Button>
@@ -194,10 +219,10 @@ export function ExamTable({
                 <TableRow>
                   <TableHead className="w-10"><span className="sr-only">Expand</span></TableHead>
                   <SortableHead column="examYear" label="Exam year" sortKey={sort.key} direction={sort.direction} onSort={handleSort} />
-                  <SortableHead column="completedAt" label="Date" sortKey={sort.key} direction={sort.direction} onSort={handleSort} />
-                  <SortableHead column="mark" label="Mark" sortKey={sort.key} direction={sort.direction} onSort={handleSort} />
+                  {!hidden.includes("completedAt") && <SortableHead column="completedAt" label="Date" sortKey={sort.key} direction={sort.direction} onSort={handleSort} />}
+                  {!hidden.includes("mark") && <SortableHead column="mark" label="Mark" sortKey={sort.key} direction={sort.direction} onSort={handleSort} />}
                   <SortableHead column="result" label="Result" sortKey={sort.key} direction={sort.direction} onSort={handleSort} />
-                  <TableHead aria-sort={sort.key === "comparison" ? (sort.direction === "asc" ? "ascending" : "descending") : "none"}>
+                  {!hidden.includes("comparison") && <TableHead aria-sort={sort.key === "comparison" ? (sort.direction === "asc" ? "ascending" : "descending") : "none"}>
                     <div className="flex items-center whitespace-nowrap">
                       <Button variant="ghost" size="sm" className="-ml-2" onClick={() => handleSort("comparison")}>
                         VCAA comparison
@@ -205,7 +230,7 @@ export function ExamTable({
                       </Button>
                       {yearSelect}
                     </div>
-                  </TableHead>
+                  </TableHead>}
                   <TableHead className="w-12"><span className="sr-only">Actions</span></TableHead>
                 </TableRow>
               </TableHeader>
@@ -221,13 +246,13 @@ export function ExamTable({
                           </Button>
                         </TableCell>
                         <TableCell className="cursor-pointer" onClick={() => toggle(attempt.id)}><div className="font-medium text-pretty">{attempt.title}</div><div className="text-xs text-muted-foreground">{attempt.provider} · {attempt.paper}</div></TableCell>
-                        <TableCell className="whitespace-nowrap tabular-nums">{formatDate(attempt.completedAt)}</TableCell>
-                        <TableCell className="tabular-nums">{reference ? <><div>{analysis.scaledScore.toFixed(1)}/{reference.maxScore}</div><div className="text-xs text-muted-foreground">{attempt.rawScore}/{attempt.rawMax} raw</div></> : `${attempt.rawScore}/${attempt.rawMax}`}</TableCell>
+                        {!hidden.includes("completedAt") && <TableCell className="whitespace-nowrap tabular-nums">{formatDate(attempt.completedAt)}</TableCell>}
+                        {!hidden.includes("mark") && <TableCell className="tabular-nums">{reference ? <><div>{analysis.scaledScore.toFixed(1)}/{reference.maxScore}</div><div className="text-xs text-muted-foreground">{attempt.rawScore}/{attempt.rawMax} raw</div></> : `${attempt.rawScore}/${attempt.rawMax}`}</TableCell>}
                         <TableCell className="tabular-nums">{analysis.percentage.toFixed(1)}%</TableCell>
-                        <TableCell>{reference && analysis.grade ? <div className="flex items-center gap-2 whitespace-nowrap"><Badge variant="secondary">{analysis.grade}</Badge><span className="text-xs text-muted-foreground">{analysis.percentile === null ? "est." : `est. ${formatOrdinal(analysis.percentile)}`}</span></div> : <span className="text-xs text-muted-foreground">Unavailable in {comparisonYear}</span>}</TableCell>
+                        {!hidden.includes("comparison") && <TableCell>{reference && analysis.grade ? <div className="flex items-center gap-2 whitespace-nowrap"><Badge variant="secondary">{analysis.grade}</Badge><span className="text-xs text-muted-foreground">{analysis.percentile === null ? "est." : `est. ${formatOrdinal(analysis.percentile)}`}</span></div> : <span className="text-xs text-muted-foreground">Unavailable in {comparisonYear}</span>}</TableCell>}
                         <TableCell>{rowMenu(attempt)}</TableCell>
                       </TableRow>
-                      {expanded ? <TableRow id={`distribution-${attempt.id}`} className="bg-muted/30 hover:bg-muted/30"><TableCell colSpan={7} className="p-4 whitespace-normal">{details(attempt)}</TableCell></TableRow> : null}
+                      {expanded ? <TableRow id={`distribution-${attempt.id}`} className="bg-muted/30 hover:bg-muted/30"><TableCell colSpan={7 - hidden.length} className="p-4 whitespace-normal">{details(attempt)}</TableCell></TableRow> : null}
                     </Fragment>
                   )
                 })}

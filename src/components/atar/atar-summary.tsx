@@ -1,3 +1,5 @@
+import { localDate } from "../../lib/local-date"
+import type { StudyGoal } from "../../lib/learning-workspace"
 import { useState } from "react"
 import { Check, Target } from "lucide-react"
 import { Button } from "../ui/button"
@@ -8,13 +10,21 @@ import { isEnglishStudy } from "../../lib/atar"
 import type { AtarModel } from "../../lib/atar-model"
 import { ConversionChart } from "./atar-charts"
 
-export function AtarSummary({ model, onTargetChange, onTryPath }: {
+export function AtarSummary({ model, blanks, onTargetChange, onTryPath, goal, onMakeGoal }: {
+  goal?: StudyGoal
+  onMakeGoal: (target: number, deadline: string) => void
   model: AtarModel
+  blanks: AtarModel["rows"]
   onTargetChange: (target: number | null) => void
   onTryPath: (scores: Map<string, number>) => void
 }) {
   const { estimate, results, range, target, targetAggregate, gap, aggregateGap } = model
+  const [deadline, setDeadline] = useState(() => {
+    const today = localDate(new Date())
+    return `${Number(today.slice(0, 4)) + Number(today.slice(5) > "12-15")}-12-15`
+  })
   const hasEnglish = results.some((result) => isEnglishStudy(result.code))
+  const first = model.rows.find((item) => item.issue && item.source !== "final") ?? model.rows.find((item) => item.source !== "final")
   const missing = Math.max(hasEnglish ? 0 : 1, 4 - results.length)
   return (
     <section aria-label="Estimated ATAR" className="grid min-w-0 items-center gap-5 rounded-lg border bg-card p-4 tabular-nums @xl/atar:grid-cols-2 @xl/atar:p-5 @[54rem]/atar:grid-cols-[1fr_1.6fr_1.15fr]">
@@ -36,6 +46,10 @@ export function AtarSummary({ model, onTargetChange, onTryPath }: {
             </p>
           </>
         )}
+        <div className="flex flex-wrap gap-1 pt-1">
+          {first && <Button size="sm" variant="outline" onClick={() => document.getElementById(`atar-${first.study ? "score" : "study"}-${first.row.id}`)?.focus()}>Edit scores</Button>}
+          {blanks.length > 0 && <Button size="sm" variant="ghost" onClick={() => onTryPath(new Map(blanks.map(({ row }) => [row.id, 35])))}>Set {blanks.length} blank {blanks.length === 1 ? "score" : "scores"} to 35</Button>}
+        </div>
       </div>
       <ConversionChart year={model.year} aggregate={estimate?.aggregate} atar={estimate?.atar} target={target} />
       <div className="grid min-w-0 gap-2 @xl/atar:col-start-2 @xl/atar:row-start-1 @[54rem]/atar:col-start-3 @[54rem]/atar:border-l @[54rem]/atar:pl-5">
@@ -60,10 +74,18 @@ export function AtarSummary({ model, onTargetChange, onTryPath }: {
                 </Button>
               ))}
             </div>
-            <p className="text-xs text-muted-foreground">This target syncs with Goals.</p>
+            <p className="text-xs text-muted-foreground">Try a target here. {goal ? `Your goal stays at ${goal.target}.` : "Add it to Goals when you’re ready."}</p>
           </>
         ) : (
           <div className="grid gap-1 text-sm text-muted-foreground">
+            {goal?.target === target ? <p>Goal set for {goal.deadline}</p> :
+              <div className="grid gap-2">
+                <Label htmlFor="atar-deadline">Goal deadline</Label>
+                <Input id="atar-deadline" type="date" value={goal?.deadline ?? deadline} readOnly={!!goal} onChange={(event) => setDeadline(event.target.value)} />
+                <Button size="sm" variant="outline" disabled={!(goal?.deadline ?? deadline)} onClick={() => onMakeGoal(target, goal?.deadline ?? deadline)}>
+                  {goal ? `Update goal from ${goal.target} to ${target}` : "Make this a goal"}
+                </Button>
+              </div>}
             {gap !== null && gap <= 0 ? (
               <p className="flex items-center gap-1 font-medium text-success"><Check className="size-4" />{gap === 0 ? "Target reached" : `${Math.abs(gap).toFixed(2)} above target`}</p>
             ) : gap !== null ? <p className="font-medium text-foreground">{gap.toFixed(2)} below target</p> : null}
@@ -135,7 +157,7 @@ function AtarTargetInput({ id, target, onTargetChange }: { id: string; target: n
         onBlur={(event) => commit(event.target)}
         onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur() }}
       />
-      {invalid ? <p id={`${id}-error`} role="alert" className="basis-full text-xs text-destructive">Enter a target from 1 to 99.95, or clear it. {target === null ? "No target is saved." : `Your saved target ${target.toFixed(2)} is unchanged.`}</p> : null}
+      {invalid ? <p id={`${id}-error`} role="alert" className="basis-full text-xs text-destructive">Enter a target from 1 to 99.95, or clear it. {target === null ? "No trial target is set." : `Your target ${target.toFixed(2)} is unchanged.`}</p> : null}
     </>
   )
 }

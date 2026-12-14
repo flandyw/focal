@@ -1,5 +1,9 @@
 import { toast } from "sonner"
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react"
+import { changeLayout, useAppearance } from "../lib/appearance"
+import { RoutineContext, useRoutine, type ViewOptions } from "../lib/routines"
+import { sameStudySubject } from "../lib/studySubjects"
+import { SavedView } from "./saved-view"
+import { Suspense, lazy, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { buzz, useWakeLock } from "../lib/mobile"
 import {
   Bell,
@@ -149,14 +153,17 @@ function blockSummary(block: FocusBlock) {
   return `${formatClock(block.startedAt)} – ${formatClock(block.endedAt)} · ${duration}`
 }
 
-function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, sessions, onControlSession, plannedActions, examActive = false }: {
+function FocusBlocks({ settingsOpen, setSettingsOpen, subjects, preferredSubjects, onSessionChange, preset, onPresetUsed, sessions, onControlSession, plannedActions, examActive = false }: {
+  settingsOpen: boolean
+  setSettingsOpen: (open: boolean) => void
   subjects: string[]
   preferredSubjects: string[]
   plannedActions?: Pick<ReturnType<typeof useStudySessionSync>, "plan" | "edit" | "remove" | "log" | "merge" | "undoContinue">
   examActive?: boolean
   onSessionChange?: FocusSessionSink
   /** Subject and intent handed over from a day plan, if any. */
-  preset?: { subject?: string; intent: string }
+  preset?: { subject?: string; intent: string; startNow?: boolean }
+  onPresetUsed: () => void
   /** The shared sittings, so Focal's own study shows here as well as the calendar's. */
   sessions?: CanonicalStudySession[]
   onControlSession?: (session: CanonicalStudySession, action: Extract<StudySessionAction, "start" | "pause" | "resume" | "complete" | "cancel">) => Promise<void>
@@ -170,7 +177,14 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
   const [continueError, setContinueError] = useState("")
   const [editingPlan, setEditingPlan] = useState<CanonicalStudySession | null>(null)
   const [creatingPlan, setCreatingPlan] = useState(false)
-  const [subject, setSubject] = useState(() => loadFocusSession()?.subject ?? preset?.subject ?? loadOpenBlock()?.subject ?? "")
+  const saved = useRoutine("timer")
+  const { rows } = useContext(RoutineContext)
+  function subjectPreset(subject?: string) {
+    if (!subject) return
+    const item = rows.find((row) => row.bySubject && row.options.kind === "timer" && sameStudySubject(row.options.subject, subject))
+    return item?.options.kind === "timer" ? item.options : undefined
+  }
+  const [subject, setSubject] = useState(() => loadFocusSession()?.subject ?? preset?.subject ?? loadOpenBlock()?.subject ?? saved?.subject ?? "")
   const [intent, setIntent] = useState(() => loadFocusSession()?.title ?? preset?.intent ?? loadOpenBlock()?.intent ?? "")
 
   const localSessionId = loadFocusSession()?.id
@@ -182,11 +196,10 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
   const { settings, blocks, blocksToday, focusSecondsToday, updateSettings } = local
   const [sharedBusy, setSharedBusy] = useState(false)
   const [confirmingDiscard, setConfirmingDiscard] = useState(false)
-  const [settingsOpen, setSettingsOpen] = useState(false)
   const savePresetButton = useRef<HTMLButtonElement>(null)
   const sharedBusyRef = useRef(false)
   const [sharedFailure, setSharedFailure] = useState<{ key: string; message: string } | null>(null)
-  const now = useTickingNow(sharedSession && isRunning(sharedSession) ? 1000 : 60_000)
+  const now = useTickingNow(activeSession && isRunning(activeSession) ? 1000 : 60_000)
   const planned = useMemo(() => (sessions ?? []).filter((session) => session.kind === "focus" && isPlanned(session))
     .map((session) => {
       const plan = studySessionPlan(session)
@@ -330,7 +343,7 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
     if (permission === "default" && settings.notificationsEnabled) void requestTimerNotifications().then(() => notificationPermission()).then(setNotificationPermission)
   }
   function toggleTimer() {
-    if (!state.running && !subjectChosen) {
+    if (!state.running && state.mode === "work" && !subjectChosen) {
       toast("Choose a subject first, so this time lands in your record.")
       document.getElementById("timer-subject")?.focus()
       return
@@ -355,8 +368,6 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
   const tabTitle = state.running ? displayMode : ""
   const readout = countdown ? (pastPlan ? `+${formatTimer(-remainingSeconds)}` : formatTimer(remainingSeconds)) : isFreeStudy ? formatTimer(state.overtimeSeconds) : state.studyOvertime ? `+${formatTimer(state.overtimeSeconds)}` : formatTimer(state.secondsLeft)
   const onBreak = !isFreeStudy && !state.studyOvertime && state.mode !== "work"
-  // Every block lands in the study record under a subject, so there is nothing
-  // to start until one is chosen.
   const subjectChosen = !!sharedSession || subject.trim() !== ""
   const started = !!sharedSession || state.overtimeSeconds > 0 || state.secondsLeft < state.totalSeconds
   const statusLabel = state.running ? "Running" : started ? "Paused" : "Ready"
@@ -392,13 +403,33 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
   }, [now, recent])
   const lastFinished = [...continuable.values()].toSorted((a, b) => b.completed_at!.localeCompare(a.completed_at!))[0]
   const timerIdle = !sharedSession && (onBreak || (!state.running && !state.studyOvertime && state.overtimeSeconds === 0 && (isFreeStudy || state.secondsLeft === state.totalSeconds)))
+  function applyTimer({ mode, workMinutes, breakMinutes, longBreakMinutes, longBreakEvery }: Extract<ViewOptions, { kind: "timer" }>) {
+    updateSettings({ workMinutes, breakMinutes, longBreakMinutes, longBreakEvery })
+    local.selectMode(mode)
+  }
+  const consumed = useRef<typeof preset | typeof saved>(undefined)
+  useEffect(() => {
+    const request = preset ?? saved
+    if (!request || consumed.current === request) return
+    consumed.current = request
+    if (preset) onPresetUsed()
+    const routine = preset ? subjectPreset(preset.subject) : saved
+    if (!preset?.startNow && !routine) return
+    if (blockedPlan || !timerIdle || state.running || onBreak) {
+      toast(blockedPlan || "Finish the current timer before starting another.")
+      return
+    }
+    if (routine) applyTimer(routine)
+    else local.selectMode("free")
+    if (preset?.startNow) local.toggle()
+  })
   const offerContinue = timerIdle && !blockedPlan && onControlSession && lastFinished ? lastFinished : undefined
   const continueLabel = offerContinue
-    ? `Continue ${studySessionSubjects(offerContinue).map(subjectNameFor).join(" · ") || offerContinue.title} · ${Math.round(offerContinue.accumulated_active_ms / 60_000)} min`
+    ? `Continue ${studySessionSubjects(offerContinue).map(subjectNameFor).join(" · ") || offerContinue.title} · ${formatFocusTime(offerContinue.accumulated_active_ms / 1000)}`
     : ""
   const recordCount = todaysRecord?.length ?? blocksToday
   const recordSeconds = todaysRecord
-    ? Math.round(todaysRecord.reduce((total, item) => total + item.minutes, 0)) * 60
+    ? todaysRecord.reduce((total, item) => total + item.minutes, 0) * 60
     : focusSecondsToday
 
   /** Apply the plan's rhythm without changing a countdown already in progress. */
@@ -420,6 +451,7 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
       breakMinutes: preset.breakMinutes,
       longBreakMinutes: preset.longBreakMinutes,
     })
+    if (timerIdle && !onBreak) local.selectMode("work")
   }
 
   async function toggleNotifications() {
@@ -443,8 +475,13 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
   const nextBreak = blockNumber === settings.longBreakEvery ? settings.longBreakMinutes : settings.breakMinutes
 
   function changeSubject(value: string) {
-    if (!sharedSession) return setSubject(value)
-    if (!value.trim() || value === sharedSession.subject_id) return
+    if (!sharedSession) {
+      setSubject(value)
+      const routine = subjectPreset(value)
+      if (routine && timerIdle && !onBreak && !localSessionId) applyTimer(routine)
+      return
+    }
+    if (!value.trim() || sameStudySubject(value, sharedSession.subject_id ?? "")) return
     void editShared((session) => {
       const switches = studySessionSwitches(session)
       if (!switches.length && session.subject_id && session.started_at) {
@@ -461,7 +498,7 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
     <>
       <div className="@container/study">
         <div className="grid min-w-0 grid-cols-1 items-start gap-5 @min-[60rem]/study:grid-cols-[minmax(0,1fr)_clamp(19rem,28cqw,24rem)]">
-          <Card className="@container/timer min-w-0 gap-0 py-0">
+          <Card className="@container/timer min-w-0 gap-0 overflow-clip py-0">
             <div className="grid grid-cols-1 items-center gap-3 p-4 @min-[38rem]/timer:gap-y-5 @min-[38rem]/timer:grid-cols-[1fr_minmax(17rem,1.05fr)] @min-[38rem]/timer:gap-x-7 @min-[38rem]/timer:p-6 @min-[48rem]/timer:gap-x-10 @min-[48rem]/timer:p-8">
               <div className="flex min-w-0 items-center justify-between gap-2 self-end @min-[38rem]/timer:col-start-2">
                 {sharedSession ? (
@@ -473,7 +510,7 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
                         key={mode}
                         variant="ghost"
                         size="sm"
-                        className="px-2 text-muted-foreground aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-xs aria-pressed:ring-1 aria-pressed:ring-border disabled:aria-pressed:opacity-100 @min-[20rem]/timer:px-3"
+                        className="px-2 @max-[18rem]/timer:px-1 @max-[18rem]/timer:text-xs text-muted-foreground aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-xs aria-pressed:ring-1 aria-pressed:ring-border disabled:aria-pressed:opacity-100 @min-[20rem]/timer:px-3"
                         aria-pressed={activeMode === mode}
                         disabled={sessionBusy || state.running || started}
                         onClick={() => actions.selectMode(mode)}
@@ -489,7 +526,11 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
                 </Button>
               </div>
 
-              <div className="min-w-0 @min-[38rem]/timer:col-start-1 @min-[38rem]/timer:row-span-2 @min-[38rem]/timer:row-start-1">
+              {!started && !state.running && <div className="flex flex-wrap items-baseline justify-center gap-x-2 @min-[38rem]/timer:hidden">
+                <span role="timer" className="text-2xl font-semibold tabular-nums">{readout}</span>
+                <span className="text-xs text-muted-foreground">{blockLabel}</span>
+              </div>}
+              <div className={`min-w-0 ${!started && !state.running ? "@max-[38rem]/timer:hidden" : ""} @min-[38rem]/timer:col-start-1 @min-[38rem]/timer:row-span-2 @min-[38rem]/timer:row-start-1`}>
                 <TimerReadout
                   label={blockLabel}
                   display={readout}
@@ -507,19 +548,19 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
                 ) : (
                   <>
                     <Field>
-                      <FieldLabel htmlFor="timer-subject">Subject</FieldLabel>
+                      <FieldLabel htmlFor="timer-subject">Subject{!sharedSession && <span className="font-normal text-muted-foreground">{isFreeStudy ? "(optional)" : "(required)"}</span>}</FieldLabel>
                       <SubjectCombobox
                         id="timer-subject"
                         allowCustom
-                        required
+                        required={!isFreeStudy}
                         subjects={subjects}
                         preferredSubjects={preferredSubjects}
-                        placeholder="Choose or type a subject"
-                        value={sharedSession ? sharedSession.subject_id ?? "" : subject}
+                        placeholder={isFreeStudy ? "Unassigned" : "Choose or type"}
+                        value={sharedSession ? subjectNameFor(sharedSession.subject_id ?? undefined) : subject}
                         onValueChange={changeSubject}
                       />
                     </Field>
-                    <Field>
+                    <Field className="@max-[38rem]/timer:order-last">
                       <FieldLabel htmlFor="timer-intent">
                         {sharedSession ? "Title" : <>Task <span className="font-normal text-muted-foreground">(optional)</span></>}
                       </FieldLabel>
@@ -563,8 +604,9 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
                 {countdown && <p className="text-sm text-muted-foreground">
                   {Math.round(state.overtimeSeconds / 60)} of {Math.round(planSeconds / 60)} planned minutes worked
                 </p>}
+                {isFreeStudy && started && !sharedSession && !subject && <p className="text-sm text-muted-foreground">Unassigned · Choose a subject above before finishing to tag this session.</p>}
                 {state.studyOvertime && <p className="text-sm text-muted-foreground">This break counts as study time.</p>}
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 @max-[38rem]/timer:sticky @max-[38rem]/timer:bottom-[calc(max(var(--mobile-tabbar),var(--keyboard-inset))+0.5rem)] @max-[38rem]/timer:z-10 @max-[38rem]/timer:rounded-lg @max-[38rem]/timer:bg-card @max-[38rem]/timer:py-1">
                   <Button className="min-w-0 flex-1 px-2" disabled={sessionBusy} aria-keyshortcuts="Space" onClick={toggleTimer} size="lg">
                     {state.running ? <><Pause />Pause</> : <><Play />{started ? "Resume" : "Start"}</>}
                     {!started && !state.running && <kbd aria-hidden className="ml-1 hidden rounded-[4px] border border-current/30 px-1.5 text-[0.6875rem] font-medium md:pointer-fine:inline">Space</kbd>}
@@ -634,7 +676,7 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
                     <div key={item.id} className="flex items-center gap-2 py-3 last:pb-1">
                       <div className="min-w-0 flex-1">
                         <p className="font-medium">{item.title || "Focus block"}</p>
-                        <p className="text-xs text-muted-foreground">{[item.detail, `${Math.round(item.minutes)} min`].filter(Boolean).join(" · ")}</p>
+                        <p className="text-xs text-muted-foreground">{[item.detail, formatFocusTime(item.minutes * 60)].filter(Boolean).join(" · ")}</p>
                       </div>
                       {item.live ? (
                         <span className="text-xs font-medium text-primary">{item.paused ? "Paused" : "Running"}</span>
@@ -712,7 +754,7 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
             </Tabs>
           </aside>
           {AI_ENABLED && !isFreeStudy && (
-            <Collapsible className="col-span-full rounded-lg border bg-card"><CollapsibleTrigger className="group/trigger flex w-full items-center justify-between gap-2 text-left px-4 py-3 text-sm font-semibold"><span className="min-w-0">Plan a session</span><ChevronDown className="size-4 shrink-0 transition-transform group-data-[panel-open]/trigger:rotate-180" /></CollapsibleTrigger><CollapsibleContent keepMounted>
+            <Collapsible className="col-span-full rounded-lg border bg-card"><CollapsibleTrigger className="group/trigger flex w-full items-center justify-between gap-2 text-left px-4 py-3 text-sm font-semibold"><span className="min-w-0">Draft with ChatGPT</span><ChevronDown className="size-4 shrink-0 transition-transform group-data-[panel-open]/trigger:rotate-180" /></CollapsibleTrigger><CollapsibleContent keepMounted>
               <StudyPlanCard
                 className="rounded-none border-0 shadow-none"
                 blocksToday={blocksToday}
@@ -771,7 +813,11 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
     return (
       <div className="grid gap-5 p-6 max-sm:p-4">
         <div className="grid gap-2">
-          <h3 className="text-sm font-medium">Presets</h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-medium">Presets</h3>
+            <SavedView options={{ kind: "timer", subject, mode: activeMode, workMinutes, breakMinutes, longBreakMinutes, longBreakEvery: settings.longBreakEvery }}
+              summary={`${MODE_LABEL[activeMode]} · ${workMinutes} min focus · ${breakMinutes} min break · ${longBreakMinutes} min long break every ${settings.longBreakEvery} blocks. Alerts, automatic starts and your daily goal stay as set on this device.`} />
+          </div>
           <div className="grid grid-cols-2 gap-2">
             {presets.map((preset) => {
               const active = preset.workMinutes === workMinutes &&
@@ -792,15 +838,15 @@ function FocusBlocks({ subjects, preferredSubjects, onSessionChange, preset, ses
               )
             })}
           </div>
-          <div className="flex flex-wrap gap-2">
+          {customPreset && <div className="flex flex-wrap gap-2">
             <Button ref={savePresetButton} size="sm" variant="ghost" onClick={() => updateSettings({ customPreset: { workMinutes, breakMinutes, longBreakMinutes } })}>
-              {customPreset ? "Update My preset" : "Save as My preset"}
+              Update My preset
             </Button>
             {customPreset ? <Button size="sm" variant="ghost" aria-label="Remove My preset" onClick={() => {
               savePresetButton.current?.focus()
               updateSettings({ customPreset: undefined })
             }}>Remove</Button> : null}
-          </div>
+          </div>}
         </div>
         <div className="grid gap-3 border-t pt-4">
           <h3 className="text-sm font-medium">Durations</h3>
@@ -937,10 +983,12 @@ function DayTimeline({ sessions, subjects, events, classTimetable, actions, onSt
 }
 
 export function StudyTimerPage({
+  settingsOpen, setSettingsOpen,
   subjects,
   preferredSubjects,
   mode,
   focusPreset,
+  onPresetUsed,
   company,
   sessions,
   onModeChange,
@@ -953,12 +1001,15 @@ export function StudyTimerPage({
   exam,
   embedded = false,
 }: {
+  settingsOpen: boolean
+  setSettingsOpen: (open: boolean) => void
   subjects: string[]
   /** The student's own subjects, floated to the top of the picker. */
   preferredSubjects: string[]
   mode: StudyTimerMode
   plannedActions?: Pick<ReturnType<typeof useStudySessionSync>, "plan" | "edit" | "remove" | "log" | "merge" | "undoContinue">
-  focusPreset?: { subject?: string; intent: string }
+  focusPreset?: { subject?: string; intent: string; startNow?: boolean }
+  onPresetUsed: () => void
   company?: React.ReactNode
   events?: CalendarEvent[]
   classTimetable?: TimetableConfig
@@ -974,6 +1025,7 @@ export function StudyTimerPage({
   /** The desktop app owns the study timer, so only timed papers are offered. */
   embedded?: boolean
 }) {
+  const { showTimeline } = useAppearance()
   return (
     <WorkspacePage>
       <Tabs className="gap-4" onValueChange={(value) => onModeChange(value as StudyTimerMode)} value={embedded ? "exam" : mode}>
@@ -986,8 +1038,11 @@ export function StudyTimerPage({
 
         {!embedded && <TabsContent className="mt-0" value="focus">
           {company}
-          <FocusBlocks preferredSubjects={preferredSubjects} subjects={subjects} onSessionChange={onFocusSessionChange} preset={focusPreset} sessions={sessions} onControlSession={onControlSession} plannedActions={plannedActions} examActive={!!exam.activeSession} />
-          {plannedActions && sessions ? <div className="mt-5"><DayTimeline actions={plannedActions} classTimetable={classTimetable} events={events} onStartFocus={onStartFocus} sessions={sessions} subjects={preferredSubjects} /></div> : null}
+          <FocusBlocks settingsOpen={settingsOpen} setSettingsOpen={setSettingsOpen} preferredSubjects={preferredSubjects} subjects={subjects} onSessionChange={onFocusSessionChange} preset={focusPreset} onPresetUsed={onPresetUsed} sessions={sessions} onControlSession={onControlSession} plannedActions={plannedActions} examActive={!!exam.activeSession} />
+          {plannedActions && sessions && <Collapsible className="mt-5" open={showTimeline} onOpenChange={(open) => changeLayout({ showTimeline: open }, open ? "Timeline shown" : "Timeline collapsed")}>
+            <CollapsibleTrigger render={<Button variant="ghost" size="sm" />}><ChevronDown className={showTimeline ? "" : "-rotate-90"} />Study timeline</CollapsibleTrigger>
+            <CollapsibleContent><DayTimeline actions={plannedActions} classTimetable={classTimetable} events={events} onStartFocus={onStartFocus} sessions={sessions} subjects={preferredSubjects} /></CollapsibleContent>
+          </Collapsible>}
         </TabsContent>}
         <TabsContent className="mt-0" value="exam">
           <Suspense fallback={<Skeleton className="h-96 w-full" />}>

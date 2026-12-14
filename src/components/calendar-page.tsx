@@ -26,7 +26,6 @@ import {
   archiveTask,
   buildCalendarMonth,
   buildDayPlan,
-  buildPlanCalendar,
   isDayItemDone,
   moveTask,
   overdueTasks,
@@ -41,8 +40,8 @@ import { classPeriodsOn, getTimetablePeriodError, holidaysOn, periodSubjectName,
 import type { LearningWorkspace, LearningWorkspaceUpdate } from "../lib/learning-workspace"
 import { localDate } from "../lib/local-date"
 import type { Timetable } from "../lib/timetable"
-import { downloadExamFile } from "../lib/host"
-import { cn } from "../lib/utils"
+import type { QuickDialog } from "../lib/settings-sections"
+import { cn, formatStudyMinutes as formatMinutes } from "../lib/utils"
 import type { CalendarEvent, SchoolHoliday, TimetableConfig, TimetablePeriod } from "../lib/types"
 import type { TextEventDraft } from "../lib/calendarImport"
 import { isPaused, isRunning, type StudySessionEdit, type SubjectSwitch, type CanonicalStudySession } from "../lib/sync/sessionContract"
@@ -66,13 +65,6 @@ function formatDayTitle(date: string) {
   return label
 }
 
-function formatMinutes(minutes: number) {
-  minutes = Math.round(minutes)
-  if (minutes < 60) return `${minutes}m`
-  const hours = Math.floor(minutes / 60)
-  const rest = minutes % 60
-  return rest ? `${hours}h ${rest}m` : `${hours}h`
-}
 
 /** One solid mark per kind: at cell size a pale dot is a smudge, not a legend. */
 const KIND_MARK: Record<DayItem["kind"], string> = {
@@ -147,6 +139,7 @@ function holidayDates(holiday: SchoolHoliday) {
 }
 
 export function CalendarPage({
+  tool, setTool, onExport,
   data,
   onAutoPlan,
   sessions,
@@ -168,6 +161,9 @@ export function CalendarPage({
   onMergeSessions,
   onConvertSession,
 }: {
+  tool: QuickDialog
+  setTool: (tool: QuickDialog) => void
+  onExport: () => void
   data: DayPlanSource & { classTimetable?: TimetableConfig }
   /** The shared study sessions, so the web calendar lists the same sittings the desktop does. */
   sessions: CanonicalStudySession[]
@@ -194,10 +190,15 @@ export function CalendarPage({
   const [selected, setSelected] = useState(today)
   const [weekView, setWeekView] = useState(() => !import.meta.env.VITE_DESKTOP && matchMedia("(max-width: 639px)").matches)
   const [dateJumpOpen, setDateJumpOpen] = useState(false)
-  const [importOpen, setImportOpen] = useState(false)
-  const [arranging, setArranging] = useState(false)
+  const arranging = tool === "calendarLayout"
+  const newEvent = tool === "event" || tool === "holiday"
   const customLayout = useAppearance().calendarOrder.join() !== CALENDAR_MODULES.join()
-  const [eventDialog, setEventDialog] = useState<{ event: CalendarEvent | null; holiday?: SchoolHoliday | null; key: number } | null>(null)
+  const [editor, setEventDialog] = useState<{ event: CalendarEvent | null; holiday?: SchoolHoliday | null; key: number } | null>(null)
+  const eventDialog = editor ?? (newEvent ? { event: null, holiday: tool === "holiday" ? null : undefined, key: 0 } : null)
+  function closeEventDialog() {
+    setEventDialog(null)
+    if (newEvent) setTool(null)
+  }
   const [editingSession, setEditingSession] = useState<CanonicalStudySession | null>(null)
   const now = useTickingNow(30_000)
 
@@ -325,14 +326,14 @@ export function CalendarPage({
   function saveEvents(saved: CalendarEvent[], isNew: boolean) {
     onEventsChange((current) => isNew ? [...current, ...saved] : current.map((item) => saved.find((event) => event.id === item.id) ?? item))
     selectDay(localDate(new Date(saved[0].startTime)))
-    setEventDialog(null)
+    closeEventDialog()
     toast(isNew ? (saved.length === 1 ? "Event added" : `${saved.length} events added`) : "Event updated")
   }
 
   function deleteEvent(id: string) {
     const removed = data.events?.find((item) => item.id === id)
     onEventsChange((current) => current.filter((item) => item.id !== id))
-    setEventDialog(null)
+    closeEventDialog()
     toast("Event deleted", removed ? { duration: 8000, action: { label: "Undo", onClick: () => onEventsChange((current) => [...current, removed]) } } : undefined)
   }
 
@@ -344,23 +345,13 @@ export function CalendarPage({
     if (!eventDialog) return
     const { event, holiday: previous } = eventDialog
     if (!await onHolidayChange(holiday, previous, event)) return
-    setEventDialog(null)
+    closeEventDialog()
     if (holiday) {
       if (selected < holiday.startDate || selected > holiday.endDate) selectDay(holiday.startDate)
       toast(previous ? "Holiday updated" : event ? "Event converted to holiday" : "Holiday added")
     } else if (previous) {
       toast("Holiday deleted", { duration: 8000, action: { label: "Undo", onClick: () => { void onHolidayChange(previous) } } })
     }
-  }
-
-  function exportCalendar() {
-    const { calendar, count } = buildPlanCalendar(source, timetable)
-    if (!count) {
-      toast("Nothing upcoming to export")
-      return
-    }
-    void downloadExamFile(new Blob([calendar], { type: "text/calendar;charset=utf-8" }), "focal-calendar.ics")
-      .then((saved) => { if (saved) toast.success(`Exported ${count} upcoming item${count === 1 ? "" : "s"}`) })
   }
 
   // Display current classes, but apply edits to the full timetable so hidden periods survive.
@@ -431,20 +422,20 @@ export function CalendarPage({
           </p>
         </div>
         <div data-tour="page-actions" className="flex flex-wrap gap-2 [&>button]:max-sm:h-11 [&>button:not([aria-label])]:max-sm:flex-1">
-          {arranging ? <Button onClick={() => setArranging(false)}><Check />Done arranging</Button> : null}
+          {arranging ? <Button onClick={() => setTool(null)}><Check />Done arranging</Button> :
+            <Button variant="outline" aria-label="Arrange calendar layout" title="Arrange calendar layout" className="max-sm:size-11 max-sm:px-0" onClick={() => setTool("calendarLayout")}><LayoutGrid /><span className="max-sm:sr-only">Arrange</span></Button>}
           <Button onClick={onAutoPlan} title="Schedule prep before upcoming assessments and revision for red, amber and re-check items across your study days and free periods" variant="outline" aria-label="Auto-plan"><CalendarPlus />Auto-plan</Button>
           <Button data-tour="event" onClick={() => setEventDialog({ event: null, key: Date.now() })}><Plus />Add event</Button>
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button aria-label="More calendar actions" title="More calendar actions" size="icon" variant="outline" className="max-sm:w-11" />}><MoreHorizontal /></DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
               <DropdownMenuItem onClick={() => editHoliday(null)}><Sun />Add holiday</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setImportOpen(true)} title="Import from a calendar (.ics) file or chatbot reply"><ClipboardPaste />Import events</DropdownMenuItem>
-              <DropdownMenuItem onClick={exportCalendar} title="Download upcoming tasks, study, SACs, events and tracked exams as an .ics file for your phone or school calendar"><Download />Export as .ics</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setArranging(!arranging)}><LayoutGrid />{arranging ? "Finish arranging" : "Arrange layout"}</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setTool("importEvents")} title="Import from a calendar (.ics) file or chatbot reply"><ClipboardPaste />Import events</DropdownMenuItem>
+              <DropdownMenuItem onClick={onExport} title="Download upcoming tasks, study, SACs, events and tracked exams as an .ics file for your phone or school calendar"><Download />Export as .ics</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-        <CalendarChatbotImportDialog open={importOpen} subjects={subjects} onOpenChange={setImportOpen} onImport={importDrafts} />
+        <CalendarChatbotImportDialog open={tool === "importEvents"} subjects={subjects} onOpenChange={(open) => setTool(open ? "importEvents" : null)} onImport={importDrafts} />
       </header>
 
       {eventDialog ? (
@@ -457,7 +448,7 @@ export function CalendarPage({
           defaultDate={selected}
           subjects={subjects}
           classTimetable={data.classTimetable}
-          onOpenChange={(open) => { if (!open) setEventDialog(null) }}
+          onOpenChange={(open) => { if (!open) closeEventDialog() }}
           onSave={saveEvents}
           onDelete={deleteEvent}
         />

@@ -132,6 +132,11 @@ export default function LandingPage({ entry }: { entry: string }) {
           <a href="/app" className="site-button primary">Start studying <ArrowRight /></a>
           <a href="#download" className="site-button secondary"><Download /> Download</a>
         </div>
+        <nav aria-label="Try one tool" className="mx-auto mt-5 flex w-fit flex-wrap justify-center gap-x-5 gap-y-1 rounded-xl bg-background/95 px-4 py-1 text-sm font-medium">
+          <a className="site-link min-h-10" href={routePath({ view: "focus" })}>Study timer</a>
+          <a className="site-link min-h-10" href={routePath({ view: "library" })}>Find a paper</a>
+          <a className="site-link min-h-10" href={routePath({ view: "atar" })}>Estimate ATAR</a>
+        </nav>
       </section>
       <StudyPreview entry={entry} />
       <section id="features" className="site-width site-section">
@@ -184,7 +189,9 @@ export default function LandingPage({ entry }: { entry: string }) {
     </main>
     <footer className="site-width flex flex-wrap items-center justify-between gap-4 py-8">
       <Brand />
-      <div className="flex gap-5">
+      <div className="flex flex-wrap gap-5">
+        <a className="site-link" href="/legal/privacy.html">Privacy</a>
+        <a className="site-link" href="/legal/terms.html">Terms</a>
         <a className="site-link" href="https://github.com/flandyw/focal/tree/main/docs">Docs <ArrowUpRight /></a>
         <a className="site-link" href="https://github.com/flandyw/focal">GitHub <ArrowUpRight /></a>
       </div>

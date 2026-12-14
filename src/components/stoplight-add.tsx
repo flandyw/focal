@@ -112,7 +112,7 @@ export function StoplightAddDialog({ item, subjects, preferredSubjects, defaultS
                 </Field>
               ) : null}
             </div>
-            <Field><FieldLabel htmlFor="add-skill-check">Self-check (optional)</FieldLabel><Input id="add-skill-check" value={check} onChange={(event) => setCheck(event.target.value)} maxLength={200} placeholder="What could you do without notes?" /></Field>
+            <Field><FieldLabel htmlFor="add-skill-check">Self-check (optional)</FieldLabel><Input id="add-skill-check" value={check} onChange={(event) => setCheck(event.target.value)} maxLength={200} placeholder="Explain photosynthesis without notes." /></Field>
             <FieldError id="add-skill-error">{error?.message}</FieldError>
           </FieldGroup>
           <DialogFooter>

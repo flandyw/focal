@@ -46,9 +46,9 @@ export function AIOverviewSettings({ userId }: { userId: string }) {
       <label className="flex items-center justify-between gap-6 border-b py-4">
         <span className="min-w-0">
           <span className="block text-sm font-medium">Show AI overviews</span>
-          <span className="block text-sm text-muted-foreground">Shown on Today, Mistakes, Practice, Progress, and subject pages. Each overview refreshes about once a day using your Gateway key.</span>
+          <span className="block text-sm text-muted-foreground">Send study data for Today, Mistakes, Practice, Progress and subjects to your chosen model about once a day. Requires a saved Gateway key.</span>
         </span>
-        <Switch checked={settings.enabled} onCheckedChange={(enabled) => update({ enabled })} />
+        <Switch disabled={!settings.enabled && !catalog?.hasKey} checked={settings.enabled} onCheckedChange={(enabled) => update({ enabled })} />
       </label>
       <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">

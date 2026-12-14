@@ -1,7 +1,7 @@
-import { useId, useState, type ReactNode } from "react"
+import { useEffect, useId, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 import { useTheme } from "next-themes"
-import { ArrowDown, ArrowUp, Check, Monitor, Moon, RotateCcw, Sun } from "lucide-react"
+import { ArrowDown, ArrowUp, Check, Monitor, Moon, Pin, PinOff, RotateCcw, Sun } from "lucide-react"
 import { StudyLandscape } from "./study-landscape"
 import { Button } from "./ui/button"
 import { Input } from "./ui/input"
@@ -9,14 +9,16 @@ import { NativeSelect } from "./ui/native-select"
 import { Slider } from "./ui/slider"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs"
-import { NAVIGATION_GROUPS } from "../lib/navigation"
+import { COMMANDS } from "../lib/settings-sections"
+import { workspaceKey } from "../lib/workspace"
 import { ACCENT_THEMES, DEFAULT_ACCENT } from "../lib/accent-theme"
-import { DEFAULT_APPEARANCE, PHONE_LINKS, type PhoneLink, FONT_FAMILIES, SURFACE_THEMES, selectAccent, updateAppearance, useAccent, useAppearance, type Appearance } from "../lib/appearance"
+import { SavedViews } from "./saved-view"
+import { changeLayout, getLayout, sidebarGroups, togglePin, type Layout, DEFAULT_APPEARANCE, PHONE_LINKS, type PhoneLink, FONT_FAMILIES, SURFACE_THEMES, selectAccent, updateAppearance, useAccent, useAppearance, type Appearance } from "../lib/appearance"
 import { Checkbox } from "./ui/checkbox"
 import { Label } from "./ui/label"
 
 function Setting({ title, description, children }: { title: string; description: string; children: ReactNode }) {
-  return <div className="appearance-row">
+  return <div className="appearance-row" data-setting={title}>
     <div className="min-w-0"><h3 className="text-sm font-medium">{title}</h3><p className="mt-1 text-sm text-muted-foreground">{description}</p></div>
     <div className="appearance-control">{children}</div>
   </div>
@@ -26,7 +28,10 @@ function RangeSetting({ title, description, field, min, max, step = 1, unit = ""
   const appearance = useAppearance()
   return <Setting title={title} description={description}>
     <div className="flex w-full items-center gap-3 sm:w-64">
-      <Slider className="min-h-11" min={min} max={max} step={step} value={appearance[field]} aria-label={title} onValueChange={(value) => updateAppearance({ [field]: Number(value) })} />
+      <Slider className="min-h-11" min={min} max={max} step={step} value={appearance[field]} aria-label={title} aria-valuetext={`${appearance[field]} ${unit === "px" ? "pixels" : unit === "×" ? "times" : unit}`} onValueChange={(value) => {
+        updateAppearance({ [field]: Number(value) })
+        if (field === "fontSize") document.activeElement?.scrollIntoView({ block: "nearest" })
+      }} />
       <output className="w-14 shrink-0 text-right text-sm tabular-nums">{appearance[field]}{unit}</output>
     </div>
   </Setting>
@@ -59,6 +64,52 @@ function ColourSetting({ title, description, value, fallback, onChange }: { titl
   </Setting>
 }
 
+function SavedLayouts() {
+  const key = workspaceKey("focal:layouts:v1")
+  const [name, setName] = useState("")
+  function loadLayouts(): { name: string; layout: Layout }[] {
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) ?? "[]")
+      return Array.isArray(saved) ? saved.flatMap((item) => typeof item?.name === "string" && item.layout && typeof item.layout === "object" ? [{ name: item.name, layout: getLayout(item.layout) }] : []) : []
+    } catch { return [] }
+  }
+  const [layouts, setLayouts] = useState(loadLayouts)
+  function save(next: typeof layouts) {
+    try {
+      localStorage.setItem(key, JSON.stringify(next))
+      setLayouts(next)
+      return true
+    } catch { toast.error("Couldn’t save layouts on this device."); return false }
+  }
+  const existing = layouts.find((item) => item.name.toLowerCase() === name.trim().toLowerCase())
+  return <section data-setting="Saved layouts" className="grid gap-3 border-b py-5">
+    <h3 className="text-sm font-medium">Saved layouts</h3>
+    <p className="text-sm text-muted-foreground">Save navigation, phone tabs, page width, density, pane sizes and panel arrangements on this device. Your colours, text size and motion settings stay the same.</p>
+    <form className="flex flex-wrap gap-2" onSubmit={(event) => {
+      event.preventDefault()
+      if (name.trim() && save([...layouts.filter((item) => item !== existing), { name: name.trim(), layout: getLayout() }])) {
+        toast.success(existing ? "Layout updated" : "Layout saved")
+        setName("")
+      }
+    }}>
+      <Input aria-label="Layout name" placeholder="Layout name" maxLength={50} value={name} className="min-w-32 flex-1" onChange={(event) => setName(event.target.value)} />
+      <Button type="submit" disabled={!name.trim()}>{existing ? "Update layout" : "Save layout"}</Button>
+      <Button type="button" variant="outline" onClick={() => changeLayout(getLayout(DEFAULT_APPEARANCE), "Default layout restored")}><RotateCcw />Reset layout</Button>
+    </form>
+    {layouts.map((item) => <div key={item.name} className="flex items-center gap-2">
+      <span className="min-w-0 flex-1 wrap-anywhere text-sm">{item.name}</span>
+      <Button variant="outline" size="sm" onClick={() => changeLayout(item.layout, `Applied ${item.name}`)}>Apply</Button>
+      <Button variant="ghost" size="sm" aria-label={`Remove layout ${item.name}`} onClick={() => {
+        if (save(layouts.filter((entry) => entry !== item))) toast("Layout removed", { action: { label: "Undo", onClick: () => {
+          const latest = loadLayouts()
+          if (!latest.some((entry) => entry.name.toLowerCase() === item.name.toLowerCase())) save([...latest, item])
+          else toast("A newer layout already uses this name.")
+        } } })
+      }}>Remove</Button>
+    </div>)}
+  </section>
+}
+
 function PhoneTabs() {
   const { phoneTabs } = useAppearance()
   function change(index: number, id: PhoneLink) {
@@ -66,9 +117,9 @@ function PhoneTabs() {
     const previous = next.indexOf(id)
     if (previous >= 0) next[previous] = next[index]
     next[index] = id
-    updateAppearance({ phoneTabs: next })
+    changeLayout({ phoneTabs: next }, "Phone tabs updated")
   }
-  return <fieldset className="grid gap-3 border-b py-5">
+  return <fieldset data-setting="Phone navigation" className="grid gap-3 border-b py-5">
     <legend className="float-left font-medium">Phone navigation</legend>
     <p className="text-sm text-muted-foreground">Choose four shortcuts. Selecting a page already in the bar swaps its position. More stays on the right.</p>
     <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
@@ -90,11 +141,23 @@ const styles = [
   {name:"Ink",surface:"paper",accent:"graphite",headingFont:"mono",radius:3},
 ] as const
 
-export function AppearanceSettings() {
+export function AppearanceSettings({ control }: { control: string | null }) {
   const appearance = useAppearance()
   const accent = useAccent()
   const { theme, setTheme } = useTheme()
-  const [tab, setTab] = useState("themes")
+  const match = COMMANDS.find((item) => item.id === control)
+  const target = match && "tab" in match ? match : null
+  const [tab, setTab] = useState<string>(target?.tab ?? "themes")
+  useEffect(() => {
+    if (!target) return
+    const frame = requestAnimationFrame(() => {
+      const row = document.querySelector<HTMLElement>(`[data-setting="${target.control}"]`)
+      const field = row?.querySelector<HTMLElement>("button:not(:disabled), input:not(:disabled), select") ?? row?.querySelector<HTMLElement>("h3")
+      field?.focus({ preventScroll: true })
+      field?.scrollIntoView({ block: "center" })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [target])
   const accentColour = appearance.customAccent ?? ACCENT_THEMES.find((item) => item.id === accent)!.swatch
 
   function reset() {
@@ -185,6 +248,8 @@ export function AppearanceSettings() {
         <p className="py-4 text-xs text-muted-foreground">Allo, Instrument Sans, and Newsreader are included. Other fonts use the closest available font on your device. Equations keep their mathematical typeface.</p>
       </TabsContent>
       <TabsContent value="layout">
+        <SavedLayouts />
+        <SavedViews />
         <ChoiceSetting title="Page width" description="Use all available space or keep content centred." field="contentWidth" options={[{ value: "full", label: "Full width" }, { value: "wide", label: "Wide" }, { value: "reading", label: "Focused" }]} />
         <ChoiceSetting title="Interface density" description="Adjust spacing throughout the app." field="density" options={[{ value: "compact", label: "Compact" }, { value: "default", label: "Default" }, { value: "comfortable", label: "Comfortable" }]} />
         <RangeSetting title="Corner radius" description="From crisp square corners to softer rounded controls." field="radius" min={0} max={16} unit="px" />
@@ -196,17 +261,19 @@ export function AppearanceSettings() {
         <ChoiceSetting title="Sidebar position" description="Put navigation on the side that suits you." field="sidebarSide" options={[{ value: "left", label: "Left" }, { value: "right", label: "Right" }]} />
         <RangeSetting title="Sidebar width" description="Drag the sidebar edge to resize it, or use this slider. Collapse it with Ctrl/⌘ B." field="sidebarWidth" min={200} max={400} unit="px" />
         <Setting title="Section labels" description="Show headings above the navigation groups."><Label className="flex items-center gap-2 text-sm"><Checkbox checked={appearance.sidebarLabels} onCheckedChange={(checked) => updateAppearance({ sidebarLabels: checked })} />Show section labels</Label></Setting>
-        <div className="py-5"><h3 className="text-sm font-medium">Navigation links</h3><p className="mt-1 text-sm text-muted-foreground">Show what you use and reorder links within each section. Hidden pages remain available in Search. Settings always stays available.</p>
-          {NAVIGATION_GROUPS.map((group) => {
-            const ordered = [...group.items].sort((a, b) => (appearance.linkOrder.indexOf(a.id) + 1 || 100) - (appearance.linkOrder.indexOf(b.id) + 1 || 100))
+        <div data-setting="Navigation links" className="py-5"><h3 className="text-sm font-medium">Navigation links</h3><p className="mt-1 text-sm text-muted-foreground">Pin pages from any section to the top. Hidden sidebar links stay available in Search and on your phone.</p>
+          {sidebarGroups(appearance).map((group) => {
+            const ordered = group.items
+            if (!ordered.length) return null
+            const pinned = group.label === "Pinned"
             function move(index: number, direction: number) {
               const next = ordered.map((item) => item.id)
               ;[next[index], next[index + direction]] = [next[index + direction], next[index]]
-              updateAppearance({ linkOrder: [...appearance.linkOrder.filter((id) => !next.some((item) => item === id)), ...next] })
+              changeLayout(pinned ? { pinnedLinks: next } : { linkOrder: [...appearance.linkOrder.filter((id) => !next.some((item) => item === id)), ...next] })
             }
-            return <fieldset key={group.label} className="mt-5"><legend className="mb-2 text-sm font-medium">{group.label}</legend><div className="divide-y border-y">{ordered.map((item, index) => <div key={item.id} className="flex items-center gap-2 py-2"><Label className="flex min-w-0 flex-1 items-center gap-3 text-sm"><Checkbox checked={!appearance.hiddenLinks.includes(item.id)} onCheckedChange={(checked) => updateAppearance({ hiddenLinks: checked ? appearance.hiddenLinks.filter((id) => id !== item.id) : [...appearance.hiddenLinks, item.id] })} />{item.label}</Label><Button variant="ghost" size="icon-sm" aria-label={`Move ${item.label} up`} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp /></Button><Button variant="ghost" size="icon-sm" aria-label={`Move ${item.label} down`} disabled={index === ordered.length - 1} onClick={() => move(index, 1)}><ArrowDown /></Button></div>)}</div></fieldset>
+            return <fieldset key={group.label} className="mt-5"><legend className="mb-2 text-sm font-medium">{group.label}</legend><div className="divide-y border-y">{ordered.map((item, index) => <div key={item.id} className="flex items-center gap-2 py-2"><Label className="flex min-w-0 flex-1 items-center gap-3 text-sm"><Checkbox checked={!appearance.hiddenLinks.includes(item.id)} onCheckedChange={(checked) => changeLayout({ hiddenLinks: checked ? appearance.hiddenLinks.filter((id) => id !== item.id) : [...appearance.hiddenLinks, item.id] })} />{item.label}</Label><Button variant="ghost" size="icon-sm" title={pinned ? "Unpin from sidebar" : "Pin to sidebar"} aria-label={`${pinned ? "Unpin" : "Pin"} ${item.label} ${pinned ? "from" : "to"} sidebar`} onClick={() => togglePin(item.id)}>{pinned ? <PinOff /> : <Pin />}</Button><Button variant="ghost" size="icon-sm" aria-label={`Move ${item.label} up`} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp /></Button><Button variant="ghost" size="icon-sm" aria-label={`Move ${item.label} down`} disabled={index === ordered.length - 1} onClick={() => move(index, 1)}><ArrowDown /></Button></div>)}</div></fieldset>
           })}
-          <Button className="mt-4" variant="outline" size="sm" onClick={() => updateAppearance({ hiddenLinks: [], linkOrder: [], sidebarLabels: true, phoneTabs:DEFAULT_APPEARANCE.phoneTabs })}>Restore navigation defaults</Button>
+          <Button className="mt-4" variant="outline" size="sm" onClick={() => changeLayout({ hiddenLinks: [], linkOrder: [], pinnedLinks: [], sidebarLabels: true, phoneTabs: DEFAULT_APPEARANCE.phoneTabs }, "Navigation reset")}>Restore navigation defaults</Button>
         </div>
       </TabsContent>
     </Tabs>

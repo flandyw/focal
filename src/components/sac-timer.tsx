@@ -1,3 +1,4 @@
+import { workspaceKey } from "../lib/workspace"
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import { Check, Clock3, Pause, Play, RotateCcw } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "./ui/alert"
@@ -15,7 +16,7 @@ import { PerformanceContextFields } from "./performance-context-fields"
 import { useTickingNow } from "../hooks/use-ticking-now"
 import { canonicalNow } from "../lib/study-session-sync"
 import { formatTimer } from "../lib/exam-timer"
-import { getSacTimerState, SAC_UNITS, validateSac, type SacRecord, type SacUnit } from "../lib/sac"
+import { getSacTimerState, SAC_UNITS, moveSacDate, sacDay, validateSac, type SacRecord, type SacUnit } from "../lib/sac"
 import { prioritiseSubjects } from "../lib/subjects"
 import { hasPerformanceContext, type PerformanceContext } from "../lib/performance-context"
 import { isSacTimerSession, type SacTimerSession } from "../lib/ongoing-timers"
@@ -37,7 +38,7 @@ const today = () => localDate(new Date())
 
 function loadSession(): SacTimerSession | null {
   try {
-    const value = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? "null") as Record<string, unknown> | null
+    const value = JSON.parse(sessionStorage.getItem(workspaceKey(STORAGE_KEY)) ?? "null") as Record<string, unknown> | null
     if (value && typeof value.provider !== "string") value.provider = "School"
     return isSacTimerSession(value) ? value : null
   } catch {
@@ -48,8 +49,8 @@ function loadSession(): SacTimerSession | null {
 // The historical sessionStorage mirror is best-effort; the session sink is the source of truth.
 function mirrorSession(session: SacTimerSession | undefined) {
   try {
-    if (session) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session))
-    else sessionStorage.removeItem(STORAGE_KEY)
+    if (session) sessionStorage.setItem(workspaceKey(STORAGE_KEY), JSON.stringify(session))
+    else sessionStorage.removeItem(workspaceKey(STORAGE_KEY))
   } catch { /* storage unavailable */ }
 }
 
@@ -109,7 +110,11 @@ export function SacTimer({ records, subjects, preferredSubjects, scopedSubject, 
 
   function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (unit === null) return setError({ message: "Choose the unit for this assessment.", fields: ["unit"] })
+    if (unit === null) {
+      setError({ message: "Choose the unit for this assessment.", fields: ["unit"] })
+      document.getElementById("sac-timer-unit")?.focus()
+      return
+    }
     const validationError = validateSac({ subject, provider, title, unit, scheduledAt, durationMinutes, maxScore: undefined, score: undefined, weighting: initialRecord?.weighting }) ??
       (!Number.isFinite(maxScore) || maxScore <= 0 ? "Total marks must be greater than zero." : null)
     if (validationError) {
@@ -249,16 +254,16 @@ export function SacTimer({ records, subjects, preferredSubjects, scopedSubject, 
                 <Field><FieldLabel htmlFor="sac-timer-number">SAC number <span className="text-muted-foreground">(optional)</span></FieldLabel><Input id="sac-timer-number" value={sacNumber} onChange={(event) => setSacNumber(event.target.value)} placeholder="e.g. 2 or 3A" /></Field>
               </div>
               <div className="grid gap-4 sm:grid-cols-3">
-                <Field><FieldLabel htmlFor="sac-timer-unit">Unit</FieldLabel><Select items={SAC_UNITS.map((option) => ({ value: String(option), label: `Unit ${option}` }))} value={unit === null ? null : String(unit)} onValueChange={(value) => { setUnit(value === null ? null : Number(value) as SacUnit); setError(null) }}><SelectTrigger id="sac-timer-unit" className="w-full" {...errorProps("unit")}><SelectValue placeholder="Select unit" /></SelectTrigger><SelectContent>{SAC_UNITS.map((option) => <SelectItem key={option} value={String(option)}>Unit {option}</SelectItem>)}</SelectContent></Select></Field>
+                <Field><FieldLabel htmlFor="sac-timer-unit">Unit</FieldLabel><Select items={SAC_UNITS.map((option) => ({ value: String(option), label: `Unit ${option}` }))} value={unit === null ? null : String(unit)} onValueChange={(value) => { setUnit(value === null ? null : Number(value) as SacUnit); setError(null) }}><SelectTrigger id="sac-timer-unit" className="w-full" {...errorProps("unit")}><SelectValue placeholder="Select unit" /></SelectTrigger><SelectContent>{SAC_UNITS.map((option) => <SelectItem key={option} value={String(option)}>Unit {option}</SelectItem>)}</SelectContent></Select>{error?.fields?.includes("unit") && <FieldError id="sac-timer-setup-error">{error.message}</FieldError>}</Field>
                 <Field><FieldLabel htmlFor="sac-timer-aos">Area of Study <span className="text-muted-foreground">(optional)</span></FieldLabel><Input id="sac-timer-aos" value={areaOfStudy} onChange={(event) => setAreaOfStudy(event.target.value)} placeholder="Area of Study 1" /></Field>
-                <Field><FieldLabel htmlFor="sac-timer-date">Date</FieldLabel><Input id="sac-timer-date" type="date" value={scheduledAt} onChange={(event) => setScheduledAt(event.target.value)} required {...errorProps("date")} /></Field>
+                <Field><FieldLabel htmlFor="sac-timer-date">Date</FieldLabel><Input id="sac-timer-date" type="date" value={sacDay(scheduledAt)} onChange={(event) => setScheduledAt(moveSacDate(event.target.value, initialRecord?.scheduledAt))} required {...errorProps("date")} /></Field>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field><FieldLabel htmlFor="sac-timer-duration">Time allowed (min)</FieldLabel><Input id="sac-timer-duration" type="number" inputMode="numeric" min="1" max="360" value={Number.isFinite(durationMinutes) ? durationMinutes : ""} onChange={(event) => setDurationMinutes(event.target.valueAsNumber)} required {...errorProps("duration")} /></Field>
                 <Field><FieldLabel htmlFor="sac-timer-marks">Total marks</FieldLabel><Input id="sac-timer-marks" type="number" min="0.5" max="500" step="any" value={Number.isFinite(maxScore) ? maxScore : ""} onChange={(event) => setMaxScore(event.target.valueAsNumber)} required {...errorProps("marks")} /></Field>
               </div>
               <Alert><Clock3 /><AlertTitle>{durationMinutes > 0 && maxScore > 0 ? `${(durationMinutes / maxScore).toFixed(2)} minutes per mark` : "Enter the time and marks"}</AlertTitle><AlertDescription>The timer records pauses and overtime, then saves both with your result.</AlertDescription></Alert>
-              <FieldError id="sac-timer-setup-error">{error?.message}</FieldError>
+              {error && !error.fields?.includes("unit") && <FieldError id="sac-timer-setup-error">{error.message}</FieldError>}
               <Button type="submit" size="lg">Start SAC timer</Button>
             </FieldGroup>
           </form>

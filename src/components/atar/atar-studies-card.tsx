@@ -53,7 +53,9 @@ export function AtarStudiesCard({ references, model, showEstimate, studies, subj
               onLock={(score) => item.study && onLock(item.study.studyName, score)}
               onStudy={(name) => {
                 const code = studies.find((study) => study.studyName === name)?.code ?? ""
-                if (code !== item.row.code) onUpdate(item.row.id, { code, raw: "" })
+                if (code === item.row.code) return
+                onUpdate(item.row.id, { code, raw: "", usePrediction: false })
+                if (code) requestAnimationFrame(() => document.getElementById(`atar-score-${item.row.id}`)?.focus())
               }}
               onRemove={rows.length > 1 ? () => onRemove(item.row.id) : undefined}
               onLogPractice={onLogPractice}
@@ -125,6 +127,7 @@ function StudyRow({ references, item, options, subjects, onUpdate, onLock, onStu
       </div>
       <div className="@[34rem]:col-start-3 @[34rem]:row-start-1">
         <Input
+          id={`atar-score-${row.id}`}
           aria-label={`Raw study score for ${name}`}
           aria-invalid={invalid || undefined}
           aria-describedby={invalid ? `score-error-${row.id}` : undefined}

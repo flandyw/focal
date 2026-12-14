@@ -1,5 +1,6 @@
-import { Fragment, lazy, Suspense, useState } from "react"
-import { Sun, ArrowUpRight, Calculator, LayoutGrid, MoreHorizontal, FileText, BookOpen, CalendarDays, CalendarRange, ChartColumn, ChartNoAxesCombined, ChevronDown, CircleUserRound, GraduationCap, Layers, Library, ListChecks, Plus, Search, Settings2, Target, Timer, TrendingUp, Users, UsersRound } from "lucide-react"
+import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react"
+import { Pin, PinOff, Sun, ArrowUpRight, Calculator, LayoutGrid, MoreHorizontal, FileText, BookOpen, CalendarDays, CalendarRange, ChartColumn, ChartNoAxesCombined, ChevronDown, CircleUserRound, GraduationCap, Layers, Library, ListChecks, Plus, Search, Settings2, Target, Timer, TrendingUp, Users, UsersRound } from "lucide-react"
+import { IS_PREVIEW } from "../lib/host"
 import { toast } from "sonner"
 import { motion } from "framer-motion"
 import { Button } from "./ui/button"
@@ -30,6 +31,7 @@ import {
 } from "./ui/sidebar"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "./ui/alert-dialog"
 import { useSidebar } from "../hooks/use-sidebar"
+import type { CommandId } from "../lib/settings-sections"
 import type { AppView } from "../lib/app-view"
 import { NAVIGATION_GROUPS, SETTINGS_ITEM } from "../lib/navigation"
 import type { useStudySessionSync } from "../lib/study-session-sync"
@@ -38,7 +40,7 @@ import type { SyncStatus } from "../lib/sync"
 import { buzz } from "../lib/mobile"
 import { cn, count } from "../lib/utils"
 import { FocalMark } from "./focal-mark"
-import { PHONE_LINKS, useAppearance } from "../lib/appearance"
+import { PHONE_LINKS, sidebarGroups, togglePin, useAppearance } from "../lib/appearance"
 import { indicatorTransition } from "../lib/progress-motion"
 
 /** One highlight shared by every nav item, so switching pages glides it to the new row. */
@@ -56,16 +58,18 @@ const NAVIGATION_ICONS = {
 }
 
 /** Phone-style tab bar for the four daily destinations; everything else stays in the "More" sheet. */
-export function MobileTabBar({ view, dueMistakes, plannedTasks, onViewChange }: { view: AppView; dueMistakes: number; plannedTasks: number; onViewChange: (view: AppView) => void }) {
+export function MobileTabBar({ view, dueMistakes, plannedTasks, onReview, onViewChange }: { onReview: () => void; view: AppView; dueMistakes: number; plannedTasks: number; onViewChange: (view: AppView) => void }) {
   const { openMobile, setOpenMobile } = useSidebar()
   const tabs = useAppearance().phoneTabs.map((id) => ({ id, label: PHONE_LINKS[id] }))
   const inTabs = tabs.some((tab) => tab.id === view)
   const tab = (key: string, label: string, Icon: typeof MoreHorizontal, active: boolean, onClick: () => void, badge = 0, badgeLabel = "due") => (
-    <button key={key} type="button" aria-current={active ? "page" : undefined} onClick={onClick}
+    <button key={key} type="button" aria-label={badge ? `${label}, ${badge} ${badgeLabel}` : label} aria-current={active ? "page" : undefined} onClick={onClick}
       className={cn("relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium", active ? "font-semibold text-primary" : "text-muted-foreground")}>
-      <Icon aria-hidden className="size-5 shrink-0" strokeWidth={active ? 2.3 : 1.75} />
+      <span className="relative shrink-0">
+        <Icon aria-hidden className="size-5" strokeWidth={active ? 2.3 : 1.75} />
+        {badge > 0 ? <span className="absolute -top-2 left-1/2 ml-1.5 min-w-4 rounded-full bg-primary px-1 text-center text-[0.625rem] leading-4 font-semibold text-primary-foreground ring-2 ring-card">{badge > 99 ? "99+" : badge}</span> : null}
+      </span>
       <span className="max-w-full truncate">{label}</span>
-      {badge > 0 ? <span className="absolute top-1 left-1/2 ml-1.5 min-w-4 rounded-full bg-primary px-1 text-center text-[0.625rem] leading-4 font-semibold text-primary-foreground ring-2 ring-card"><span aria-hidden>{badge > 99 ? "99+" : badge}</span><span className="sr-only">{badge} {badgeLabel}</span></span> : null}
     </button>
   )
   return (
@@ -73,12 +77,13 @@ export function MobileTabBar({ view, dueMistakes, plannedTasks, onViewChange }: 
       <div className="mx-auto flex h-[4rem] max-w-lg">
       {tabs.map((item) => tab(item.id, item.label, NAVIGATION_ICONS[item.id], !openMobile && view === item.id, () => {
         setOpenMobile(false)
+        if (item.id === "mistakes" && dueMistakes > 0 && view !== item.id) { onReview(); return }
         // Tapping the current tab goes back to its top, as every phone app does.
         if (view === item.id) (import.meta.env.VITE_DESKTOP ? document.getElementById("main-content") : window)?.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })
         else { buzz(); onViewChange(item.id) }
       },
-        item.id === (tabs.some((tab) => tab.id === "mistakes") ? "mistakes" : "exams") ? dueMistakes : item.id === "today" ? plannedTasks : 0, item.id === "today" ? "planned" : "due"))}
-      {tab("more", "More", MoreHorizontal, openMobile || !inTabs, () => { buzz(); setOpenMobile(!openMobile) })}
+        item.id === "mistakes" ? dueMistakes : item.id === "today" ? plannedTasks : 0, item.id === "today" ? "planned" : "due"))}
+      {tab("more", "More", MoreHorizontal, openMobile || !inTabs, () => { buzz(); setOpenMobile(!openMobile) }, tabs.some((tab) => tab.id === "mistakes") ? 0 : dueMistakes)}
       </div>
     </nav>
   )
@@ -188,10 +193,7 @@ export function AppSidebar({
   onSignOut,
   onRetrySync,
   onControlSession,
-  onLogExam,
-  onLogPastStudy,
-  onStartExam,
-  onLogMistake,
+  onCommand,
   commandOpen,
   onCommandOpenChange,
 }: {
@@ -205,21 +207,28 @@ export function AppSidebar({
   onSignOut: () => void
   onRetrySync: () => void
   onControlSession: SessionSync["control"]
-  onLogExam: () => void
-  onLogPastStudy: () => void
-  onStartExam: () => void
-  onLogMistake: () => void
+  onCommand: (id: CommandId) => void
   commandOpen: boolean
   onCommandOpenChange: (open: boolean) => void
 }) {
-  const { setOpenMobile } = useSidebar()
+  const { setOpenMobile, isMobile } = useSidebar()
   const appearance = useAppearance()
   const [commandLoaded, setCommandLoaded] = useState(false)
   if (commandOpen && !commandLoaded) setCommandLoaded(true)
-  const accountLabel = user?.email || "Account"
+  const pinned = appearance.pinnedLinks.includes(view)
+  const pinLabel = `${pinned ? "Unpin" : "Pin"} ${NAVIGATION_GROUPS.flatMap((group) => group.items).find((item) => item.id === view)?.label} ${pinned ? "from" : "to"} sidebar`
+  const navigation = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const content = navigation.current
+    if (!content || isMobile) return
+    const observer = new ResizeObserver(() => content.querySelector<HTMLElement>('[data-active="true"], [aria-current="page"]')?.scrollIntoView({ block: "nearest" }))
+    observer.observe(content)
+    return () => observer.disconnect()
+  }, [isMobile, view, appearance])
+  const accountLabel = user?.email || (IS_PREVIEW ? "Sample" : "Guest")
   const accountStatus = syncStatus === "sign-in-required" ? "Sign in again" : syncStatus === "restoring" ? "Restoring account…"
     : syncStatus === "reconnecting" ? "Reconnecting…" : syncStatus === "error" ? "Sync failed" : syncStatus === "syncing" ? "Syncing…"
-    : syncStatus === "pending" ? "Changes queued" : user ? "Signed in" : "Not signed in"
+    : syncStatus === "pending" ? "Changes queued" : user ? "Signed in" : IS_PREVIEW ? "Resets on reload" : "Saved on this device"
   const accountTooltip = `${accountLabel} · ${accountStatus}. Open account menu`
 
   function navigate(nextView: AppView, id?: string) {
@@ -235,14 +244,11 @@ export function AppSidebar({
         onOpenChange={onCommandOpenChange}
         icons={NAVIGATION_ICONS}
         onViewChange={navigate}
-        onLogExam={onLogExam}
-        onLogPastStudy={onLogPastStudy}
-        onLogMistake={onLogMistake}
-        onStartExam={onStartExam}
+        onCommand={onCommand}
       />
     </Suspense>}
     <Sidebar side={appearance.sidebarSide} collapsible="icon" className="focal-navigation">
-      <SidebarHeader className="gap-4 px-4 pt-5 pb-1 group-data-[collapsible=icon]:px-2">
+      <SidebarHeader className="gap-4 px-4 pt-5 pb-1 [@media(max-height:760px)]:gap-1 [@media(max-height:760px)]:pt-2 group-data-[collapsible=icon]:px-2">
         <div className="flex items-center group-data-[collapsible=icon]:justify-center">
           <Button
             variant="ghost"
@@ -253,6 +259,7 @@ export function AppSidebar({
             <FocalMark className="size-8! shrink-0" />
             <span className="font-heading text-xl font-semibold text-foreground">Focal</span>
           </Button>
+          {!isMobile && view !== "settings" && <Button variant="ghost" size="icon-sm" className="text-muted-foreground group-data-[collapsible=icon]:hidden" aria-label={pinLabel} title={pinLabel} onClick={() => togglePin(view)}>{pinned ? <PinOff /> : <Pin />}</Button>}
           <SidebarTrigger className="shrink-0 text-sidebar-foreground/80" />
         </div>
         <SidebarMenu>
@@ -274,16 +281,20 @@ export function AppSidebar({
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
-      <SidebarContent className="gap-5 px-4 pt-2 pb-3 group-data-[collapsible=icon]:gap-2 group-data-[collapsible=icon]:overflow-y-auto group-data-[collapsible=icon]:px-2">
-        {NAVIGATION_GROUPS.map((group) => {
-          const items = [...group.items].filter((item) => !appearance.hiddenLinks.includes(item.id)).sort((a, b) => (appearance.linkOrder.indexOf(a.id) + 1 || 100) - (appearance.linkOrder.indexOf(b.id) + 1 || 100))
+      <SidebarContent ref={navigation} className="gap-5 px-4 [@media(max-height:760px)]:gap-2 pt-2 pb-3 group-data-[collapsible=icon]:gap-2 group-data-[collapsible=icon]:overflow-y-auto group-data-[collapsible=icon]:px-2">
+        {isMobile && <div className="flex flex-wrap items-center gap-2">
+          {dueMistakes > 0 && <Button size="sm" onClick={() => { setOpenMobile(false); onCommand("review") }}>Review {dueMistakes} due</Button>}
+          <Button size="sm" variant="outline" onClick={() => { setOpenMobile(false); onCommand("tabs") }}>Edit tabs</Button>
+        </div>}
+        {(isMobile ? NAVIGATION_GROUPS : sidebarGroups(appearance)).map((group) => {
+          const items = group.items.filter((item) => isMobile ? !appearance.phoneTabs.some((id) => id === item.id) : !appearance.hiddenLinks.includes(item.id))
           if (!items.length) return null
-          if (group.label === "Tools") {
+          if (!isMobile && group.label === "Tools") {
             const active = items.find((item) => item.id === view)
             return <SidebarMenu key={group.label}><SidebarMenuItem>
               <DropdownMenu>
-                <DropdownMenuTrigger render={<SidebarMenuButton className="h-9 gap-2.5 px-3" tooltip="More tools" isActive={!!active} aria-label={active ? `More tools, current page: ${active.label}` : "More tools"} />}>
-                  <LayoutGrid aria-hidden /><span className="flex-1 truncate">{active?.label ?? "More tools"}</span><ChevronDown className="size-3.5! group-data-[collapsible=icon]:hidden" aria-hidden />
+                <DropdownMenuTrigger render={<SidebarMenuButton className="h-9 gap-2.5 px-3" tooltip="Tools" isActive={!!active} aria-label={active ? `Tools, current page: ${active.label}` : "Tools"} />}>
+                  <LayoutGrid aria-hidden /><span className="flex-1 truncate">Tools</span><ChevronDown className="size-3.5! group-data-[collapsible=icon]:hidden" aria-hidden />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className="w-52">
                   {items.map((item) => {
@@ -295,7 +306,7 @@ export function AppSidebar({
             </SidebarMenuItem></SidebarMenu>
           }
           return <SidebarGroup className="p-0" key={group.label}>
-          {appearance.sidebarLabels && group.label !== "Workspace" ? <SidebarGroupLabel className="mb-2 h-5 px-3 text-xs font-medium text-muted-foreground group-data-[collapsible=icon]:hidden">{group.label}</SidebarGroupLabel> : null}
+          {isMobile || (appearance.sidebarLabels && group.label !== "Workspace") ? <SidebarGroupLabel className="mb-2 h-5 px-3 text-xs font-medium text-muted-foreground group-data-[collapsible=icon]:hidden">{group.label}</SidebarGroupLabel> : null}
           <SidebarGroupContent>
             <SidebarMenu>
               {items.map((item) => {
@@ -307,8 +318,8 @@ export function AppSidebar({
                     aria-current={view === item.id ? "page" : undefined}
                     tooltip={item.label}
                     data-tour={`nav-${item.id}`}
-                    className="relative isolate h-9 gap-2.5 rounded-md px-3 font-medium data-active:bg-transparent data-active:font-semibold"
-                    onClick={() => navigate(item.id)}
+                    className="relative isolate h-9 gap-2.5 rounded-md px-3 font-medium max-lg:min-h-11 data-active:bg-transparent data-active:font-semibold"
+                    onClick={() => { navigate(item.id) }}
                   >
                     {navHighlight(view === item.id)}
                     <Icon aria-hidden className="size-[1.125rem]! opacity-90" strokeWidth={1.5} />

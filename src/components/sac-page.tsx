@@ -8,7 +8,7 @@ import { Delta, Meter, StatGrid, StatTile } from "./workspace-layout"
 import { Badge } from "./ui/badge"
 import { Button } from "./ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card"
-import { ChartContainer, ChartTooltip } from "./ui/chart"
+import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, type ChartConfig } from "./ui/chart"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "./ui/empty"
 import { Input } from "./ui/input"
@@ -20,7 +20,8 @@ import { buildSacSubjectStats, computeSacStats, getUpcomingSacs, isCompletedSac,
 import type { SacTimerSession } from "../lib/ongoing-timers"
 import { useTickingNow } from "../hooks/use-ticking-now"
 import { localDate } from "../lib/local-date"
-import { sameStudySubject } from "../lib/studySubjects.js"
+import { getSubjectColor } from "../lib/progress-chart-theme"
+import { sameStudySubject, studySubjectId } from "../lib/studySubjects.js"
 
 type SacPageProps = {
   openTimerRequest?: number
@@ -35,7 +36,6 @@ type SacPageProps = {
   onDelete: (record: SacRecord) => void
 }
 
-const chartConfig = { percentage: { label: "SAC result", color: "var(--chart-2)" } }
 const sacStatusLabels = { all: "All statuses", upcoming: "Upcoming", awaiting: "Awaiting result", completed: "Completed" }
 const sacStatusOptions = Object.entries(sacStatusLabels).map(([value, label]) => ({ value, label }))
 
@@ -73,36 +73,47 @@ function SacStatsRow({ records, today }: { records: SacRecord[]; today: string }
 }
 
 function SacTrend({ records }: { records: SacRecord[] }) {
-  const points = useMemo(() => records.filter(isCompletedSac).toSorted((a, b) => (a.completedAt ?? a.scheduledAt).localeCompare(b.completedAt ?? b.scheduledAt)).map((record) => ({
-    id: record.id,
-    timestamp: new Date(`${(record.completedAt ?? record.scheduledAt).slice(0, 10)}T00:00:00`).getTime(),
-    date: formatDate(record.completedAt ?? record.scheduledAt),
-    percentage: sacPercentage(record)!,
-    subject: record.subject,
-    provider: record.provider,
-    title: record.title,
-    sacNumber: record.sacNumber,
-    score: record.score,
-    maxScore: record.maxScore,
-  })), [records])
-  const average = points.length ? points.reduce((total, point) => total + point.percentage, 0) / points.length : 0
-  const summary = points.length < 2 ? `${points.length} completed SAC result.` : `${points.length} results, from ${points[0].percentage.toFixed(0)}% to ${points.at(-1)!.percentage.toFixed(0)}%.`
+  // One line per subject: a single line joining Methods to English results reads as a trend that isn't there.
+  const { points, keys, config } = useMemo(() => {
+    const completed = records.filter(isCompletedSac).toSorted((a, b) => (a.completedAt ?? a.scheduledAt).localeCompare(b.completedAt ?? b.scheduledAt))
+    const ids = [...new Set(completed.map((record) => studySubjectId(record.subject)))]
+    const keyFor = new Map(ids.map((id, index) => [id, `subject${index}`]))
+    const config: ChartConfig = Object.fromEntries(ids.map((id, index) => [`subject${index}`, { label: completed.find((record) => studySubjectId(record.subject) === id)!.subject, color: getSubjectColor(id) }]))
+    const points = completed.map((record) => ({
+      id: record.id,
+      timestamp: new Date(`${(record.completedAt ?? record.scheduledAt).slice(0, 10)}T00:00:00`).getTime(),
+      date: formatDate(record.completedAt ?? record.scheduledAt),
+      percentage: sacPercentage(record)!,
+      [keyFor.get(studySubjectId(record.subject))!]: sacPercentage(record)!,
+      subject: record.subject,
+      provider: record.provider,
+      title: record.title,
+      sacNumber: record.sacNumber,
+      score: record.score,
+      maxScore: record.maxScore,
+    }))
+    return { points, keys: [...keyFor.values()], config }
+  }, [records])
+  // Same weighting as the Weighted average tile, so the two numbers agree.
+  const average = useMemo(() => computeSacStats(records).average ?? 0, [records])
+  const summary = points.length < 2 ? `${points.length} completed SAC result.` : keys.length > 1 ? `${points.length} results across ${keys.length} subjects. Each line tracks one subject.` : `${points.length} results, from ${points[0].percentage.toFixed(0)}% to ${points.at(-1)!.percentage.toFixed(0)}%.`
   return (
     <Card className="min-w-0">
       <CardHeader><CardTitle>SAC performance</CardTitle><CardDescription>{points.length ? summary : "Complete a SAC to start charting results over time."}</CardDescription></CardHeader>
       <CardContent>
-        {points.length ? <ChartContainer config={chartConfig} className="h-72 w-full aspect-auto" role="img" aria-label={summary}>
+        {points.length ? <ChartContainer config={config} className="h-72 w-full aspect-auto" role="img" aria-label={summary}>
           <LineChart data={points} margin={{ left: 4, right: 8, top: 12, bottom: 4 }} accessibilityLayer>
             <CartesianGrid vertical={false} />
             <XAxis dataKey="timestamp" type="number" domain={([min, max]: readonly [number, number]) => min === max ? [min - 43_200_000, max + 43_200_000] : [min, max]} ticks={points.length > 0 && points[0].timestamp === points.at(-1)?.timestamp ? [points[0].timestamp] : undefined} scale="time" tickLine={false} axisLine={false} minTickGap={32} tickFormatter={(value) => new Date(value).toLocaleDateString("en-AU", { day: "numeric", month: "short" })} />
             <YAxis domain={[0, 100]} tickLine={false} axisLine={false} width={42} tickFormatter={(value) => `${value}%`} />
-            {points.length >= 2 ? <ReferenceLine y={average} stroke="var(--color-percentage)" strokeDasharray="4 4" label={{ value: `Avg ${average.toFixed(0)}%`, position: "insideTopRight", fontSize: 10, fill: "var(--muted-foreground)" }} /> : null}
+            {points.length >= 2 && keys.length === 1 ? <ReferenceLine y={average} stroke="var(--color-subject0)" strokeDasharray="4 4" label={{ value: `Avg ${average.toFixed(0)}%`, position: "insideTopRight", fontSize: 10, fill: "var(--muted-foreground)" }} /> : null}
             <ChartTooltip content={({ active, payload }) => {
               if (!active || !payload?.length) return null
               const point = payload[0].payload as (typeof points)[number]
               return <div className="min-w-48 rounded-lg border bg-popover p-3 text-xs text-popover-foreground shadow-md"><p className="font-medium">{point.title}</p><p className="text-muted-foreground">{point.subject} · {point.provider}{point.sacNumber ? ` · SAC ${point.sacNumber}` : ""} · {point.date}</p><p className="mt-1.5 font-mono font-medium tabular-nums">{point.score}/{point.maxScore} · {point.percentage.toFixed(1)}%</p></div>
             }} />
-            <Line type="monotone" dataKey="percentage" stroke="var(--color-percentage)" strokeWidth={2.5} dot={{ r: 4, fill: "var(--color-percentage)" }} activeDot={{ r: 6 }} isAnimationActive={false} />
+            {keys.length > 1 ? <ChartLegend content={<ChartLegendContent />} /> : null}
+            {keys.map((key) => <Line key={key} type="monotone" dataKey={key} stroke={`var(--color-${key})`} strokeWidth={2.5} connectNulls dot={{ r: 4, fill: `var(--color-${key})` }} activeDot={{ r: 6 }} isAnimationActive={false} />)}
           </LineChart>
         </ChartContainer> : <div className="rounded-md border bg-muted/30 px-4 py-10 text-center text-sm text-muted-foreground">No completed SAC results yet.</div>}
       </CardContent>

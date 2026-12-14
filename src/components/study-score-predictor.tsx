@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Calculator, CircleCheck, Info, Link2, Minus, Plus, Target, TrendingUp, TriangleAlert } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "./ui/alert"
 import { Badge } from "./ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "./ui/empty"
 import { Button } from "./ui/button"
+import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "./ui/combobox"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "./ui/field"
 import { Input } from "./ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select"
@@ -14,7 +15,7 @@ import { SubjectCombobox } from "./subject-combobox"
 import { StudyScoreTrendChart } from "./study-score-trend-chart"
 import { Meter } from "./workspace-layout"
 import { formatOrdinal, formatReferenceName, type AppData, type AssessmentReference } from "../lib/exam-data"
-import { buildStudyScoreTrend, defaultExamWeight, isTwoPaperMathematics, predictStudyScore, requiredExamPercentile, sacPercentileFromRank, targetExamMarks } from "../lib/study-score"
+import { buildStudyScoreTrend, defaultExamWeight, isTwoPaperMathematics, predictStudyScore, requiredExamPercentile, sacPercentileFromRank, schoolSacUncertainty, subjectSpreadRatio, targetExamMarks, type SchoolResult } from "../lib/study-score"
 import { prioritiseSubjects } from "../lib/subjects"
 import { normaliseScalingStudyName, predictScaledStudyScore, type ScalingReference } from "../lib/scaling"
 
@@ -31,6 +32,17 @@ function sacInputs(subject: string) {
   } catch {
     return { sacMode: "rank", sacRank: "", sacCohort: "", schoolMedian: "", sacPercentile: "" }
   }
+}
+
+const schoolLabel = (school: SchoolResult) => `${school.name}, ${school.locality}`
+
+// The fetched JSON is a trust boundary: drop rows the model cannot use.
+function usableSchools(value: unknown): SchoolResult[] {
+  if (!Array.isArray(value)) return []
+  return value.filter((school): school is SchoolResult =>
+    typeof school?.name === "string" && typeof school.locality === "string" && Array.isArray(school.history) &&
+    [school.median, school.spread, school.uncertainty].every((number) => typeof number === "number" && Number.isFinite(number)) &&
+    school.spread > 0)
 }
 
 function targetInput(subject: string) {
@@ -89,26 +101,52 @@ export function StudyScorePredictor({
   )
   const selectedDistributionYear = distributionYear === "automatic" ? null : Number(distributionYear)
 
-  const schoolMedianInvalid = schoolMedian.trim() !== "" && !(Number(schoolMedian) >= 20 && Number(schoolMedian) <= 45)
+  const [schools, setSchools] = useState<SchoolResult[]>([])
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch("/vcaa-school-results.json", { signal: controller.signal })
+      .then((response) => response.ok ? response.json() : null)
+      .then((result: { schools?: unknown } | null) => setSchools(usableSchools(result?.schools)))
+      .catch(() => { /* The manual median input still works without school data. */ })
+    return () => controller.abort()
+  }, [])
+  const [schoolName, setSchoolName] = useState(() => {
+    try { return localStorage.getItem("focal:study-score-school") ?? "" } catch { return "" }
+  })
+  function saveSchool(value: string) {
+    setSchoolName(value)
+    try { localStorage.setItem("focal:study-score-school", value) } catch { /* Inputs still work for this session. */ }
+  }
+  const school = useMemo(() => schools.find((item) => schoolLabel(item) === schoolName) ?? null, [schoolName, schools])
+  const latestSchoolYear = school?.history.find((year) => year.median !== null)
+  const subjectSpread = subjectSpreadRatio(subject, scalingReferences)
+
+  const schoolMedianInvalid = !school && schoolMedian.trim() !== "" && !(Number(schoolMedian) >= 20 && Number(schoolMedian) <= 45)
   const sacRankInvalid = sacMode === "rank" && sacRank.trim() !== "" && sacCohort.trim() !== "" && (!Number.isInteger(Number(sacRank)) || !Number.isInteger(Number(sacCohort)) || !(Number(sacRank) >= 1 && Number(sacRank) <= Number(sacCohort)))
   const parsedSac = sacMode === "rank"
     ? schoolMedianInvalid || sacRank.trim() === "" || sacCohort.trim() === "" || sacRankInvalid ? null : sacPercentileFromRank(
       Number(sacRank),
       Number(sacCohort),
-      schoolMedian.trim() === "" ? undefined : Number(schoolMedian),
+      school?.median ?? (schoolMedian.trim() === "" ? undefined : Number(schoolMedian)),
+      school?.spread,
+      subjectSpread,
     )
     : sacPercentile.trim() === "" || !(Number(sacPercentile) > 0 && Number(sacPercentile) < 100) ? null : Number(sacPercentile)
   const sacPercentileInvalid = sacMode === "percentile" && sacPercentile.trim() !== "" && parsedSac === null
+  // A rank moderated with whole-school data inherits that data's uncertainty.
+  const sacUncertainty = sacMode === "rank" && parsedSac !== null && (school || schoolMedian.trim() !== "")
+    ? schoolSacUncertainty(school?.uncertainty ?? 0, subjectSpread) : 0
   const prediction = useMemo(
     () => predictStudyScore({
       subject,
       attempts: data.attempts,
       references,
       sacPercentile: parsedSac !== null && Number.isFinite(parsedSac) ? parsedSac : null,
+      sacUncertainty,
       examWeightPercent: examWeight,
       distributionYear: selectedDistributionYear,
     }),
-    [data.attempts, examWeight, parsedSac, references, selectedDistributionYear, subject],
+    [data.attempts, examWeight, parsedSac, references, sacUncertainty, selectedDistributionYear, subject],
   )
   const studyScoreTrend = useMemo(
     () => buildStudyScoreTrend({
@@ -116,10 +154,11 @@ export function StudyScorePredictor({
       attempts: data.attempts,
       references,
       sacPercentile: parsedSac !== null && Number.isFinite(parsedSac) ? parsedSac : null,
+      sacUncertainty,
       examWeightPercent: examWeight,
       distributionYear: selectedDistributionYear,
     }),
-    [data.attempts, examWeight, parsedSac, references, selectedDistributionYear, subject],
+    [data.attempts, examWeight, parsedSac, references, sacUncertainty, selectedDistributionYear, subject],
   )
   const targetValue = (savedTarget.subject === subject ? savedTarget.value : targetInput(subject)) ?? String(Math.min(50, (prediction?.studyScore ?? 30) + 3))
   const target = Number(targetValue)
@@ -235,7 +274,21 @@ export function StudyScorePredictor({
                           onChange={(event) => saveSac({ sacCohort: event.target.value })}
                         />
                       </div>
-                      <Input
+                      <Combobox
+                        items={schools.map(schoolLabel)}
+                        value={school ? schoolName : null}
+                        onValueChange={(next) => saveSchool(next ?? "")}
+                        autoHighlight
+                      >
+                        <ComboboxInput aria-label="Your school" placeholder="Your school (optional)" showClear aria-describedby="sac-rank-description" />
+                        <ComboboxContent>
+                          <ComboboxEmpty>No matching VCE school.</ComboboxEmpty>
+                          <ComboboxList>
+                            {(item: string) => <ComboboxItem key={item} value={item}>{item}</ComboboxItem>}
+                          </ComboboxList>
+                        </ComboboxContent>
+                      </Combobox>
+                      {school ? null : <Input
                         aria-label="School median study score"
                         type="number"
                         min="20"
@@ -247,13 +300,16 @@ export function StudyScorePredictor({
                         aria-invalid={schoolMedianInvalid || undefined}
                         aria-describedby="sac-rank-description"
                         onChange={(event) => saveSac({ schoolMedian: event.target.value })}
-                      />
+                      />}
                       <FieldDescription id="sac-rank-description" className={schoolMedianInvalid || sacRankInvalid ? "text-destructive" : undefined}>
+                        {school ? (school.estimated
+                          ? `VCAA publishes no median for this school, so it is estimated at ${school.median.toFixed(1)} from similar schools. `
+                          : `School median ${school.median.toFixed(1)} (${latestSchoolYear ? `${latestSchoolYear.median} in ${latestSchoolYear.year}, ` : ""}averaged over ${school.history.filter((year) => year.median !== null).length} years and adjusted for cohort size), spread ${school.spread.toFixed(1)}. `) : ""}
                         {schoolMedianInvalid ? "School median must be between 20 and 45. Leave blank to assume 30."
                           : parsedSac !== null
                           ? `About the ${formatOrdinal(parsedSac)} percentile statewide after moderation.`
                           : sacRankInvalid ? "Enter whole numbers with rank between 1 and the number of students."
-                          : "Your SAC rank in this subject at your school, e.g. 3 out of 40. Schools usually publish their median study score. Leave blank to assume SACs match your exam percentile."}
+                          : "Your SAC rank in this subject at your school, e.g. 3 out of 40. Pick your school, or type its median study score. Leave blank to assume SACs match your exam percentile."}
                       </FieldDescription>
                     </>
                   ) : (

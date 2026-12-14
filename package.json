@@ -25,6 +25,7 @@
     "mcp:http": "bun server/mcp/http.ts",
     "vcaa:import": "bun vcaa/import-all-grade-distributions.mjs",
     "vcaa:resources": "bun vcaa/import-exam-resources.mjs",
+    "vcaa:schools": "bun vcaa/import-school-results.mjs",
     "vtac:import": "bun vtac/import-scaling-reports.mjs",
     "fmt": "vp fmt",
     "fmt:check": "vp fmt --check"

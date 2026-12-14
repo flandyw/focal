@@ -1,4 +1,5 @@
 import { createContext, useSyncExternalStore } from "react"
+import { workspaceKey } from "./workspace"
 import type { OverviewAction } from "./ai-overview"
 export type { OverviewAction } from "./ai-overview"
 
@@ -10,13 +11,13 @@ export type OverviewSettings = { enabled: boolean; model: string }
 
 function loadOverviewSettings(): OverviewSettings {
   try {
-    const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") as Partial<OverviewSettings>
-    return { enabled: saved.enabled !== false, model: typeof saved.model === "string" ? saved.model : "" }
-  } catch { return { enabled: true, model: "" } }
+    const saved = JSON.parse(localStorage.getItem(workspaceKey(SETTINGS_KEY)) ?? "{}") as Partial<OverviewSettings>
+    return { enabled: saved.enabled === true, model: typeof saved.model === "string" ? saved.model : "" }
+  } catch { return { enabled: false, model: "" } }
 }
 
 export function saveOverviewSettings(settings: OverviewSettings) {
-  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)) } catch { /* Settings still apply for this session. */ }
+  try { localStorage.setItem(workspaceKey(SETTINGS_KEY), JSON.stringify(settings)) } catch { /* Settings still apply for this session. */ }
   window.dispatchEvent(new Event("focal:ai-overviews"))
 }
 

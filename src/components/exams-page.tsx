@@ -12,6 +12,9 @@ import {
   type LucideIcon,
   X} from "lucide-react"
 import { toast } from "sonner"
+import { workspaceKey } from "../lib/workspace"
+import { panelKeys, useAppearance } from "../lib/appearance"
+import { ArrangePanels } from "./layout-controls"
 import { Badge } from "./ui/badge"
 import { Button } from "./ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card"
@@ -127,22 +130,11 @@ function pickNextAction(
 
   const due = getDueMistakes(data.mistakes)
   if (due.length > 0) {
-    const counts = new Map<string, number>()
-    for (const mistake of due) counts.set(mistake.category, (counts.get(mistake.category) ?? 0) + 1)
-    let topCategory: string | null = null
-    let topCount = 0
-    for (const [category, count] of counts) {
-      if (count > topCount) {
-        topCategory = category
-        topCount = count
-      }
-    }
-    const noun = topCount === 1 ? "mistake" : "mistakes"
     return {
       icon: Target,
-      title: `Review ${topCount} due ${topCategory?.toLowerCase()} ${noun}`,
-      description: "These cards are due in your spaced-repetition queue now.",
-      cta: "Open Mistakes",
+      title: "Review your due mistakes",
+      description: "Reveal each correction and rate your recall to schedule the next review.",
+      cta: `Review ${due.length} due`,
       onClick: handlers.onOpenMistakes,
     }
   }
@@ -278,7 +270,7 @@ type Dismissal = { title: string; until: number }
 
 function readDismissal(title: string): Dismissal {
   try {
-    const saved = JSON.parse(localStorage.getItem(DISMISS_KEY) ?? "null") as Partial<Dismissal> | null
+    const saved = JSON.parse(localStorage.getItem(workspaceKey(DISMISS_KEY)) ?? "null") as Partial<Dismissal> | null
     return saved?.title === title && typeof saved.until === "number" ? { title, until: saved.until } : { title: "", until: 0 }
   } catch {
     return { title: "", until: 0 }
@@ -301,7 +293,7 @@ function NextActionNotice({ action }: { action: NextAction | null }) {
       <div className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10">
         <Icon className="size-3.5 text-primary" aria-hidden />
       </div>
-      <p className="text-sm font-medium leading-snug">{action.title}</p>
+      <p className="min-w-0 text-sm font-medium leading-snug wrap-anywhere">{action.title}</p>
       <p className="hidden min-w-0 flex-1 truncate text-sm text-muted-foreground leading-snug sm:block">
         {action.description}
       </p>
@@ -317,7 +309,7 @@ function NextActionNotice({ action }: { action: NextAction | null }) {
         onClick={() => {
           const next = { title: action.title, until: Date.now() + DISMISS_MS }
           try {
-            localStorage.setItem(DISMISS_KEY, JSON.stringify(next))
+            localStorage.setItem(workspaceKey(DISMISS_KEY), JSON.stringify(next))
           } catch {
             // Storage unavailable: the snooze just lasts this session.
           }
@@ -573,10 +565,52 @@ export type ExamsPageProps = {
 }
 
 
+function PracticeInsights({ data, references, nextAction, onOpenMistakes, onEditExam }: ExamsPageProps & { nextAction: NextAction | null }) {
+  const order = panelKeys("practice", useAppearance())
+  const due = getDueMistakes(data.mistakes).length
+  const latest = data.attempts.reduce((a, b) => a.completedAt >= b.completedAt ? a : b)
+  const hasCards = data.mistakes.length > 0
+  const hasQuestions = data.attempts.some((attempt) => attempt.questionResults?.length)
+  const panels = {
+    signals: <ImprovementSignals data={data} />,
+    outcomes: <>
+      {!hasQuestions && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-4 text-sm">
+        <p>Tag a question on {latest.subject} · {latest.paper} to see which topics cost you marks.</p>
+        <Button size="sm" variant="outline" onClick={() => onEditExam(latest)}>Tag questions</Button>
+      </div>}
+      <CoverageSummary data={data} />
+      {(hasQuestions || hasCards) && <PaperPerformanceAnalytics attempts={data.attempts} mistakes={data.mistakes} curriculumAreas={data.learning.curriculumAreas} />}
+    </>,
+    activity: <ExamActivityChart attempts={data.attempts} />,
+    context: <PerformanceContextInsights attempts={data.attempts} sacRecords={data.sacRecords} />,
+    marks: <PerformanceTrendChart attempts={data.attempts} references={references} preferredSubjects={data.subjects} difficultySettings={data.examDifficulty} />,
+    benchmark: <SubjectBenchmarkChart attempts={data.attempts} references={references} mistakes={data.mistakes} />,
+    percentile: <VcaaPercentileTrendChart attempts={data.attempts} references={references} preferredSubjects={data.subjects} />,
+    outlook: <ImprovementOutlookChart attempts={data.attempts} difficultySettings={data.examDifficulty} />,
+    forecast: hasCards && <ReviewForecastChart mistakes={data.mistakes} attempts={data.attempts} />,
+    focus: <FocusPriorityChart attempts={data.attempts} mistakes={data.mistakes} />,
+    revision: hasCards && <RevisionPriorityChart mistakes={data.mistakes} />,
+  }
+  return <div className="grid min-w-0 gap-5">
+    <div className="flex flex-wrap items-start justify-between gap-2">
+      {due ? <Button onClick={onOpenMistakes}>Review {due} due</Button> : <div className="min-w-0 flex-1"><NextActionNotice action={nextAction} /></div>}
+      <ArrangePanels group="practice" />
+    </div>
+    <div className="grid min-w-0 gap-5 xl:grid-cols-2">
+      {order.map((id) => panels[id] && (
+        <div key={id} className={`grid min-w-0 gap-5 empty:hidden ${["signals", "outcomes", "activity", "context", "marks"].includes(id) ? "col-span-full" : ""}`}>
+          <Suspense fallback={<Skeleton className="h-80 w-full" />}>{panels[id]}</Suspense>
+        </div>
+      ))}
+    </div>
+  </div>
+}
+
 export function ExamsPage(props: ExamsPageProps) {
   const [generatorOpen, setGeneratorOpen] = useState(false)
   const generator = <>
-    <Button variant="outline" onClick={() => setGeneratorOpen(true)}><FilePlus2 />Generate practice paper</Button>
+    <Button variant="outline" onClick={props.onOpenLibrary}><BookOpenCheck />Open an official paper</Button>
+    <Button variant="ghost" onClick={() => setGeneratorOpen(true)}><FilePlus2 />Create with a chatbot</Button>
     {generatorOpen ? <PracticePaperDialog data={props.data} studies={props.studies} initialSubject={props.scopedSubject} onOpenChange={setGeneratorOpen} onSave={props.onImportMistakes} /> : null}
   </>
   const {
@@ -625,14 +659,9 @@ export function ExamsPage(props: ExamsPageProps) {
       <WorkspacePage>
         <PageHeader title="Practice">
           {generator}
-          <Button data-tour="exam" onClick={onLogExam}>
-            <Plus />
-            Log exam
-          </Button>
         </PageHeader>
         {/* The empty state below already offers the first exam; a planned task is the only other thing worth saying here. */}
         {nextAction?.onClick === onLogExam ? null : <NextActionNotice action={nextAction} />}
-        {deadlineSection}
         <Empty className="min-h-64 border">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -645,12 +674,13 @@ export function ExamsPage(props: ExamsPageProps) {
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <Button size="lg" onClick={onLogExam}>
+            <Button data-tour="exam" size="lg" onClick={onLogExam}>
               <Plus />
               {scopedSubject ? "Log exam" : "Log first exam"}
             </Button>
           </EmptyContent>
         </Empty>
+        {data.subjects.length || data.trackedExamIds.length ? deadlineSection : null}
       </WorkspacePage>
     )
   }
@@ -677,12 +707,12 @@ export function ExamsPage(props: ExamsPageProps) {
         </TabsList>
         <TabsContent value="overview" className="mt-1">
           {section === "overview" ? (
-            <div className="grid gap-5">
+            <div className="grid min-w-0 grid-cols-1 gap-5">
               {/* The next action leads: one card, full width, above the numbers and the
                   deadlines it competes with. */}
               <NextActionNotice action={nextAction} />
               <StatRow data={data} />
-              <div className="grid gap-5 lg:grid-cols-5">
+              <div className="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-5">
                 <div className="min-w-0 lg:col-span-3">
                   <RecentExams data={data} references={references} comparisonYear={comparisonYear} onLogExam={onLogExam} />
                 </div>
@@ -691,48 +721,13 @@ export function ExamsPage(props: ExamsPageProps) {
                 </div>
               </div>
               {deadlineSection}
-              <ExamTable attempts={data.attempts} mistakes={data.mistakes} references={references} comparisonYear={comparisonYear} onComparisonYearChange={onComparisonYearChange} onEdit={onEditExam} onAddMistake={onAddMistake} onReviewMissedQuestions={onReviewMissedQuestions} onDelete={onDeleteExam} />
+              <ExamTable subject={scopedSubject} attempts={data.attempts} mistakes={data.mistakes} references={references} comparisonYear={comparisonYear} onComparisonYearChange={onComparisonYearChange} onEdit={onEditExam} onAddMistake={onAddMistake} onReviewMissedQuestions={onReviewMissedQuestions} onDelete={onDeleteExam} />
             </div>
           ) : null}
         </TabsContent>
         <TabsContent value="insights" className="mt-1">
           {section === "insights" ? (
-            <div className="grid gap-5">
-              <ImprovementSignals data={data} />
-              <CoverageSummary data={data} />
-              <ExamActivityChart attempts={data.attempts} />
-              <PerformanceContextInsights attempts={data.attempts} sacRecords={data.sacRecords} />
-              <Suspense fallback={<Skeleton className="h-96 w-full" />}>
-                <PaperPerformanceAnalytics attempts={data.attempts} mistakes={data.mistakes} curriculumAreas={data.learning.curriculumAreas} />
-              </Suspense>
-              <Suspense fallback={<Skeleton className="h-96 w-full" />}>
-                <PerformanceTrendChart attempts={data.attempts} references={references} preferredSubjects={data.subjects} difficultySettings={data.examDifficulty} />
-              </Suspense>
-              <div className="grid gap-5 xl:grid-cols-2 2xl:grid-cols-3">
-                <Suspense fallback={<Skeleton className="h-80 w-full" />}>
-                  <SubjectBenchmarkChart attempts={data.attempts} references={references} mistakes={data.mistakes} />
-                </Suspense>
-                <Suspense fallback={<Skeleton className="h-80 w-full" />}>
-                  <VcaaPercentileTrendChart attempts={data.attempts} references={references} preferredSubjects={data.subjects} />
-                </Suspense>
-              </div>
-              <div className="grid gap-5 xl:grid-cols-2 2xl:grid-cols-3">
-                <Suspense fallback={<Skeleton className="h-80 w-full" />}>
-                  <ImprovementOutlookChart attempts={data.attempts} difficultySettings={data.examDifficulty} />
-                </Suspense>
-                <Suspense fallback={<Skeleton className="h-80 w-full" />}>
-                  <ReviewForecastChart mistakes={data.mistakes} attempts={data.attempts} />
-                </Suspense>
-              </div>
-              <div className="grid gap-5 xl:grid-cols-2 2xl:grid-cols-3">
-                <Suspense fallback={<Skeleton className="h-80 w-full" />}>
-                  <FocusPriorityChart attempts={data.attempts} mistakes={data.mistakes} />
-                </Suspense>
-                <Suspense fallback={<Skeleton className="h-80 w-full" />}>
-                  <RevisionPriorityChart mistakes={data.mistakes} />
-                </Suspense>
-              </div>
-            </div>
+            <PracticeInsights {...props} nextAction={nextAction} />
           ) : null}
         </TabsContent>
       </Tabs>

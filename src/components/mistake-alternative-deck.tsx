@@ -10,6 +10,8 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "./
 import { Progress } from "./ui/progress"
 import { Separator } from "./ui/separator"
 import type { AlternativeMistakeDeck, ExamAttempt, Mistake } from "../lib/exam-data"
+import { useChatGPT } from "../lib/chatgpt-client"
+import { ChatGPTConnection } from "./chatgpt-connection"
 import { formatChatGPTProgress, type ChatGPTProgress } from "../lib/mistake-ai-core"
 
 type MistakeAlternativeDeckProps = {
@@ -21,6 +23,7 @@ type MistakeAlternativeDeckProps = {
 }
 
 export function MistakeAlternativeDeck({ mistakes, allMistakes, attempts, deck, onSave }: MistakeAlternativeDeckProps) {
+  const { isAuthenticated } = useChatGPT()
   const [generating, setGenerating] = useState(false)
   const generatingRef = useRef(false)
   const answerId = useId()
@@ -99,10 +102,11 @@ export function MistakeAlternativeDeck({ mistakes, allMistakes, attempts, deck, 
           <EmptyDescription>ChatGPT will turn each mistake card into a fresh question that tests the same skill, with a separate worked answer.</EmptyDescription>
         </EmptyHeader>
         {generationProgress && generating ? <p role="status" aria-live="polite" className="text-sm text-muted-foreground tabular-nums">{formatChatGPTProgress(generationProgress)}</p> : null}
-        <Button onClick={() => void generateDeck()} disabled={!mistakes.length || generating}>
+        {!isAuthenticated && <ChatGPTConnection />}
+        <Button onClick={() => void generateDeck()} disabled={!isAuthenticated || !mistakes.length || generating}>
           <CopyPlus />{generating ? "Generating deck…" : `Generate ${mistakes.length} alternative ${mistakes.length === 1 ? "card" : "cards"}`}
         </Button>
-        <p className="max-w-lg text-center text-xs text-muted-foreground">AI requests use your ChatGPT plan and only run when you choose to generate.</p>
+        <p className="max-w-lg text-center text-xs text-muted-foreground">Generating sends the mistakes in this view and their exam details to ChatGPT and uses your plan.</p>
       </Empty>
     )
   }
@@ -120,12 +124,14 @@ export function MistakeAlternativeDeck({ mistakes, allMistakes, attempts, deck, 
           </div>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={shuffle} disabled={order.length < 2}><Shuffle />Shuffle</Button>
-            <Button size="sm" variant="outline" onClick={() => void generateDeck()} disabled={generating}>
+            <Button size="sm" variant="outline" onClick={() => void generateDeck()} disabled={!isAuthenticated || generating}>
               <CopyPlus />{generating ? "Generating…" : staleCount || missingCount ? "Update deck" : "Regenerate"}
             </Button>
           </div>
         </div>
         <Progress value={(position + 1) / order.length * 100} aria-label={`Alternative card ${position + 1} of ${order.length}`} />
+        <p className="text-xs text-muted-foreground">Regenerating sends all {mistakes.length} mistakes in this view and their exam details to ChatGPT.</p>
+        {!isAuthenticated && <ChatGPTConnection />}
         {generationProgress && generating ? <p role="status" aria-live="polite" className="text-xs text-muted-foreground tabular-nums">{formatChatGPTProgress(generationProgress)}</p> : null}
       </div>
 

@@ -9,6 +9,7 @@ import { Badge } from "./ui/badge"
 import { Button } from "./ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog"
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "./ui/dropdown-menu"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "./ui/empty"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "./ui/field"
 import { Input } from "./ui/input"
@@ -181,10 +182,11 @@ export function ClassTimetablePage({ config, subjects, activeSubject, onChange }
           <p className="text-[0.6875rem] font-medium text-muted-foreground compact:hidden">{config ? "Class timetable" : ""}</p>
           <div className="mt-1 flex flex-wrap items-center gap-3">
             <h1 className="focal-page-title" aria-live="polite">{!config ? "Class timetable" : days.length > 1 ? `Days ${firstDay}–${days.at(-1)}` : `Day ${firstDay}`}</h1>
-            {config && cycleLength > 5 ? (
+            {config ? (
               <div className="flex items-center gap-0.5">
-                <Button aria-label="Previous cycle days" disabled={firstDay === 1} onClick={() => setSelectedDay(firstDay - 5)} size="icon-sm" variant="ghost"><ChevronLeft /></Button>
-                <Button aria-label="Next cycle days" disabled={firstDay + 5 > cycleLength} onClick={() => setSelectedDay(firstDay + 5)} size="icon-sm" variant="ghost"><ChevronRight /></Button>
+                <Button aria-label="Previous day" disabled={day === 1} onClick={() => step(-1)} size="icon-sm" variant="ghost"><ChevronLeft /></Button>
+                <Button disabled={!today || day === today} onClick={() => today && setSelectedDay(today)} variant="outline" size="sm"><RotateCcw />Today</Button>
+                <Button aria-label="Next day" disabled={day === cycleLength} onClick={() => step(1)} size="icon-sm" variant="ghost"><ChevronRight /></Button>
               </div>
             ) : null}
           </div>
@@ -195,15 +197,17 @@ export function ClassTimetablePage({ config, subjects, activeSubject, onChange }
           </p>
           </div>
         </div>
-        {config && <div data-tour="page-actions">
-          <div className="grid grid-cols-2 gap-2 max-sm:[&>button]:h-auto max-sm:[&>button]:min-h-9 max-sm:[&>button]:gap-1 max-sm:[&>button]:px-1.5 max-sm:[&>button]:py-1.5 max-sm:[&>button]:whitespace-normal sm:flex sm:flex-wrap">
-            {config ? <Button disabled={!today || day === today} onClick={() => today && setSelectedDay(today)} variant="outline"><RotateCcw />Today</Button> : null}
-            <Button onClick={() => setImportOpen(true)} variant="outline"><ClipboardPaste />Import</Button>
-            {config ? <Button disabled={!totalPeriods} onClick={() => void shareTimetable()} variant="outline"><ClipboardCopy />Copy timetable</Button> : null}
-            <Button disabled={!totalPeriods} onClick={() => void printTimetable()} variant="outline"><Printer />Print timetable</Button>
-            {config ? <Button onClick={() => setSettingsOpen(true)} variant="outline"><Settings2 />Cycle settings</Button> : null}
-            <Button onClick={addPeriod}><Plus />Add period</Button>
-          </div>
+        {config && <div data-tour="page-actions" className="flex flex-wrap gap-2">
+          <Button onClick={addPeriod}><Plus />Add period</Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button variant="outline" />}><Settings2 />Timetable options</DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-auto">
+              <DropdownMenuItem onClick={() => setSettingsOpen(true)}><Settings2 />Cycle settings</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setImportOpen(true)}><ClipboardPaste />Import timetable</DropdownMenuItem>
+              <DropdownMenuItem disabled={!totalPeriods} onClick={() => void shareTimetable()}><ClipboardCopy />Copy timetable</DropdownMenuItem>
+              <DropdownMenuItem disabled={!totalPeriods} onClick={() => void printTimetable()}><Printer />Print timetable</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>}
       </header>
 
@@ -234,10 +238,10 @@ export function ClassTimetablePage({ config, subjects, activeSubject, onChange }
                 <CardHeader className="shrink-0 gap-2 pb-1">
                   <div className="flex items-start justify-between gap-2">
                     <CardTitle>{day === today ? "Today · " : ""}Day {day}</CardTitle>
-                    <div className="flex shrink-0 items-center gap-0.5">
-                      <Button aria-label="Previous day" disabled={day === 1} onClick={() => step(-1)} size="icon-sm" variant="ghost"><ChevronLeft /></Button>
-                      <Button aria-label="Next day" disabled={day === cycleLength} onClick={() => step(1)} size="icon-sm" variant="ghost"><ChevronRight /></Button>
-                    </div>
+                    {cycleLength > 5 && <div className="flex shrink-0 items-center gap-0.5">
+                      <Button aria-label="Previous cycle days" disabled={firstDay === 1} onClick={() => setSelectedDay(firstDay - 5)} size="icon-sm" variant="ghost"><ChevronLeft /></Button>
+                      <Button aria-label="Next cycle days" disabled={firstDay + 5 > cycleLength} onClick={() => setSelectedDay(firstDay + 5)} size="icon-sm" variant="ghost"><ChevronRight /></Button>
+                    </div>}
                   </div>
                   {dayDetails ? <CardDescription className="tabular-nums">{dayDetails}</CardDescription> : null}
                   {day === today && classes.length ? <Progress aria-label="Classes finished today" className="h-1" value={finished / classes.length * 100} /> : null}
@@ -369,14 +373,14 @@ function CycleBoard({ config, periodTint, cycleLength, days, selected, today, no
                 selected === day && "z-10 bg-primary/[0.06] ring-2 ring-primary ring-inset hover:bg-primary/[0.09]",
               )}
             >
-              <span className="flex items-center justify-between gap-1">
-                <span className="flex items-center gap-1 text-[0.6875rem] font-medium text-muted-foreground ">
+              <span className="flex items-center justify-between gap-1 max-md:justify-center">
+                <span className="flex items-center gap-1 text-[0.6875rem] max-md:flex-col font-medium text-muted-foreground ">
                   Day
                   <span className={cn("grid size-5 shrink-0 place-items-center rounded-full text-xs text-foreground tabular-nums md:size-6", today === day && "bg-primary text-primary-foreground")}>{day}</span>
                 </span>
                 <span className="hidden truncate text-[0.6875rem] text-muted-foreground tabular-nums lg:inline">{classCount(periods.filter((period) => !isBreak(period)).length)}</span>
               </span>
-              <span className="truncate text-[0.6875rem] text-muted-foreground tabular-nums">{upcoming.get(day) ?? "Not coming up"}</span>
+              <span className="truncate text-[0.6875rem] text-muted-foreground tabular-nums max-md:sr-only">{upcoming.get(day) ?? "Not coming up"}</span>
             </Button>
           ))}
           <div aria-hidden="true" className="relative hidden md:block" style={{ height: height * 1.35 }}>
@@ -568,6 +572,10 @@ function ImportDialog({ current, onClose, onImport }: { current: TimetableConfig
   const stale = reviewed !== null && !pending
   const periodCount = (config: TimetableConfig) => config.entries.reduce((sum, entry) => sum + entry.periods.length, 0)
   const existing = periodCount(current)
+  const describe = (plan: TimetableConfig) => plan.entries.flatMap(({ dayLabel, periods }) =>
+    periods.map((period) => [`Day ${dayLabel}`, `${period.startTime}–${period.endTime}`, periodSubjectName(period) || period.period, period.location].filter(Boolean).join(" · ")))
+  const before = pending ? describe(current) : []
+  const after = pending ? describe(pending) : []
   function requestClose() { if (text.trim()) setConfirmingClose(true); else onClose() }
   useEffect(() => { alive.current = true; return () => { alive.current = false; if (copiedTimer.current) window.clearTimeout(copiedTimer.current) } }, [])
 
@@ -608,6 +616,14 @@ function ImportDialog({ current, onClose, onImport }: { current: TimetableConfig
           <Field data-invalid={error ? true : undefined}><FieldLabel htmlFor="tt-import">Paste timetable data</FieldLabel><Textarea aria-describedby={error ? "tt-import-error" : undefined} aria-invalid={error ? true : undefined} className="font-mono text-xs" id="tt-import" placeholder="Paste a shared timetable or the chatbot’s reply…" rows={7} value={text} onChange={(e) => { setText(e.target.value); setError(null); setReviewed(null) }} />{error ? <FieldError id="tt-import-error" role="alert">{error}</FieldError> : null}</Field>
           {stale ? <p className="rounded-md border p-3 text-sm" role="alert">Your timetable changed while this was open. Your pasted data is still here; review it again before replacing anything.</p> : null}
           {pending ? <p className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive tabular-nums" role="alert">This replaces your {existing} current {existing === 1 ? "period" : "periods"} with {periodCount(pending)} imported {periodCount(pending) === 1 ? "period" : "periods"} across {pending.entries.length} {pending.entries.length === 1 ? "day" : "days"}. Your holidays stay in place.</p> : null}
+          {pending && <div className="grid gap-2 text-sm">
+            {Object.entries({ Removed: before.filter((row) => !after.includes(row)), Added: after.filter((row) => !before.includes(row)) }).map(([label, rows]) => (
+              <details key={label} open={rows.length > 0 && rows.length <= 4}>
+                <summary className="cursor-pointer font-medium">{label} · {rows.length}</summary>
+                <ul className="mt-1 max-h-48 divide-y overflow-auto text-xs">{rows.map((row, i) => <li className="py-1" key={i}>{row}</li>)}</ul>
+              </details>
+            ))}
+          </div>}
           <div className="border-t pt-4"><p className="font-medium">Only have a screenshot? <span className="font-normal text-muted-foreground">(optional)</span></p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">Copy our prompt and send it to a chatbot with a screenshot of your timetable, then paste its reply above.</p><Button className="mt-3" disabled={copying} onClick={() => void copy()} size="sm" type="button" variant="outline">{copied ? <ClipboardCheck /> : <ClipboardCopy />}{copying ? "Copying…" : copied ? "Copied" : "Copy prompt"}</Button>{showPrompt ? <Textarea readOnly aria-label="Prompt to copy manually" className="mt-3 max-h-64 overflow-y-auto font-mono text-xs" value={TIMETABLE_SCREENSHOT_PROMPT} /> : null}</div>
         </FieldGroup>
         <DialogFooter><Button onClick={requestClose} type="button" variant="outline">Cancel</Button>{pending

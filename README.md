@@ -29,6 +29,8 @@ bun run dev
 
 Head to `http://localhost:5173`. If you want account sync locally, copy `.env.example` to `.env.local` and fill in your Supabase URL and publishable key. You'll find full local setup and desktop build steps in the [development guide](docs/development.md).
 
+For optional product analytics on web and desktop, follow the [PostHog setup guide](docs/posthog.md).
+
 ## Guides and docs
 
 - [Documentation index](docs/README.md): all guides and technical notes in one place

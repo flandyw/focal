@@ -48,7 +48,7 @@ function sortPast(first: TimetableEntry, second: TimetableEntry, now: Date): num
   return first.date.localeCompare(second.date)
 }
 
-function buildSections(entries: TimetableEntry[], now: Date, query: string): { upcoming: Section; past: Section } {
+function buildSections(entries: TimetableEntry[], now: Date, query: string): { allUpcomingCount: number; upcoming: Section; past: Section } {
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const matches = (entry: TimetableEntry) =>
     terms.every((term) => `${entry.subject} ${entry.paper ?? ""} ${entry.id}`.toLowerCase().includes(term))
@@ -61,9 +61,10 @@ function buildSections(entries: TimetableEntry[], now: Date, query: string): { u
   const allUpcomingCount = entries.filter((entry) => isUpcoming(entry, now)).length
   const allPastCount = entries.length - allUpcomingCount
   return {
+    allUpcomingCount,
     upcoming: {
       title: `${upcomingEntries.length} of ${allUpcomingCount} upcoming`,
-      description: "Tick the ones you're sitting. They'll surface on your Exams page with a countdown.",
+      description: "Pick the exams you’re sitting to see a countdown in Practice.",
       entries: upcomingEntries,
     },
     past: {
@@ -138,7 +139,7 @@ export function ExamPicker({
           <DialogTitle>Track VCE exams I'm doing</DialogTitle>
           <DialogDescription>
             {trackedCount === 0
-              ? "Pick the exams you’re enrolled in and they’ll show up on your Exams page with a countdown."
+              ? sections.allUpcomingCount ? "Choose your exams to see a countdown in Practice." : "No upcoming exams in this timetable. You can still track past exams for your records."
               : `${trackedCount} exam${trackedCount === 1 ? "" : "s"} tracked. Toggle to update.`}
           </DialogDescription>
         </DialogHeader>

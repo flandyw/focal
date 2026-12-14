@@ -12,7 +12,7 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { DiscardChangesDialog } from "./discard-changes-dialog"
 import { PageHeader } from "./page-header"
 import { SubjectCombobox } from "./subject-combobox"
-import { ArchivedItems, Panel, Ring, StatGrid, StatTile, WorkspacePage } from "./workspace-layout"
+import { ArchivedItems, Panel, StatGrid, StatTile, WorkspacePage } from "./workspace-layout"
 import { useTickingNow } from "../hooks/use-ticking-now"
 import { canonicalNow } from "../lib/study-session-sync"
 import type { AppData, AssessmentReference } from "../lib/exam-data"
@@ -158,9 +158,6 @@ export function GoalsPage({ data, atarData, references, subjects, scopedSubject,
   const isReached = ({ goal, progress: item }: (typeof progress)[number]) => item.current !== null && item.current >= goal.target
   const reached = progress.filter(isReached).length
   const measuredGoals = progress.filter(({ progress: item }) => item.current !== null)
-  const averageRounded = measuredGoals.length ? Math.round(measuredGoals.reduce((sum, { progress: item }) => sum + item.progress, 0) / measuredGoals.length) : null
-  // Same rule as each card: never show 100% while a measured goal is short.
-  const averageProgress = averageRounded !== null && measuredGoals.some((entry) => !isReached(entry)) ? Math.min(99, averageRounded) : averageRounded
   const nextDeadline = progress.filter((entry) => !isReached(entry) && daysTo(entry.goal.deadline) >= 0).map((entry) => daysTo(entry.goal.deadline)).sort((a, b) => a - b)[0]
 
   function commit(update: (current: LearningWorkspace) => LearningWorkspace) {
@@ -206,7 +203,7 @@ export function GoalsPage({ data, atarData, references, subjects, scopedSubject,
       {progress.length ? <StatGrid>
         <StatTile label="Active goals" value={progress.length} hint={archivedGoals.length ? `${archivedGoals.length} archived` : undefined} />
         <StatTile tone="success" label="Reached" value={`${reached} / ${progress.length}`} hint={reached === progress.length ? "All targets met" : `${progress.length - reached} still open`} />
-        <StatTile label="Avg. progress" value={averageProgress === null ? "—" : `${averageProgress}%`} hint={averageProgress === null ? "No baselines yet" : "With baselines"} />
+        <StatTile label="With results" value={`${measuredGoals.length} / ${progress.length}`} hint="Targets with a baseline" />
         <StatTile tone={nextDeadline != null && nextDeadline <= 14 ? "warning" : "default"} label="Next deadline" value={nextDeadline == null ? "—" : nextDeadline === 0 ? "Today" : `${nextDeadline}d`} hint={nextDeadline == null ? "No open deadlines" : undefined} />
       </StatGrid> : null}
       {(!progress.length || adding) && (
@@ -230,11 +227,9 @@ export function GoalsPage({ data, atarData, references, subjects, scopedSubject,
         const expired = !achieved && goal.deadline < localDate(now)
         const digits = goal.kind === "atar" ? 2 : 1
         const daysLeft = daysTo(goal.deadline)
-        // Never round an unreached goal up to 100%; reached goals keep their true 100%.
-        const percent = achieved ? Math.round(item.progress) : Math.min(99, Math.round(item.progress))
-        // A real gap below display precision reads "<0.1", never "0.0".
-        const gap = item.gap === null ? "" : Number(item.gap.toFixed(digits)) === 0 ? `<${(10 ** -digits).toFixed(digits)}` : item.gap.toFixed(digits)
-        const status = expired ? "Expired" : achieved ? "Reached" : item.gap === null ? "Needs baseline" : `${gap} to go`
+        const gap = item.gap === null ? "" : Number(item.gap.toFixed(digits)) || `<${(10 ** -digits).toFixed(digits)}`
+        const status = expired ? "Expired" : achieved ? "Reached" : item.gap === null ? "Needs baseline" : "In progress"
+        const unit = goal.kind === "exam-percentage" ? "%" : ""
         return <Card key={goal.id} className="focal-tile gap-4 border-border">
           <CardHeader>
             <div className="flex items-start justify-between gap-3">
@@ -246,15 +241,13 @@ export function GoalsPage({ data, atarData, references, subjects, scopedSubject,
             </div>
           </CardHeader>
           <CardContent className="grid gap-4">
-            <div className="flex min-w-0 items-center gap-3">
-              {item.current !== null ? <Ring value={item.progress / 100} size={64} tone={expired ? "var(--destructive)" : achieved ? "var(--success)" : "var(--primary)"}><span role="progressbar" aria-label={`${goal.subject ? `${goal.subject} ` : ""}${kindLabel(goal.kind)} progress to ${goal.target}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="text-sm font-semibold tabular-nums">{percent}%</span></Ring> : null}
-              <div className="min-w-0">
-                <p className="flex flex-wrap items-baseline gap-x-1.5 tabular-nums">
-                  {item.current !== null ? <span className="focal-stat-value"><span className="sr-only">Current: </span>{item.current.toFixed(digits)}</span> : null}
-                  <span className={item.current === null ? "focal-stat-value" : "text-sm text-muted-foreground"}>{item.current !== null ? <><span aria-hidden>/ </span><span className="sr-only">Target: </span></> : <span className="sr-only">Target: </span>}{goal.target}{goal.kind === "exam-percentage" ? "%" : ""}</span>
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">{item.current === null ? targetLabel(goal.kind) : `${item.label} · ${item.evidence}`}</p>
-              </div>
+            <div className="min-w-0 tabular-nums">
+              {item.current !== null && <p className="flex flex-wrap items-baseline gap-x-2">
+                <span className="focal-stat-value">{Number(item.current.toFixed(digits))}{unit}{unit ? " average" : " estimated"}</span>
+                {!achieved && <span className="text-sm">· {gap} {gap === 1 ? "point" : "points"} to goal</span>}
+              </p>}
+              <p className={item.current === null ? "focal-stat-value" : "mt-1 text-sm"}>Target {goal.target}{unit}</p>
+              {item.current !== null && <p className="mt-1 text-xs text-muted-foreground">{item.label} · {item.evidence}</p>}
             </div>
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
               <CalendarClock aria-hidden className="size-4" />

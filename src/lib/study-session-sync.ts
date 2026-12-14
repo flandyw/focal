@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateA
 import type { AppData } from "./exam-data"
 import { toast } from "sonner"
 import { groupBy } from "./stoplight"
+import { workspaceKey, workspaceUser } from "./workspace"
 import { saveAppData } from "./storage"
 import { FEED_PAGE_SIZE, readSyncPage, supabase, withSupabaseSession } from "./supabase"
 import type { ExamTimerSession, FocusTimerSession, SacTimerSession } from "./ongoing-timers"
@@ -50,7 +51,7 @@ const CONTINUED_KEY = "examtrack:continued-session:v1"
 type Block = { start: string; end: string }
 
 function savedContinue(): { id: string; revision: number; blocks: Block[] } | null {
-  try { return JSON.parse(localStorage.getItem(CONTINUED_KEY) ?? "null") } catch { return null }
+  try { return JSON.parse(localStorage.getItem(workspaceKey(CONTINUED_KEY)) ?? "null") } catch { return null }
 }
 /** The blocks a session held before Continue was pressed on this device, so discarding can put them back.
  *  shortcut: known only on the device that continued it; elsewhere Discard still deletes the whole session. Store it on the row if that matters. */
@@ -267,7 +268,7 @@ async function buildCommand(
     kind,
     phase: phaseFor(current, kind),
     title: current.title,
-    subject_id: current.subject,
+    subject_id: current.subject || undefined,
     metadata: timerMetadata(current, kind, id),
     ...await captureCommandTiming(accountId, id, action),
   }
@@ -666,6 +667,7 @@ async function commandAccountId(): Promise<string> {
   const { data, error } = await supabase.auth.getSession()
   if (error) throw error
   // The last account that used this browser is not ownership proof for a new command.
+  if (data.session?.user.id !== workspaceUser?.id) throw new Error("The account changed. Reopen the timer before continuing.")
   return data.session?.user.id ?? "guest"
 }
 
@@ -775,7 +777,7 @@ export function useStudySessionSync(
   userId: string | undefined,
   data: AppData,
   setData: Dispatch<SetStateAction<AppData>>,
-): { sessions: CanonicalStudySession[]; queued: number; plan: (entries: Array<{ title: string; subjectId?: string; subjectSwitches?: SubjectSwitch[]; start: string; end: string; description?: string; topics?: string[]; blocks?: Block[] }>) => Promise<number>; control: (session: CanonicalStudySession, action: Parameters<typeof controlSession>[1]) => Promise<void>; undoContinue: (session: CanonicalStudySession, blocks: Block[]) => Promise<void>; log: (entry: PastStudyLog, id: string) => Promise<void>; edit: (session: CanonicalStudySession, patch: StudySessionEdit) => Promise<void>; remove: (session: CanonicalStudySession) => Promise<void>; restore: (source: CanonicalStudySession, id: string, savedAt: string) => Promise<void>; merge: (sessions: CanonicalStudySession[]) => Promise<void> } {
+): { sessions: CanonicalStudySession[]; queued: number; saveGuestFocus: (previous?: FocusTimerSession, next?: FocusTimerSession, terminal?: "complete" | "cancel") => void; plan: (entries: Array<{ title: string; subjectId?: string; subjectSwitches?: SubjectSwitch[]; start: string; end: string; description?: string; topics?: string[]; blocks?: Block[] }>) => Promise<number>; control: (session: CanonicalStudySession, action: Parameters<typeof controlSession>[1]) => Promise<void>; undoContinue: (session: CanonicalStudySession, blocks: Block[]) => Promise<void>; log: (entry: PastStudyLog, id: string) => Promise<void>; edit: (session: CanonicalStudySession, patch: StudySessionEdit) => Promise<void>; remove: (session: CanonicalStudySession) => Promise<void>; restore: (source: CanonicalStudySession, id: string, savedAt: string) => Promise<void>; merge: (sessions: CanonicalStudySession[]) => Promise<void> } {
   const dataRef = useRef(data)
   useEffect(() => { dataRef.current = data }, [data])
   const runningIds = useRef<string[]>([])
@@ -807,7 +809,7 @@ export function useStudySessionSync(
         changed = true
       }
       // Finished again since the continue: those blocks are no longer what a discard should restore.
-      if (saved?.id === session.id && session.completed && session.revision > saved.revision) localStorage.removeItem(CONTINUED_KEY)
+      if (saved?.id === session.id && session.completed && session.revision > saved.revision) localStorage.removeItem(workspaceKey(CONTINUED_KEY))
     }
     canonicalSessions.current = next
     if (userId) noteRevisions(userId, incoming)
@@ -1172,7 +1174,7 @@ export function useStudySessionSync(
   const control = async (session: CanonicalStudySession, action: Parameters<typeof controlSession>[1]) => {
     const current = visibleSession(session.id)
     if (!current) throw new Error("This session no longer exists. Refresh and try again.")
-    if (action === "resume" && canContinue(current)) localStorage.setItem(CONTINUED_KEY, JSON.stringify({ id: current.id, revision: current.revision, blocks: blocksOf(current) }))
+    if (action === "resume" && canContinue(current)) localStorage.setItem(workspaceKey(CONTINUED_KEY), JSON.stringify({ id: current.id, revision: current.revision, blocks: blocksOf(current) }))
     if ((action === "start" || action === "resume") && current.kind === "focus" &&
         (dataRef.current.activeExamTimer || dataRef.current.activeSacTimer)) {
       throw new Error("Stop the exam or SAC timer before starting regular study.")
@@ -1200,7 +1202,25 @@ export function useStudySessionSync(
     if (!finished || !finished.completed) throw new Error("The session was finished, but its continued time could not be removed. Edit it from the calendar.")
     await edit(finished, { blocks })
   }
-  return { sessions, queued, plan, edit, remove, restore, merge, log, control, undoContinue }
+  // Keep guest clock segments in the same local log as planned study. Pauses
+  // stay distinct, and reopening the timer keeps the original id.
+  function saveGuestFocus(previous?: FocusTimerSession, next?: FocusTimerSession, terminal?: "complete" | "cancel") {
+    const timer = next ?? previous
+    if (userId || !timer?.id) return
+    const action = terminal ?? actionFor(previous, next, "focus")
+    const rows = guestPastStudy()
+    const id = timer.id
+    const metadata = timerMetadata(timer, "focus", id)
+    const saved = rows.find((row) => row.id === id)
+    if (saved?.completed || saved?.cancelled_at) return
+    const base = saved ?? controlProjection(guestSession(id, { title: timer.title, blocks: [], completed: false, metadata }), "start", timer.startedAt)
+    const moved = action === "start" || action === "save_progress" ? base : controlProjection(base, action, timer.pausedAt ?? estimateNow())
+    const updated = { ...moved, title: timer.title, subject_id: timer.subject || null, metadata }
+    saveGuest([...rows.filter((row) => row.id !== id), updated])
+    acceptSessions([updated])
+  }
+
+  return { sessions, queued, plan, edit, remove, restore, merge, log, control, undoContinue, saveGuestFocus }
 }
 
 function estimateNow(): number {

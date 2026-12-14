@@ -1,0 +1,16 @@
+@font-face { font-family: "Allo"; font-weight: 100 900; font-display: swap; src: url("/fonts/allo-variable.woff2") format("woff2"); }
+:root { color-scheme: light dark; --bg: #fff; --fg: #182133; --muted: #606c81; --border: #e3e7ed; --accent: #2f5d8c; }
+@media (prefers-color-scheme: dark) { :root { --bg: #12161f; --fg: #f1f4fc; --muted: #acb8ce; --border: #303744; --accent: #9dbbe0; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.65 "Allo", system-ui, sans-serif; }
+main { max-width: 68ch; margin: 0 auto; padding: 3rem 1rem 4rem; }
+nav { display: flex; gap: 1.25rem; margin-bottom: 2.5rem; font-size: .9rem; }
+h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 .25rem; letter-spacing: -.01em; }
+h2 { font-size: 1.15rem; margin: 2.5rem 0 .5rem; padding-top: 1.5rem; border-top: 1px solid var(--border); }
+.updated { color: var(--muted); margin: 0 0 2rem; }
+a { color: var(--accent); text-underline-offset: 2px; }
+li { margin: .35rem 0; }
+table { width: 100%; border-collapse: collapse; font-size: .92rem; margin: 1rem 0; }
+th, td { text-align: left; vertical-align: top; padding: .5rem .5rem .5rem 0; border-bottom: 1px solid var(--border); }
+th { font-weight: 600; }
+@media (max-width: 34rem) { table, tbody, tr, td { display: block; } thead { display: none; } td { border: 0; padding: .15rem 0; } tr { padding: .6rem 0; border-bottom: 1px solid var(--border); } td:first-child { font-weight: 600; } }

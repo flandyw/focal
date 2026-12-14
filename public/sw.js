@@ -89,7 +89,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url)
   if (request.method !== "GET" || url.origin !== self.location.origin) return
   // API calls stay live; Vite dev modules must never be served stale.
-  if (["/api/", "/src/", "/node_modules/", "/@"].some((prefix) => url.pathname.startsWith(prefix))) return
+  if (["/api/", "/legal/", "/src/", "/node_modules/", "/@"].some((prefix) => url.pathname.startsWith(prefix))) return
   if (request.mode === "navigate") {
     event.respondWith(openShell(event).catch(() => new Response(OFFLINE_PAGE, { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } })))
     return

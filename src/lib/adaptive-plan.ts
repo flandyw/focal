@@ -2,7 +2,7 @@ import { classPeriodsOn, subjectNameFor } from "./class-timetable.js"
 import { buildDayPlans, type DayPlanSource } from "./day-plan.js"
 import { materialiseTask, type StudyTask } from "./learning-workspace.js"
 import { localDate } from "./local-date.js"
-import { isCompletedSac } from "./sac.js"
+import { isCompletedSac, sacDay } from "./sac.js"
 import { activeItems, buildItemEvidence, isRecheckDue, itemGroup } from "./stoplight.js"
 import { sameStudySubject } from "./studySubjects.js"
 import { formatExamLabel, getExamStart, type Timetable } from "./timetable.js"
@@ -28,11 +28,19 @@ const minutesOf = (time: string) => {
 const addDays = (date: Date, days: number) => localDate(new Date(date.getFullYear(), date.getMonth(), date.getDate() + days))
 const dayLabel = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" })
 
+export function studyCapacity(date: string, source: AdaptivePlanSource) {
+  const { studyDays, dailyMinutes } = source.learning.preferences
+  const free = classPeriodsOn(date, source.classTimetable)
+    .filter((period) => FREE_PERIOD.test(period.subject) || FREE_PERIOD.test(period.period))
+    .reduce((total, period) => total + Math.max(0, minutesOf(period.endTime) - minutesOf(period.startTime)), 0)
+  return (studyDays.includes(new Date(`${date}T12:00:00`).getDay()) ? dailyMinutes : 0) + free
+}
+
 function upcomingAssessments(source: AdaptivePlanSource, timetable: Timetable | null, today: string, until: string): Assessment[] {
   const tracked = new Set(source.trackedExamIds)
   return [
     ...source.sacRecords.filter((sac) => !isCompletedSac(sac))
-      .map((sac) => ({ key: `sac:${sac.id}`, subject: sac.subject, title: sac.title, date: localDate(new Date(sac.scheduledAt)) })),
+      .map((sac) => ({ key: `sac:${sac.id}`, subject: sac.subject, title: sac.title, date: sacDay(sac.scheduledAt) })),
     ...(source.events ?? []).filter((event) => !event.deleted_at && !event.isFinished && ASSESSED.has(event.eventType) && event.subjectId)
       .map((event) => ({ key: `event:${event.id}`, subject: subjectNameFor(event.subjectId), title: event.title, date: localDate(new Date(event.startTime)) })),
     ...(timetable?.exams ?? []).filter((exam) => tracked.has(exam.id))
@@ -48,7 +56,7 @@ function upcomingAssessments(source: AdaptivePlanSource, timetable: Timetable | 
  * planner's still-planned tasks (including overdue ones), refreshes their details, and archives
  * those no longer needed or that no longer fit before their deadline.
  */
-export function planAdaptive(source: AdaptivePlanSource, timetable: Timetable | null, { subject, now = new Date() }: { subject?: string; now?: Date } = {}) {
+function previewAdaptivePlan(source: AdaptivePlanSource, timetable: Timetable | null, { subject, now = new Date() }: { subject?: string; now?: Date } = {}) {
   const { learning } = source
   const today = localDate(now)
   const horizonEnd = addDays(now, HORIZON_DAYS)
@@ -106,11 +114,7 @@ export function planAdaptive(source: AdaptivePlanSource, timetable: Timetable | 
   const dates = Array.from({ length: HORIZON_DAYS }, (_, offset) => addDays(now, offset))
   const days = buildDayPlans(dates, { ...source, learning: fixed, mistakes: [], events: [] }, null, now.getTime()).map((plan) => {
     const date = plan.date
-    const weekday = new Date(`${date}T12:00:00`).getDay()
-    const free = classPeriodsOn(date, source.classTimetable)
-      .filter((period) => FREE_PERIOD.test(period.subject) || FREE_PERIOD.test(period.period))
-      .reduce((total, period) => total + Math.max(0, minutesOf(period.endTime) - minutesOf(period.startTime)), 0)
-    const capacity = (learning.preferences.studyDays.includes(weekday) ? learning.preferences.dailyMinutes : 0) + free
+    const capacity = studyCapacity(date, source)
     return { date, capacity, used: plan.plannedMinutes + plan.completedMinutes, subjects: new Map<string, number>() }
   }).filter((day) => day.capacity > 0)
 
@@ -155,8 +159,14 @@ export function planAdaptive(source: AdaptivePlanSource, timetable: Timetable | 
     .map(({ before: _before, ...need }) => materialiseTask({ ...need, plannedFor: placed.get(need.sourceId)! }, now))
   return {
     learning: changed || added.length ? { ...learning, tasks: [...tasks, ...added], updatedAt: timestamp } : learning,
-    added: added.length, moved, dropped, unplaced,
+    added: added.length, moved, dropped, unplaced, needs, placed,
   }
+}
+
+// Keep the MCP response limited to the original task counts.
+export function planAdaptive(...args: Parameters<typeof previewAdaptivePlan>) {
+  const { needs: _needs, placed: _placed, ...result } = previewAdaptivePlan(...args)
+  return result
 }
 
 export function describeAdaptivePlan({ added, moved, dropped, unplaced }: ReturnType<typeof planAdaptive>) {
@@ -167,4 +177,31 @@ export function describeAdaptivePlan({ added, moved, dropped, unplaced }: Return
     unplaced ? `${unplaced} didn't fit your study time before ${unplaced === 1 ? "its" : "their"} deadline` : "",
   ].filter(Boolean)
   return parts.length ? parts.join(" · ") : "Your plan is already up to date."
+}
+
+export type PlanEntry = { task: StudyTask; previous?: StudyTask; before?: string }
+export type PlanProposal = { title: string; entries: PlanEntry[]; showCalendar?: boolean }
+
+export function proposeRevision(source: AdaptivePlanSource, timetable: Timetable | null, subject?: string): PlanProposal {
+  const { learning, needs, placed } = previewAdaptivePlan(source, timetable, { subject })
+  const originals = new Map(source.learning.tasks.map((task) => [task.id, task]))
+  const deadlines = new Map(needs.map((need) => [need.sourceId, need.before]))
+  const entries: PlanEntry[] = []
+  const omitted = new Map<string, StudyTask>()
+  for (const task of learning.tasks) {
+    const previous = originals.get(task.id)
+    if (task === previous) continue
+    const before = task.sourceId && deadlines.get(task.sourceId)
+    if (previous && task.archivedAt && before) omitted.set(task.sourceId!, previous)
+    else entries.push({ task, previous, before })
+  }
+  for (const { before, ...need } of needs) {
+    if (placed.has(need.sourceId)) continue
+    const previous = omitted.get(need.sourceId)
+    // A blank date leaves an existing task alone, even when the automatic plan couldn't fit it.
+    const task = previous ? { ...previous, ...need, plannedFor: "" } : materialiseTask({ ...need, plannedFor: "" })
+    entries.push({ task, previous, before })
+  }
+  entries.sort((a, b) => a.task.plannedFor.localeCompare(b.task.plannedFor))
+  return { title: subject ? `Plan ${subject} revision` : "Preview auto-plan", entries }
 }

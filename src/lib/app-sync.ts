@@ -1,3 +1,4 @@
+import { workspaceKey } from "./workspace"
 import { migrateTimetableConfig, type AppData } from "./exam-data"
 import { parseLocalDate } from "./class-timetable-core"
 import type { SchoolHoliday, TimetableConfig } from "./types"
@@ -61,16 +62,14 @@ const openDatabase = () => openIndexedDb(DB_NAME, DB_VERSION, { [OUTBOX]: { keyP
 
 const accountMetaKey = (accountId: string) => `account:${accountId}`
 
-/** IDB survives localStorage clearing, so an account switch cannot expose the prior app snapshot. */
-export async function associateAppSyncAccount(accountId: string, legacyOwner: string | null): Promise<string | null> {
-  const db = await openDatabase()
-  const transaction = db.transaction(META, "readwrite")
-  const store = transaction.objectStore(META)
-  const saved = await requestResult(store.get(OWNER_META_KEY) as IDBRequest<OwnerMeta | undefined>)
-  const previous = saved?.accountId ?? legacyOwner
-  store.put({ key: OWNER_META_KEY, accountId } satisfies OwnerMeta)
-  await transactionDone(transaction)
-  return previous
+// Older builds shared one snapshot. Only its recorded owner may open that key.
+// IDB can retain the owner even if a browser has lost the localStorage marker.
+export async function legacyAppOwner() {
+  const owner = localStorage.getItem("examtrack:sync:owner:v1")
+  if (owner || typeof indexedDB === "undefined") return owner
+  const transaction = (await openDatabase()).transaction(META, "readonly")
+  const saved = await requestResult(transaction.objectStore(META).get(OWNER_META_KEY) as IDBRequest<OwnerMeta | undefined>)
+  return saved?.accountId ?? null
 }
 
 const rowKey = (accountId: string, entity: string, rowId: string) => `${accountId}\u0000${entity}\u0000${rowId}`
@@ -277,7 +276,7 @@ async function bootstrap(data: AppData, accountId: string): Promise<void> {
 
 function readLegacyTombstones(): Record<string, Record<string, string>> {
   try {
-    const value = JSON.parse(localStorage.getItem(TOMBSTONE_KEY) ?? "{}") as unknown
+    const value = JSON.parse(localStorage.getItem(workspaceKey(TOMBSTONE_KEY)) ?? "{}") as unknown
     return isRecord(value) ? value as Record<string, Record<string, string>> : {}
   } catch { return {} }
 }
@@ -305,7 +304,7 @@ function pruneLegacyTombstones(tombstones: Record<string, Record<string, string>
     }
   }
   if (!changed) return
-  try { localStorage.setItem(TOMBSTONE_KEY, JSON.stringify(tombstones)) } catch { /* the next projection retries */ }
+  try { localStorage.setItem(workspaceKey(TOMBSTONE_KEY), JSON.stringify(tombstones)) } catch { /* the next projection retries */ }
 }
 
 /**
@@ -683,24 +682,4 @@ async function projectAppRows(data: AppData, accountId: string): Promise<AppData
     projectedPractice.set(result.attempts, { accountId, version: meta.practiceVersion ?? 0, mistakes: result.mistakes })
   }
   return result
-}
-
-export function recordLocalChanges(previous: AppData, next: AppData, now = new Date().toISOString()): void {
-  const changed = (["attempts", "mistakes", "events"] as const).filter((entity) => previous[entity] !== next[entity])
-  if (!changed.length) return
-  try {
-    const raw = localStorage.getItem(TOMBSTONE_KEY)
-    const tombstones = (raw ? JSON.parse(raw) : {}) as Record<string, Record<string, string>>
-    for (const entity of changed) {
-      tombstones[entity] ??= {}
-      const previousIds = new Set(previous[entity].map((item) => item.id))
-      const nextIds = new Set(next[entity].map((item) => item.id))
-      for (const id of previousIds) if (!nextIds.has(id)) tombstones[entity][id] = now
-      for (const id of nextIds) if (!previousIds.has(id)) delete tombstones[entity][id]
-      if (!Object.keys(tombstones[entity]).length) delete tombstones[entity]
-    }
-    localStorage.setItem(TOMBSTONE_KEY, JSON.stringify(tombstones))
-  } catch {
-    // ponytail: localStorage tombstones are only a bootstrap bridge; IndexedDB is authoritative after sign-in.
-  }
 }

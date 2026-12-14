@@ -82,6 +82,7 @@ export function SubjectOverview({ subjects, manager, showCompleted, onShowComple
 
   const dialog = action && <CompletionDialog manager={manager} action={action} onClose={() => setAction(null)} />
   const overview = subject === "all"
+  const blank = !subjects.length && !attempts.length && !items.length && !data.sacRecords.length
   const studyLinks = <>
     <Button variant="outline" onClick={() => onNavigate("sacs")}><GraduationCap />Assessments</Button>
     <Button variant="outline" onClick={() => onNavigate("goals")}><Target />Goals</Button>
@@ -200,8 +201,8 @@ export function SubjectOverview({ subjects, manager, showCompleted, onShowComple
   if (overview) return (
     <WorkspacePage>
       <PageHeader title="Subjects">
-        <Button variant="outline" aria-label="Manage subjects" onClick={onManage}><Settings2 />Manage subjects</Button>
-        {showCompleted ? <Button onClick={() => setAction({ kind: "add" })}><Plus />Add completed</Button> : studyLinks}
+        {(!blank || showCompleted) && <Button variant="outline" aria-label="Manage subjects" onClick={onManage}><Settings2 />Manage<span className="max-sm:sr-only"> subjects</span></Button>}
+        {showCompleted ? <Button onClick={() => setAction({ kind: "add" })}><Plus />Add completed</Button> : !blank && studyLinks}
       </PageHeader>
       <Tabs value={showCompleted ? "completed" : "current"} onValueChange={(value) => onShowCompleted(value === "completed")}>
         <TabsList variant="line" className="w-full" aria-label="Subject status">
@@ -213,8 +214,8 @@ export function SubjectOverview({ subjects, manager, showCompleted, onShowComple
             <h2 className="focal-section-title">My subjects</h2>
             <Button size="sm" variant="outline" onClick={() => setAction({ kind: "batch" })}><GraduationCap />Finish a year</Button>
           </div>}
-          {!subjects.length && completedSubjects.length && !attempts.length && !items.length
-            ? <EmptyState icon={GraduationCap} title="No current subjects" description="Add a subject or resume one from Completed." action={<Button variant="outline" onClick={onManage}>Manage subjects</Button>} />
+          {blank
+            ? <EmptyState icon={GraduationCap} title="No current subjects" description={completedSubjects.length ? "Add a subject or resume one from Completed." : "Add your first subject to keep papers, assessments and skills together."} action={<Button onClick={onManage}><Plus />Add subject</Button>} />
             : results}
         </TabsContent>
         <TabsContent value="completed">

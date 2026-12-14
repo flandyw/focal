@@ -1,8 +1,9 @@
 import { TodayPage } from "./components/today-page"
 import { setSubjects, saveSubjectResults, setSubjectStudyScore, type SubjectResult, currentSubjectWork, isCurrentSubject } from "./lib/subject-completion"
 import { isPaused, isRunning, studySessionSubjects } from "./lib/sync/sessionContract"
-import { continuableToday } from "./lib/day-plan"
-import { describeAdaptivePlan, planAdaptive } from "./lib/adaptive-plan"
+import { buildPlanCalendar, continuableToday } from "./lib/day-plan"
+import { PlanPreview } from "./components/plan-preview"
+import { proposeRevision, type PlanEntry, type PlanProposal } from "./lib/adaptive-plan"
 import { MotionConfig, motion } from "framer-motion"
 import { pageVariants } from "./lib/progress-motion"
 import { lazy, startTransition, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, type SetStateAction } from "react"
@@ -39,6 +40,8 @@ import {
   type SavedAtarEstimate,
 } from "./lib/exam-data"
 import { downloadAppData, loadAppData, parseAppDataFile, saveAppData } from "./lib/storage"
+import { loadAISettings } from "./lib/ai-settings"
+import { workspaceKey } from "./lib/workspace"
 import { useSupabaseSync } from "./lib/sync"
 import { canonicalNow, saveTimerSessionChange, useStudySessionSync } from "./lib/study-session-sync"
 import { loadFocusSession } from "./lib/study-timer"
@@ -58,6 +61,8 @@ import { loadSidebarOpen, type AppView } from "./lib/app-view"
 import { subjectWorkspace, updateSubjectLearning } from "./lib/subject-workspace"
 import { FocalMark } from "./components/focal-mark"
 import { AppSidebar, MobileTabBar } from "./components/app-navigation"
+import { loadRoutines, RoutineContext, routineRoute, saveRoutines, type Routine } from "./lib/routines"
+import type { CommandId, QuickDialog } from "./lib/settings-sections"
 import { ALL_NAVIGATION } from "./lib/navigation"
 import { clearDeliveredNotifications, clearPushForOtherAccount, notifyTimer, resyncPush, scheduleTimerAlerts, watchDesktopNotifications, type TimerAlert } from "./lib/pwa"
 import { setAppBadge, useWakeLock } from "./lib/mobile"
@@ -67,7 +72,8 @@ import { useTickingNow } from "./hooks/use-ticking-now"
 import { count } from "./lib/utils"
 import { materialiseTask, type CurriculumArea, type LearningWorkspaceUpdate, type StudyGoal } from "./lib/learning-workspace"
 import { localDate } from "./lib/local-date"
-import { AI_ENABLED, IS_PREVIEW } from "./lib/host"
+import { capture } from "./lib/posthog"
+import { AI_ENABLED, downloadExamFile, IS_PREVIEW } from "./lib/host"
 import { useDesktopWidgets, widgetAtarSettings } from "./lib/widgets"
 import { applyItemLinks, collectLinkRecords, demoteGreens, restoreItems, withStoplightProgress, type ItemLink } from "./lib/stoplight"
 import { applyMistakeAutofills, applyMistakeEdits, applyMistakeFieldMergePlan, type MistakeAutofill, type MistakeEdit, type MistakeFieldMergePlan } from "./lib/mistake-autofill"
@@ -151,30 +157,48 @@ const CalendarPage = lazy(() =>
 )
 
 export default function App({ embedded = false }: { embedded?: boolean } = {}) {
+  const [routines, setRoutines] = useState(loadRoutines)
+  const [pageVersion, setPageVersion] = useState(0)
+  const [launch] = useState(() => {
+    if (embedded || IS_PREVIEW || !["/", "/app", "/app/"].includes(location.pathname) || location.search || location.hash) return
+    const startup = routines.find((item) => item.launch)
+    return startup && routineRoute(startup)
+  })
+  function findRoutine(search: string, page?: AppView) {
+    const id = new URLSearchParams(search).get("routine")
+    return routines.find((item) => item.id === id && routineRoute(item).view === page)
+  }
   const { view, navView, recordId, routeSearch, setRouteSearch, setView, closeRecord, consumeBack, initialRoute } = useAppRoute(embedded, (route, search) => {
     const params = new URLSearchParams(search)
-    if (route?.subject) setChosenSubject(route.subject)
+    const saved = findRoutine(search, route?.view)?.options
+    if (saved && saved.kind !== "mistakes" && saved.kind !== "timer" && saved.kind !== "paper") setChosenSubject(saved.subject)
+    else if (route?.subject) setChosenSubject(route.subject)
+    if (saved?.kind === "exams") setComparisonYear(saved.comparisonYear)
     setTimerMode(params.get("timer") === "exam" ? "exam" : "focus")
-    setMistakesSubject(params.get("subject") ?? "all")
+    setMistakesSubject(saved?.kind === "mistakes" ? saved.subject : params.get("subject") ?? "all")
     setSheet(null)
-  })
+    setQuickDialog(null)
+  }, launch)
+  const routine = findRoutine(routeSearch, view)
+  const savedView = routine?.options
   // Every app-data change, local or synced, picks up stoplight evidence before it renders or syncs.
   const [data, setData] = useReducer((current: AppData, update: SetStateAction<AppData>) => {
     const next = typeof update === "function" ? update(current) : update
     return next.mistakes === current.mistakes && next.learning === current.learning ? next : withStoplightProgress(next)
   }, undefined, () => withStoplightProgress(typeof localStorage === "undefined" ? EMPTY_APP_DATA : loadAppData()))
   const [chosenSubject, setChosenSubject] = useState<string | null>(() => {
+    if (savedView && savedView.kind !== "mistakes" && savedView.kind !== "timer" && savedView.kind !== "paper") return savedView.subject
     if (initialRoute?.subject) return initialRoute.subject
-    try { return localStorage.getItem("examtrack:subject:v1") } catch { return null }
+    try { return localStorage.getItem(workspaceKey("examtrack:subject:v1")) } catch { return null }
   })
   const [timerPreset, setTimerPreset] = useState<ExamTimerPreset | null>(null)
   // A timed paper is a mode of the study timer, so the mode is app state: the
   // library, the VCAA explorer, and ?timer=exam all land in the same place.
   const [timerMode, setTimerMode] = useState<StudyTimerMode>(() =>
-    typeof location !== "undefined" && new URLSearchParams(location.search).get("timer") === "exam"
+    new URLSearchParams(routeSearch).get("timer") === "exam"
       ? "exam"
       : "focus")
-  const [comparisonYear, setComparisonYear] = useState(2025)
+  const [comparisonYear, setComparisonYear] = useState(savedView?.kind === "exams" ? savedView.comparisonYear : 2025)
   // A SAC alert opens the running timer, whether it launches Focal or lands in an open app.
   const [sacTimerRequest, setSacTimerRequest] = useState(() => typeof location !== "undefined" && new URLSearchParams(location.search).get("timer") === "sac" ? 1 : 0)
   // At most one sheet is open. Editing an existing record is routed (recordId), so only new records live here.
@@ -190,13 +214,85 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
     setView(next, id, search)
   }
   function openMistakeQueue(subject = "all", skill?: string) {
+    if (view === "mistakes") setPageVersion((value) => value + 1)
     setView("mistakes", undefined, `?${new URLSearchParams({ subject, ...(skill ? { skill } : { status: "due" }) })}`)
     setMistakesSubject(subject)
   }
   const [trackerOpen, setTrackerOpen] = useState(false)
   const [commandOpen, setCommandOpen] = useState(false)
+  const [quickDialog, setQuickDialog] = useState<QuickDialog>(null)
+  const [controlRequest, setControlRequest] = useState(0)
+  function saveViews(next: Routine[]) {
+    try {
+      saveRoutines(next)
+      setRoutines(next)
+      return true
+    } catch (error) {
+      toast.error(error instanceof Error && !(error instanceof DOMException) ? error.message : "Couldn’t save these settings on this device.")
+      return false
+    }
+  }
+  function openRoutine(item: Routine) {
+    const { options } = item
+    const route = routineRoute(item)
+    if (route.view === "focus" && (loadFocusSession() || data.activeExamTimer || currentSessions.some((row) => isRunning(row) || isPaused(row)))) {
+      toast("Finish the current timer before opening a preset.")
+      return
+    }
+    startTransition(() => {
+      setQuickDialog(null)
+      if (options.kind === "mistakes") setMistakesSubject(options.subject)
+      else if (options.kind === "paper" || options.kind === "timer") {
+        setTimerMode(options.kind === "paper" ? "exam" : "focus")
+        setFocusPreset(undefined)
+        setTimerPreset(null)
+      } else setChosenSubject(options.subject)
+      if (options.kind === "exams") setComparisonYear(options.comparisonYear)
+      setPageVersion((value) => value + 1)
+      setView(route.view, undefined, route.search)
+    })
+  }
+  function exportCalendar() {
+    const { calendar, count } = buildPlanCalendar({ ...currentWork, sessions: currentSessions }, currentTimetable)
+    if (!count) {
+      toast("Nothing upcoming to export")
+      return
+    }
+    void downloadExamFile(new Blob([calendar], { type: "text/calendar;charset=utf-8" }), "focal-calendar.ics")
+      .then((saved) => { if (saved) toast.success(`Exported ${count} upcoming item${count === 1 ? "" : "s"}`) })
+      .catch(() => toast.error("The calendar could not be exported."))
+  }
+
+  function runCommand(id: CommandId) {
+    switch (id) {
+      case "result": return openNewExam()
+      case "past": return setPastStudyId(crypto.randomUUID())
+      case "mistake": return openNewMistake()
+      case "exam": setTimerMode("exam"); return setView("focus", undefined, "?timer=exam")
+      case "review": return openMistakeQueue()
+      case "task": setQuickDialog(id); return setView("today")
+      case "exportCalendar": return exportCalendar()
+      case "holiday":
+      case "calendarLayout":
+      case "importEvents":
+      case "event": setQuickDialog(id); return setView("calendar")
+      case "exportMistakes":
+      case "reimport":
+      case "bulkEdit":
+      case "merge":
+      case "autofill":
+      case "bulk":
+        setQuickDialog(id)
+        if (view !== "mistakes") setView("mistakes")
+        return
+      case "presets": setQuickDialog(id); setTimerMode("focus"); return setView("focus")
+      default:
+        setControlRequest((n) => n + 1)
+        setView("settings", "appearance", `?control=${id}`)
+    }
+  }
   // A calendar task hands the study timer its subject and intent when focused.
-  const [focusPreset, setFocusPreset] = useState<{ subject?: string; intent: string } | undefined>()
+  const [focusPreset, setFocusPreset] = useState<{ subject?: string; intent: string; startNow?: boolean } | undefined>()
   const [vcaaSelection, setVcaaSelection] = useState<(VcaaExplorerPreset & { key: string }) | null>(null)
   const sync = useSupabaseSync(data, setData)
   useEffect(() => {
@@ -206,13 +302,15 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
     setView("settings", "account")
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- setView only touches stable state setters
   }, [sync.passwordRecovery])
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get("guestCopy") === "failed") toast.error("Guest work could not be copied", { description: "Your original is safe on this device. Sign out to export it from Settings.", duration: Infinity, id: "guest-copy" })
+  }, [])
   const notificationUserId = ["sign-in-required", "restoring"].includes(sync.status) ? undefined : sync.user?.id
   const studySessionSync = useStudySessionSync(sync.user?.id, data, setData)
   const recoveryOwner = (() => {
     if (sync.status === "restoring" || sync.status === "reconnecting") return null
     if (sync.user) return sync.user.id
-    try { return localStorage.getItem("examtrack:sync:owner:v1") ? null : "local" }
-    catch { return null }
+    return "local"
   })()
   const recovery = useRecovery(data, studySessionSync.sessions, recoveryOwner)
   const recoveryOwnerRef = useRef(recoveryOwner)
@@ -225,18 +323,21 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
   // A pending save keeps the dialog open so its failure and retry stay visible; edits ask before discarding.
   const requestClosePastStudy = () => { if (pastStudyStatus.current.busy) return; if (pastStudyStatus.current.dirty) setConfirmingPastStudyClose(true); else closePastStudy() }
   const reportPastStudyStatus = useCallback((status: { busy: boolean; dirty: boolean }) => { pastStudyStatus.current = status }, [])
+  const [pendingPlan, setPendingPlan] = useState<PlanProposal | null>(null)
   const [pendingImport, setPendingImport] = useState<AppData | null>(null)
   const pendingImportOwner = useRef<string | null>(null)
   // Timer moves queue durably and reach the server a moment later: "saved" means both outboxes are empty.
   const examSaveStatus = sync.status === "synced" && studySessionSync.queued === 0
     ? "Saved to your account. Open Focal on another device and sign in to the same account to continue."
     : sync.status === "syncing" || sync.status === "synced" ? "Saving to your account. Wait for confirmation before switching devices."
-    : sync.status === "error" ? "Saved on this device. Cloud sync failed; reconnect before switching devices."
+    : sync.status === "sign-in-required" ? "Saved on this device. Sign back in to sync this account’s timer."
+    : sync.status === "error" ? "Saved on this device. Cloud sync failed. Reconnect before switching devices."
     : sync.status === "unconfigured" ? "Saved on this device. Cloud sync is not configured."
     : sync.status === "restoring" || sync.status === "reconnecting" ? "Saved on this device. Reconnecting to your account."
-    : "Saved on this device. Sign in to save across devices."
+    : sync.status === "pending" ? "Saved on this device. Changes are waiting to sync."
+    : "Guest timer saved on this device. Sign in before starting a new timer to use it across devices."
   const examSyncAction = sync.status === "error" ? { label: "Retry sync", onClick: sync.retry }
-    : sync.status === "signed-out" || sync.status === "sign-in-required" ? { label: "Sign in", onClick: () => setView("settings", "account") } : undefined
+    : sync.status === "signed-out" || sync.status === "sign-in-required" ? { label: "Sign in", onClick: () => setView("settings", "account", "?returnTo=focus") } : undefined
   const {
     references,
     referencesGeneratedAt,
@@ -262,7 +363,15 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
   // Latch on a genuinely empty account, once sync has settled, so adding subjects mid-flow doesn't close it.
   const [guide, setGuide] = useState<"onboarding" | "tour" | null>(null)
   const accountEmpty = !data.subjects.length && !data.attempts.length && !data.mistakes.length && !data.sacRecords.length && !data.learning.tasks.length && !data.events.length && !studySessionSync.sessions.length
-  if (guide === null && !embedded && accountEmpty && ["unconfigured", "signed-out", "synced"].includes(sync.status) && !(() => { try { return localStorage.getItem(ONBOARDED_KEY) } catch { return "1" } })()) setGuide("onboarding")
+  const [generalEntry] = useState(() => !initialRoute && !IS_PREVIEW && !["view", "timer", "action", "reset-password"].some((key) => new URLSearchParams(location.search).has(key)))
+  if (guide === null && generalEntry && !embedded && accountEmpty && ["unconfigured", "signed-out", "synced"].includes(sync.status) && !(() => { try { return localStorage.getItem(ONBOARDED_KEY) } catch { return "1" } })()) setGuide("onboarding")
+
+  const lastPage = useRef<AppView | null>(null)
+  useEffect(() => {
+    if (embedded || guide || lastPage.current === view) return
+    lastPage.current = view
+    capture("$pageview", view)
+  }, [embedded, guide, view])
 
   function startTour() {
     setView("today")
@@ -270,10 +379,13 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
   }
 
   function finishOnboarding(next: OnboardingFinish) {
+    capture("onboarding_finished")
     try { localStorage.setItem(ONBOARDED_KEY, "1") } catch { /* Shows again next visit without storage. */ }
     setGuide(null)
     if (next === "sign-in") setView("settings", "account")
-    else if (next === "today") setView("today")
+    else if (next === "task") runCommand("task")
+    else if (next === "focus") startFocus(undefined, "", undefined, true)
+    else if (next === "library" || next === "atar") setView(next)
     else if (next === "tour") startTour()
   }
 
@@ -281,7 +393,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
   const referencesLoading = referencesStatus === "loading" || studiesStatus === "loading"
 
   // Mistakes picks its own subject on the page, so it runs through the same scoping without touching the global choice.
-  const [mistakesSubject, setMistakesSubject] = useState(() => new URLSearchParams(location.search).get("subject") ?? "all")
+  const [mistakesSubject, setMistakesSubject] = useState(() => savedView?.kind === "mistakes" ? savedView.subject : new URLSearchParams(routeSearch).get("subject") ?? "all")
   const { completedSubjects } = data
   const activeSubject = useCallback((subject?: string | null) => isCurrentSubject({ completedSubjects }, subject), [completedSubjects])
   const currentWork = useMemo(() => ({
@@ -294,10 +406,10 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
   ), [studySessionSync.sessions, activeSubject, completedSubjects.length])
   const currentTimetable = useMemo(() => timetable && { ...timetable, exams: timetable.exams.filter((exam) => activeSubject(exam.subject)) }, [timetable, activeSubject])
   const globalView = ["today", "calendar", "timetable", "predictor", "atar", "settings", "focus", "friends"].includes(view)
-  const preferred = chosenSubject ?? (data.subjects.length === 1 && currentWork.subjects.length ? currentWork.subjects[0] : "all")
+  const preferred = chosenSubject ?? (view !== "library" && data.subjects.length === 1 && currentWork.subjects.length ? currentWork.subjects[0] : "all")
   const selectedSubject = view === "mistakes" ? mistakesSubject : globalView && !activeSubject(preferred) ? "all" : preferred
   const subjectScoped = !globalView && selectedSubject !== "all"
-  const showSubjectMenu = !globalView && view !== "mistakes"
+  const showSubjectMenu = !globalView && view !== "mistakes" && view !== "vcaa"
   const mistakeSubjects = useMemo(() => {
     if (view !== "mistakes") return []
     const attemptSubjects = new Map(data.attempts.map((attempt) => [attempt.id, attempt.subject]))
@@ -340,7 +452,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
     if (!subject) return
     setChosenSubject(subject)
     if (view === "subjects") setRouteSearch("")
-    try { localStorage.setItem("examtrack:subject:v1", activeSubject(subject) ? subject : "all") } catch { /* Selection still works without storage. */ }
+    try { localStorage.setItem(workspaceKey("examtrack:subject:v1"), activeSubject(subject) ? subject : "all") } catch { /* Selection still works without storage. */ }
   }
 
   function openSkills(subject: string, filter?: string) {
@@ -480,6 +592,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
     if (embedded || guide) return
     const openCommandMenu = (event: KeyboardEvent) => {
       if (!event.repeat && !event.isComposing && event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) {
+        if (document.querySelector('[role="alertdialog"],[role="dialog"]:not(:has([cmdk-root]))')) return
         event.preventDefault()
         setCommandOpen((current) => !current)
       }
@@ -487,6 +600,16 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
     document.addEventListener("keydown", openCommandMenu)
     return () => document.removeEventListener("keydown", openCommandMenu)
   }, [embedded, guide])
+  function offerSubjectSetup(message: string) {
+    if (data.subjects.length || data.attempts.length || IS_PREVIEW) return false
+    toast.success(message, {
+      description: "Choose subjects to see your papers and results together.",
+      action: { label: "Set up my subjects", onClick: () => setView("settings", "subjects") },
+      closeButton: true, duration: 10000,
+    })
+    return true
+  }
+
   function saveAttempt(attempt: ExamAttempt, logMistake = false) {
     const isNew = !editingAttempt
     setView(logMistake ? "mistakes" : "exams")
@@ -499,6 +622,9 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
       toast.success("Exam updated")
       return
     }
+
+    if (!embedded) capture("exam_logged")
+    if (!logMistake && !unloggedMistakes(attempt, data.mistakes).length && offerSubjectSetup("Exam saved")) return
 
     // After saving a practice attempt, surface official exams for that subject.
     const suggested = timetable
@@ -559,14 +685,15 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
   }
 
   // The ATAR page target is the account's ATAR goal, so Goals, widgets and MCP share it.
-  function setAtarTarget(target: number | null) {
+  function setAtarTarget(target: number, deadline: string) {
     saveLearning((current) => {
-      const timestamp = new Date().toISOString()
+      const stamp = new Date().toISOString()
       const goal = current.goals.find((item) => item.kind === "atar" && !item.archivedAt)
-      if (goal) return { ...current, goals: current.goals.map((item) => item !== goal ? item : target === null ? { ...item, archivedAt: timestamp, updatedAt: timestamp } : { ...item, target, updatedAt: timestamp }) }
-      // VCE results arrive mid-December; the deadline is editable in Goals.
-      return target === null ? current : { ...current, goals: [...current.goals, { id: crypto.randomUUID(), kind: "atar", target, deadline: `${new Date().getFullYear()}-12-15`, createdAt: timestamp, updatedAt: timestamp }] }
+      const goals = goal ? current.goals.map((item) => item === goal ? { ...item, target, deadline, updatedAt: stamp } : item)
+        : [...current.goals, { id: crypto.randomUUID(), kind: "atar" as const, target, deadline, createdAt: stamp, updatedAt: stamp }]
+      return { ...current, goals }
     })
+    toast.success("ATAR goal saved", { action: { label: "View goals", onClick: () => setView("goals") } })
   }
 
   function deleteAtarEstimate(id: string) {
@@ -581,13 +708,33 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
     setData((current) => ({ ...current, examDifficulty }))
   }
 
+  function planPapers(planned: CalendarEvent[]) {
+    saveEvents((events) => [...events, ...planned])
+    const added = new Map(planned.map((event) => [event.id, event.updated_at]))
+    toast.success(`Added ${count(planned.length, "paper")} to your calendar`, {
+      duration: 15000,
+      action: { label: "Undo", onClick: () => {
+        const keep = (event: CalendarEvent) => !added.has(event.id) || event.isFinished || event.updated_at !== added.get(event.id)
+        if (latestData.current.events.some((event) => added.has(event.id) && keep(event))) toast.info("Edited or completed sittings were kept.")
+        saveEvents((events) => events.filter(keep))
+      } },
+    })
+  }
+
   function saveEvents(update: (events: CalendarEvent[]) => CalendarEvent[]) {
     void commitRecoverable((current) => ({ ...current, events: update(current.events) }))
   }
 
-  function startFocus(subject: string | undefined, intent: string, sessionId?: string) {
+  function startFocus(subject: string | undefined, intent: string, sessionId?: string, startNow = false) {
     if (!activeSubject(subject)) { toast.error("Go to Subjects → Completed and resume study before starting a session."); return }
-    if (!sessionId) { setFocusPreset({ subject, intent }); setTimerMode("focus"); setView("focus"); return }
+    if (!sessionId) {
+      const active = loadFocusSession() || studySessionSync.sessions.some((row) => isRunning(row) || isPaused(row))
+      setFocusPreset(active ? undefined : { subject, intent, startNow: startNow || Boolean(intent) })
+      setTimerMode("focus")
+      setView("focus")
+      if (active && intent) toast("Your current timer is still open. Finish it before starting another task.")
+      return
+    }
     const session = studySessionSync.sessions.find((row) => row.id === sessionId)
     if (!session || session.kind !== "focus") { toast.error("That study session isn’t available anymore."); return }
     const open = () => { setFocusPreset(undefined); setTimerMode("focus"); setView("focus") }
@@ -654,7 +801,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
 
   // ponytail: fire-and-forget; failures (not connected, offline) stay silent because "Link mistakes" on the Stoplight page retries.
   function linkInBackground(next: Pick<AppData, "attempts" | "mistakes" | "learning">, ids: string[]) {
-    if (!AI_ENABLED) return
+    if (!AI_ENABLED || !loadAISettings().autoLink) return
     const records = collectLinkRecords(next, new Set(ids))
     if (!records.length) return
     void import("./lib/mistake-ai")
@@ -677,11 +824,47 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
     })
   }
 
-  // Plans from every current subject's work so subject-scoped runs still see the whole day's load; only tasks are written back.
+  const planSource = { ...currentWork, sessions: currentSessions, classTimetable: data.classTimetable }
   function planAdaptively(subject?: string) {
-    const result = planAdaptive({ ...currentWork, sessions: currentSessions, classTimetable: data.classTimetable }, currentTimetable, { subject })
-    saveCurrentLearning((current) => ({ ...current, tasks: result.learning.tasks, updatedAt: result.learning.updatedAt }))
-    toast(describeAdaptivePlan(result))
+    const proposal = proposeRevision(planSource, currentTimetable, subject)
+    if (proposal.entries.length) setPendingPlan(proposal)
+    else toast("Your plan is already up to date.")
+  }
+
+  async function applyPlan(entries: PlanEntry[], undo = false) {
+    const stamp = new Date().toISOString()
+    const changed = entries.map(({ task, previous }) => ({ previous, task: { ...task, updatedAt: stamp } }))
+    const pending = new Map(changed.map((item) => [item.task.id, item]))
+    const additions = changed.filter(({ previous }) => !previous).map(({ task }) => task)
+    const sources = new Set(additions.map((task) => task.sourceId).filter(Boolean))
+    function unchanged(current: AppData) {
+      const tasks = current.learning.tasks
+      const live = new Map(tasks.map((task) => [task.id, task]))
+      return !tasks.some((task) => !task.archivedAt && task.status === "planned" && task.sourceId && sources.has(task.sourceId))
+        && changed.every(({ task, previous }) => live.get(task.id)?.updatedAt === previous?.updatedAt && (undo || isCurrentSubject(current, task.subject)))
+    }
+    if (!unchanged(latestData.current)) {
+      toast.error(undo ? "The plan has changed. Later edits were kept." : "Tasks changed while you were planning. Cancel and preview again.")
+      return false
+    }
+    const saved = await commitRecoverable((current) => {
+      if (!unchanged(current)) return current
+      const tasks = current.learning.tasks.map((task) => pending.get(task.id)?.task ?? task)
+      return { ...current, learning: { ...current.learning, tasks: [...tasks, ...additions], updatedAt: stamp } }
+    })
+    if (!saved) return false
+    if (undo) toast.success("Plan undone")
+    else toast.success("Calendar updated", {
+      duration: 15000,
+      action: { label: "Undo", onClick: () => {
+        const live = new Map(latestData.current.learning.tasks.map((task) => [task.id, task]))
+        const revert = changed.filter(({ task }) => live.get(task.id)?.updatedAt === stamp)
+          .map(({ task, previous }) => ({ previous: task, task: previous ?? { ...task, archivedAt: new Date().toISOString() } }))
+        if (revert.length < changed.length) toast.info("Tasks edited since applying the plan were kept.")
+        if (revert.length) void applyPlan(revert, true)
+      } },
+    })
+    return true
   }
 
   function saveLearning(update: LearningWorkspaceUpdate) {
@@ -720,22 +903,15 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
       toast.info("This goal is already planned")
       return
     }
-    setData((current) => {
-      if (current.learning.tasks.some((task) => !task.archivedAt && task.status === "planned" && task.sourceId === sourceId)) return current
-      const label = goal.kind === "study-score" ? `raw ${goal.target}` : goal.kind === "atar" ? `ATAR ${goal.target}` : `${goal.target}% exam average`
-      const task = materialiseTask({
-        kind: goal.kind === "exam-percentage" ? "practice-exam" : "topic-practice",
-        title: `Work toward ${goal.subject ? `${goal.subject} ` : ""}${label}`,
-        subject: goal.subject,
-        detail: `Put in a focused study session toward your ${goal.deadline} target.`,
-        durationMinutes: Math.min(60, current.learning.preferences.dailyMinutes),
-        plannedFor: localDate(new Date()),
-        sourceId,
-      })
-      return { ...current, learning: { ...current.learning, tasks: [...current.learning.tasks, task], updatedAt: task.updatedAt } }
+    const label = goal.kind === "study-score" ? `raw ${goal.target}` : goal.kind === "atar" ? `ATAR ${goal.target}` : `${goal.target}% exam average`
+    const task = materialiseTask({
+      kind: goal.kind === "exam-percentage" ? "practice-exam" : "topic-practice",
+      title: `Work toward ${goal.subject ? `${goal.subject} ` : ""}${label}`,
+      subject: goal.subject,
+      detail: `Study towards your ${goal.deadline} target.`,
+      durationMinutes: Math.min(60, data.learning.preferences.dailyMinutes), plannedFor: today, sourceId,
     })
-    setView("calendar")
-    toast.success("Goal added to your plan")
+    setPendingPlan({ title: "Plan work for this goal", entries: [{ task, before: goal.deadline }], showCalendar: true })
   }
 
   function saveExamProgression(examProgression: NonNullable<AppData["examProgression"]>) {
@@ -789,6 +965,10 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
   ): Promise<FocusTimerSession | undefined> {
     try {
       if (!previous && next && !activeSubject(next.subject)) throw new Error("Go to Subjects → Completed and resume study before starting a session.")
+      if (!sync.user) {
+        studySessionSync.saveGuestFocus(previous, next, action)
+        return next
+      }
       return await saveTimerSessionChange(previous, next, "focus", action)
     } catch (error) {
       reportSessionFailure(action ?? "save", error)
@@ -813,8 +993,10 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
   }
 
   function saveTimedAttempt(attempt: ExamAttempt) {
+    if (!embedded) capture("exam_logged")
     setData((current) => ops.recordAttemptResult(current, attempt))
     openRecord("exams", attempt.id, unloggedMistakes(attempt, data.mistakes).length ? "?marking=1" : "")
+    if (!unloggedMistakes(attempt, data.mistakes).length && offerSubjectSetup("Timed exam logged")) return
     if (attempt.provider.trim().toLowerCase() === "vcaa") {
       toast.success("Timed VCAA exam logged", {
         description: "Your mark is ready to compare with official grade distributions.",
@@ -899,6 +1081,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
   function reviewMistake(mistake: Mistake, rating: ReviewRating, context: PracticeContext = {}) {
     const completedAt = new Date().toISOString()
     const itemIds = data.mistakes.find((item) => item.id === mistake.id)?.itemIds ?? []
+    if (!embedded) capture("mistake_reviewed")
     reviewStoplight.current = { mistakeId: mistake.id, reviewedAt: completedAt, items: data.learning.curriculumAreas.filter((item) => itemIds.includes(item.id)) }
     setData((current) => ops.reviewMistake(current, mistake.id, rating, completedAt, context))
   }
@@ -1007,8 +1190,10 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
   }
 
   function planWeeklyTasks(drafts: TaskDraft[]) {
-    setData((current) => ops.addPlannedTasks(current, drafts.filter((draft) => activeSubject(draft.subject))))
-    toast.success("Review tasks added to Calendar")
+    const next = ops.addPlannedTasks(data, drafts.filter((draft) => activeSubject(draft.subject)))
+    const entries = next.learning.tasks.slice(data.learning.tasks.length).map((task) => ({ task }))
+    if (entries.length) setPendingPlan({ title: "Preview review tasks", entries })
+    else toast("Those tasks are already on your calendar.")
   }
 
   // One subject picker: the mobile top bar and, on desktop, a quiet control above the page heading.
@@ -1051,12 +1236,13 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
 
   return (
     <MotionConfig reducedMotion="user">
+    <RoutineContext.Provider value={{ rows: routines, current: routine, open: openRoutine, save: saveViews }}>
     <AIOverviewContext.Provider value={{ userId: sync.status === "sign-in-required" ? undefined : sync.user?.id, onAction: runOverviewAction }}>
     <SidebarProvider keyboardShortcut={!embedded} className={embedded ? "min-h-0" : undefined} defaultOpen={loadSidebarOpen(typeof document === "undefined" ? null : document.cookie)}>
       <a href="#main-content" className="fixed left-2 top-2 z-50 -translate-y-20 rounded-md bg-background px-3 py-2 text-sm shadow focus:translate-y-0">Skip to content</a>
       {!embedded && <AppSidebar
         view={navView}
-        dueMistakes={dueMistakeCount}
+        dueMistakes={allDueMistakeCount}
         plannedTasks={dueStudyTaskCount}
         user={sync.user}
         syncStatus={sync.status}
@@ -1065,10 +1251,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
         onSignOut={() => { void sync.signOut().catch((error: unknown) => { toast.error(error instanceof Error ? error.message : "Could not sign out.") }) }}
         onRetrySync={sync.retry}
         onControlSession={studySessionSync.control}
-        onLogExam={openNewExam}
-        onLogPastStudy={() => setPastStudyId(crypto.randomUUID())}
-        onStartExam={() => { setTimerMode("exam"); setView("focus", undefined, "?timer=exam") }}
-        onLogMistake={() => openNewMistake()}
+        onCommand={runCommand}
         commandOpen={commandOpen}
         onCommandOpenChange={setCommandOpen}
       />}
@@ -1092,6 +1275,12 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
             <p className="min-w-0 flex-1">Your Focal session expired. Don’t worry, your work stays safe on this device until you sign back in.</p>
             <Button size="sm" onClick={() => setView("settings", "account")}>Sign in again</Button>
           </div> : null}
+          {pendingPlan && <PlanPreview plan={pendingPlan} source={planSource} onCancel={() => setPendingPlan(null)} onApply={async (entries) => {
+            if (await applyPlan(entries)) {
+              setPendingPlan(null)
+              if (pendingPlan.showCalendar) setView("calendar")
+            }
+          }} />}
           <AlertDialog open={pendingImport !== null} onOpenChange={(open) => { if (!open && !importing) setPendingImport(null) }}>
             <AlertDialogContent>
               <AlertDialogHeader>
@@ -1151,7 +1340,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
           {/* Outside the keyed page, so a transition holds the current page until the next chunk is ready instead of flashing the loader. */}
           <Suspense fallback={PAGE_LOADING}>
           {/* Cards and the page header inherit these labels, so every page staggers in without per-page code. */}
-          <motion.div key={`${view}:${subjectScoped && view !== "mistakes" ? selectedSubject : "all"}`} variants={pageVariants} initial="initial" animate="animate">
+          <motion.div key={`${view}:${new URLSearchParams(routeSearch).get("routine") ?? ""}:${pageVersion}:${subjectScoped && view !== "mistakes" && view !== "library" ? selectedSubject : "all"}`} variants={pageVariants} initial="initial" animate="animate">
           {view === "exams" ? (
             <ExamsPage
               studies={pageStudies}
@@ -1174,10 +1363,10 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
                 onDeleteExam={deleteAttempt}
               />
           ) : null}
-          {view === "today" ? <TodayPage onStartTour={startTour} now={now.getTime()} data={currentWork} sessions={currentSessions} timetable={currentTimetable} dueMistakes={allDueMistakeCount} onNavigate={(next) => { startTransition(() => { if (next === "exams") chooseSubject("all"); setView(next) }) }} onStartFocus={startFocus} onOpenAttempt={(id) => openRecord("exams", id)} onOpenSac={openSac} onChange={saveCurrentLearning} subjects={currentWork.subjects} onReview={() => openMistakeQueue()} /> : null}
+          {view === "today" ? <TodayPage adding={quickDialog === "task"} setAdding={(open) => setQuickDialog(open ? "task" : null)} now={now.getTime()} data={currentWork} sessions={currentSessions} timetable={currentTimetable} dueMistakes={allDueMistakeCount} onNavigate={(next) => { startTransition(() => { if (next === "exams") chooseSubject("all"); setView(next) }) }} onStartFocus={(subject, intent, id) => startFocus(subject, intent, id, true)} onOpenAttempt={(id) => openRecord("exams", id)} onOpenSac={openSac} onChange={saveCurrentLearning} subjects={currentWork.subjects} onReview={() => openMistakeQueue()} /> : null}
           {view === "subjects" ? <SubjectOverview scalingReferences={scalingReferences} scalingStatus={scalingStatus} onLogExam={openNewExam} subjects={mySubjects} manager={subjectManager} showCompleted={new URLSearchParams(routeSearch).get("status") === "completed"} onShowCompleted={(show) => setRouteSearch(show ? "?status=completed" : "")} onManage={() => setView("settings", "subjects")} onChoose={chooseSubject} subject={selectedSubject} data={pageData} now={now} dueMistakes={dueMistakeCount} onNavigate={setView} onOpenSkills={openSkills} onReview={() => openMistakeQueue(selectedSubject)} onOpenAttempt={(id) => openRecord("exams", id)} /> : null}
           {view === "timetable" ? <ClassTimetablePage config={data.classTimetable} subjects={currentWork.subjects} activeSubject={activeSubject} onChange={saveClassTimetable} /> : null}
-          {view === "calendar" ? <CalendarPage onAutoPlan={() => planAdaptively()} data={currentWork} subjects={currentWork.subjects} onPlanSessions={studySessionSync.plan} onLogStudy={(entry) => studySessionSync.log(entry, crypto.randomUUID())} onEditSession={studySessionSync.edit} onMergeSessions={studySessionSync.merge} onRemoveSession={removeStudySession} onConvertSession={async (session, events) => {
+          {view === "calendar" ? <CalendarPage tool={quickDialog} setTool={setQuickDialog} onExport={exportCalendar} onAutoPlan={() => planAdaptively()} data={currentWork} subjects={currentWork.subjects} onPlanSessions={studySessionSync.plan} onLogStudy={(entry) => studySessionSync.log(entry, crypto.randomUUID())} onEditSession={studySessionSync.edit} onMergeSessions={studySessionSync.merge} onRemoveSession={removeStudySession} onConvertSession={async (session, events) => {
             // Persist the replacement before queuing deletion, so a failed conversion retains the study.
             const current = latestData.current
             const next = { ...current, events: [...current.events.filter((item) => !events.some((event) => event.id === item.id)), ...events] }
@@ -1188,10 +1377,10 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
             catch (error) { throw new Error(`Events saved, but the study session could not be removed. Retry conversion to finish. ${error instanceof Error ? error.message : ""}`) }
           }} classTimetable={data.classTimetable} onClassTimetableChange={saveClassTimetable} onHolidayChange={saveHoliday} onEventsChange={saveEvents} onOpenTimetable={() => setView("timetable")} sessions={currentSessions} timetable={currentTimetable} onChange={saveCurrentLearning} onNavigate={setView} onOpenSac={openSac} onStartFocus={startFocus} /> : null}
           {view === "progress" ? <ProgressPage subject={subjectScoped ? selectedSubject : undefined} sessions={studySessionSync.sessions} data={pageData} activeSubjects={currentWork.subjects} onPlan={planWeeklyTasks} onLogExam={openNewExam} onNewSession={() => setView("focus")} /> : null}
-          {view === "focus" ? <StudyTimerPage embedded={embedded} subjects={pageSubjects} preferredSubjects={currentWork.subjects} mode={timerMode} onModeChange={(mode) => { setTimerMode(mode); setRouteSearch(mode === "exam" ? "?timer=exam" : "") }} focusPreset={focusPreset} company={notificationUserId ? <FriendStudySessions key={notificationUserId} compact userId={notificationUserId} onOpenTimer={openFriendsTimer} onOpenFriends={() => setView("friends")} /> : undefined} sessions={currentSessions} onFocusSessionChange={queueFocusSession} onControlSession={studySessionSync.control} plannedActions={{ ...studySessionSync, remove: removeStudySession }} events={currentWork.events} classTimetable={currentWork.classTimetable} onStartFocus={startFocus} exam={{ activeSubject, progression: data.examProgression, onProgressionChange: saveExamProgression, attempts: currentWork.attempts, references: currentReferences, studies: currentStudies, preferredSubjects: currentWork.subjects, initialExam: timerPreset, activeSession: data.activeExamTimer, saveStatus: examSaveStatus, syncAction: examSyncAction, onLeave: () => { setTimerMode("focus"); setRouteSearch("") }, onSessionChange: saveActiveExamTimer, onSave: (attempt) => { setTimerPreset(null); saveTimedAttempt(attempt) } }} /> : null}
+          {view === "focus" ? <StudyTimerPage settingsOpen={quickDialog === "presets"} setSettingsOpen={(open) => setQuickDialog(open ? "presets" : null)} embedded={embedded} subjects={pageSubjects} preferredSubjects={currentWork.subjects} mode={timerMode} onModeChange={(mode) => { setTimerMode(mode); setRouteSearch(mode === "exam" ? "?timer=exam" : "") }} focusPreset={focusPreset} onPresetUsed={() => setFocusPreset(undefined)} company={notificationUserId ? <FriendStudySessions key={notificationUserId} compact userId={notificationUserId} onOpenTimer={openFriendsTimer} onOpenFriends={() => setView("friends")} /> : undefined} sessions={currentSessions} onFocusSessionChange={queueFocusSession} onControlSession={studySessionSync.control} plannedActions={{ ...studySessionSync, remove: removeStudySession }} events={currentWork.events} classTimetable={currentWork.classTimetable} onStartFocus={startFocus} exam={{ onOpenLibrary: () => setView("library"), activeSubject, progression: data.examProgression, onProgressionChange: saveExamProgression, attempts: currentWork.attempts, references: currentReferences, studies: currentStudies, preferredSubjects: currentWork.subjects, initialExam: savedView?.kind === "paper" ? savedView : timerPreset, activeSession: data.activeExamTimer, saveStatus: examSaveStatus, syncAction: examSyncAction, onLeave: () => { setTimerMode("focus"); setRouteSearch("") }, onSessionChange: saveActiveExamTimer, onSave: (attempt) => { setTimerPreset(null); saveTimedAttempt(attempt) } }} /> : null}
           {view === "stoplight" ? <StoplightPage onPlan={planAdaptively} onRelatedMistakes={openMistakeQueue} data={pageData} subjects={pageSubjects} scopedSubject={subjectScoped ? selectedSubject : undefined} now={now} filterQuery={new URLSearchParams(routeSearch).get("filter")} onFilterChange={(filter) => setRouteSearch(skillFilterSearch(filter))} onChange={saveSubjectLearning} onApplyLinks={applyLinks} /> : null}
           {view === "goals" ? <GoalsPage data={pageData} atarData={data} references={references} subjects={pageSubjects} onChange={saveSubjectLearning} scopedSubject={subjectScoped ? selectedSubject : undefined} onPlanGoal={planGoal} scalingReferences={scalingStatus === "ready" ? scalingReferences : undefined} /> : null}
-          {view === "mistakes" ? <MistakesPage onSaveLearning={saveSubjectLearning} key={routeSearch} initialStatus={new URLSearchParams(routeSearch).get("status")} skillId={new URLSearchParams(routeSearch).get("skill")} workspaceSubject={subjectScoped ? selectedSubject : undefined} subjects={mistakeSubjects} onSubjectChange={(subject) => { setMistakesSubject(subject); setRouteSearch(`?${new URLSearchParams({ subject })}`) }} onSaveReviewPreferences={(mistakeReviewPreferences) => setData((current) => ({ ...current, mistakeReviewPreferences: { ...mistakeReviewPreferences, updatedAt: new Date().toISOString() } }))} onReduceReviews={(days, target) => {
+          {view === "mistakes" ? <MistakesPage tool={quickDialog} setTool={setQuickDialog} onSaveLearning={saveSubjectLearning} key={routeSearch} initialStatus={new URLSearchParams(routeSearch).get("status")} skillId={new URLSearchParams(routeSearch).get("skill")} workspaceSubject={subjectScoped ? selectedSubject : undefined} subjects={mistakeSubjects} onSubjectChange={(subject, tab) => { setMistakesSubject(subject); setRouteSearch(`?${new URLSearchParams({ subject, ...(tab && tab !== "browse" ? { status: tab } : {}) })}`) }} onSaveReviewPreferences={(mistakeReviewPreferences) => setData((current) => ({ ...current, mistakeReviewPreferences: { ...mistakeReviewPreferences, updatedAt: new Date().toISOString() } }))} onReduceReviews={(days, target) => {
             setData((current) => {
               const now = Date.now()
               const next = ops.postponeReviews(current, days, target, now, subjectScoped ? subjectWorkspace(current, selectedSubject).mistakes : currentSubjectWork(current).mistakes)
@@ -1203,16 +1392,16 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
             return { ...current, alternativeMistakeDeck: { ...deck, cards: [...(current.alternativeMistakeDeck?.cards ?? []).filter((card) => !scopedIds.has(card.sourceMistakeId)), ...deck.cards] } }
           })} /> : null}
           {view === "sacs" ? <SacPage openTimerRequest={sacTimerRequest} scopedSubject={subjectScoped ? selectedSubject : undefined} records={pageData.sacRecords} subjects={pageSubjects} preferredSubjects={pageData.subjects} activeTimer={data.activeSacTimer} onTimerChange={saveActiveSacTimer} onSave={saveSac} onDelete={deleteSac} /> : null}
-          {view === "library" ? <>{referencesLoading ? PAGE_LOADING : <ExamLibrary key={sync.user?.id ?? "guest"} storageUserId={sync.user?.id} selectedPaperId={recordId} onSelectPaper={(id) => openRecord("library", id)} onClosePaper={closeRecord} references={references} studies={recordId || !activeSubject(selectedSubject) ? resourceStudies : currentStudies} attempts={data.attempts} completedExamIds={data.completedExamIds} generatedAt={resourcesGeneratedAt ?? referencesGeneratedAt} preferredSubjects={pageData.subjects} onToggleCompleted={toggleCompletedExam} onStart={(preset) => { setTimerPreset(preset); setTimerMode("exam"); setView("focus", undefined, "?timer=exam") }} onCompare={openVcaaComparison} events={data.events} examTimetable={timetable} onPlanPapers={(planned) => saveEvents((events) => [...events, ...planned])} />}</> : null}
+          {view === "library" ? <>{referencesLoading ? PAGE_LOADING : <ExamLibrary selectedSubject={selectedSubject} onSubjectChange={chooseSubject} key={sync.user?.id ?? "guest"} storageUserId={sync.user?.id} selectedPaperId={recordId} onSelectPaper={(id) => openRecord("library", id)} onClosePaper={closeRecord} references={references} studies={recordId || !activeSubject(selectedSubject) ? resourceStudies : currentStudies} attempts={data.attempts} completedExamIds={data.completedExamIds} generatedAt={resourcesGeneratedAt ?? referencesGeneratedAt} preferredSubjects={pageData.subjects} onToggleCompleted={toggleCompletedExam} onStart={(preset) => { setTimerPreset(preset); setTimerMode("exam"); setView("focus", undefined, "?timer=exam") }} onCompare={openVcaaComparison} events={data.events} examTimetable={timetable} onPlanPapers={planPapers} />}</> : null}
           {view === "predictor" ? <>{referencesStatus === "loading" || scalingStatus === "loading" ? PAGE_LOADING : <StudyScorePredictor data={pageData} references={pageReferences} scalingReferences={scalingReferences} onLogExam={openNewExam} onOpenAtar={() => setView("atar")} />}</> : null}
           {view === "atar" ? <>{referencesStatus === "loading" || scalingStatus === "loading" ? PAGE_LOADING : <AtarEstimator onLogPractice={openNewExam} data={data} references={references} scalingReferences={scalingReferences} savedEstimates={data.atarEstimates} onSaveEstimate={saveAtarEstimate} onDeleteEstimate={deleteAtarEstimate} onTargetChange={setAtarTarget} onLockScore={(subject, score) => setData((current) => setSubjectStudyScore(current, subject, score))} />}</> : null}
-          {view === "vcaa" ? <>{referencesLoading ? PAGE_LOADING : <VcaaExplorer key={vcaaSelection?.key ?? "vcaa-default"} references={pageReferences} attempts={pageData.attempts} preferredSubjects={pageData.subjects} studies={pageStudies} initialSelection={vcaaSelection} onOpenLibrary={() => setView("library")} onStart={(preset) => { setTimerPreset(preset); setTimerMode("exam"); setView("focus", undefined, "?timer=exam") }} />}</> : null}
-          {view === "friends" ? <FriendsPage key={`${sync.user?.id}:${sync.status === "sign-in-required"}`} signedIn={Boolean(sync.user) && sync.status !== "sign-in-required"} userId={sync.user?.id} sessions={studySessionSync.sessions} onSignIn={() => setView("settings", "account")} onJoin={openFriendsTimer} /> : null}
-          {view === "settings" ? <SettingsPage section={recordId ?? null} onSection={(id) => setView("settings", id ?? undefined)} sync={sync} manager={subjectManager} onOpenSubject={(name) => startTransition(() => { chooseSubject(name); setView("subjects") })} providers={[...new Set(data.attempts.map((attempt) => attempt.provider))]} examDifficulty={data.examDifficulty} onSubjectsChange={saveSubjects} onExamDifficultyChange={saveExamDifficulty} onExport={() => { void Promise.resolve(downloadAppData(data)).then((saved) => { if (saved) toast.success("Backup exported") }, (error: unknown) => toast.error(error instanceof Error ? error.message : "Could not export your data.")) }} onImport={importData} onReplayOnboarding={() => setGuide("onboarding")} onStartTour={startTour} recovery={<RecoveryPanel key={recoveryOwner ?? "unavailable"} owner={recoveryOwner} data={data} sessions={studySessionSync.sessions} error={recovery.error} onBackup={() => recovery.backup()} onRestore={restoreRecovery} />} /> : null}
+          {view === "vcaa" ? <>{referencesLoading ? PAGE_LOADING : <VcaaExplorer key={vcaaSelection?.key ?? "vcaa-default"} references={currentReferences} attempts={currentWork.attempts} preferredSubjects={subjectScoped ? [selectedSubject, ...currentWork.subjects] : currentWork.subjects} studies={currentStudies} initialSelection={vcaaSelection} onOpenLibrary={(subject) => { chooseSubject(subject); setView("library") }} onStart={(preset) => { setTimerPreset(preset); setTimerMode("exam"); setView("focus", undefined, "?timer=exam") }} />}</> : null}
+          {view === "friends" ? <FriendsPage key={`${sync.user?.id}:${sync.status === "sign-in-required"}`} signedIn={Boolean(sync.user) && sync.status !== "sign-in-required"} userId={sync.user?.id} sessions={studySessionSync.sessions} onSignIn={() => setView("settings", "account", "?returnTo=friends")} onJoin={openFriendsTimer} /> : null}
+          {view === "settings" ? <SettingsPage controlRequest={controlRequest} control={new URLSearchParams(routeSearch).get("control")} onCommand={runCommand} section={recordId ?? null} onSection={(id) => setView("settings", id ?? undefined)} sync={sync} manager={subjectManager} onOpenSubject={(name) => startTransition(() => { chooseSubject(name); setView("subjects") })} providers={[...new Set(data.attempts.map((attempt) => attempt.provider))]} examDifficulty={data.examDifficulty} onSubjectsChange={saveSubjects} onExamDifficultyChange={saveExamDifficulty} onExport={() => { void Promise.resolve(downloadAppData(data)).then((saved) => { if (saved) toast.success("Backup exported") }, (error: unknown) => toast.error(error instanceof Error ? error.message : "Could not export your data.")) }} onImport={importData} onReplayOnboarding={() => setGuide("onboarding")} onStartTour={startTour} recovery={<RecoveryPanel key={recoveryOwner ?? "unavailable"} owner={recoveryOwner} data={data} sessions={studySessionSync.sessions} error={recovery.error} onBackup={() => recovery.backup()} onRestore={restoreRecovery} />} /> : null}
           </motion.div>
           </Suspense>
         </main>
-        {!embedded && !import.meta.env.VITE_DESKTOP && <MobileTabBar view={navView} dueMistakes={dueMistakeCount} plannedTasks={dueStudyTaskCount} onViewChange={setView} />}
+        {!embedded && !import.meta.env.VITE_DESKTOP && <MobileTabBar onReview={() => openMistakeQueue()} view={navView} dueMistakes={allDueMistakeCount} plannedTasks={dueStudyTaskCount} onViewChange={setView} />}
       </SidebarInset>
       {(sheet?.kind === "exam" || view === "exams" && recordId && editingAttempt) && !markingAttempt ? (
         <Suspense fallback={null}>
@@ -1264,6 +1453,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
       {!embedded && <Toaster position="bottom-right" offset={{ bottom: "calc(var(--mobile-tabbar) + var(--keyboard-inset) + 1.5rem)" }} mobileOffset={{ bottom: "calc(var(--mobile-tabbar) + var(--keyboard-inset) + 0.75rem)" }} />}
     </SidebarProvider>
     </AIOverviewContext.Provider>
+    </RoutineContext.Provider>
     </MotionConfig>
   )
 }

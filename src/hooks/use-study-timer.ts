@@ -156,11 +156,11 @@ export function useStudyTimer({
     saveOpenBlock(null)
     if (discard) return
     setBlocks((current) => {
-      const next = closeOpenBlock(block, at, current)
+      const next = closeOpenBlock({ ...block, subject: subject.trim(), intent: intent.trim() }, at, current)
       saveBlocks(next)
       return next
     })
-  }, [openBlockRef])
+  }, [openBlockRef, subject, intent])
 
   // Another device moved this session (a pause, resume, or finish from the Focal
   // desktop app). The row is the timer now, so the countdown follows it: a countdown

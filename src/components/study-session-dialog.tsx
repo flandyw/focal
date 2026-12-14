@@ -169,11 +169,12 @@ export function StudySessionDialog({ session, subjects, onClose, onEdit, onDupli
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) close() }}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="max-h-[min(90dvh,calc(100dvh-var(--keyboard-inset)-1rem))] gap-3 overflow-hidden sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{converting ? "Convert study to event" : creating ? "Plan study session" : "Edit study session"}</DialogTitle>
           <DialogDescription>{converting ? "Turn these details into calendar events and remove the planned study session. Each time block becomes its own event." : creating ? "Schedule one or more study blocks with breaks. You can start the same plan here or in Folio." : "Update the details, move your study to another time, or split it into blocks with breaks."}</DialogDescription>
         </DialogHeader>
+        <div className="-mx-1 min-h-0 overflow-y-auto overscroll-contain px-1 py-1">
         <fieldset disabled={busy} className="min-w-0">
           <FieldGroup>
             <Field>
@@ -212,17 +213,18 @@ export function StudySessionDialog({ session, subjects, onClose, onEdit, onDupli
                 setBlocks((current) => [...current, { id: crypto.randomUUID(), start: localTime(new Date(start).toISOString()), end: localTime(new Date(start + 30 * 60_000).toISOString()), subject: latest.subject }])
               }}><Plus />Add time block</Button>
             </div>
+            <details className="grid gap-3" open={Boolean(metadata.description || (Array.isArray(metadata.topics) && metadata.topics.length))}>
+              <summary className="cursor-pointer py-2 text-sm font-medium">Notes and topics</summary>
             <Field><FieldLabel htmlFor="session-notes">Notes <span className="text-muted-foreground">(optional)</span></FieldLabel><Textarea id="session-notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
             <Field><FieldLabel htmlFor="session-topics">Topics <span className="text-muted-foreground">(one per line)</span></FieldLabel><Textarea id="session-topics" rows={3} value={topics} onChange={(e) => setTopics(e.target.value)} /></Field>
+            </details>
             {converting ? <div className="grid gap-3 sm:grid-cols-2">
               <Field><FieldLabel htmlFor="session-event-type">Event type</FieldLabel><Select items={EVENT_TYPES} value={eventType} onValueChange={(value) => value && setEventType(value as EventType)}><SelectTrigger id="session-event-type" className="w-full"><SelectValue /></SelectTrigger><SelectContent>{EVENT_TYPES.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent></Select></Field>
               <Field><FieldLabel htmlFor="session-location">Location <span className="text-muted-foreground">(optional)</span></FieldLabel><Input id="session-location" autoComplete="off" value={location} onChange={(e) => setLocation(e.target.value)} /></Field>
             </div> : null}
-            {error ? <FieldError id="session-error">{error.message}</FieldError> : null}
           </FieldGroup>
         </fieldset>
-        <DialogFooter className="flex-wrap sm:justify-between">
-          <div className="flex flex-wrap gap-1.5">
+          <div className="mt-4 flex flex-wrap gap-1.5">
             {creating ? null : converting ? <Button disabled={busy} variant="outline" onClick={() => setConverting(false)}>Back to study</Button> : <>
               <Button disabled={busy} variant={confirmDelete ? "destructive" : "outline"} onClick={() => confirmDelete ? void submit("delete") : setConfirmDelete(true)}><Trash2 />{confirmDelete ? "Delete for good?" : "Delete"}</Button>
               {confirmDelete ? <Button disabled={busy} variant="ghost" onClick={() => setConfirmDelete(false)}>Keep session</Button> : null}
@@ -231,6 +233,9 @@ export function StudySessionDialog({ session, subjects, onClose, onEdit, onDupli
               {allowConvert && !session.completed && session.started_at === null ? <Button disabled={busy} variant="outline" onClick={() => { setConverting(true); setConfirmDelete(false) }}><CalendarPlus />Convert to event</Button> : null}
             </>}
           </div>
+        </div>
+        {error ? <FieldError id="session-error">{error.message}</FieldError> : null}
+        <DialogFooter className="shrink-0 flex-row flex-wrap border-t py-3">
           <div className="flex gap-1.5">
             <Button disabled={busy} variant="outline" onClick={close}>Cancel</Button>
             <Button disabled={busy} onClick={() => submit(converting ? "convert" : "save")}>{busy ? "Saving…" : converting ? "Convert to event" : creating ? "Plan session" : "Save changes"}</Button>

@@ -54,5 +54,5 @@ export function getSessionEffectiveMinutes(session: StudySession): number {
   const ranges = session.execution.state === "planned"
     ? session.schedule.blocks
     : session.execution.intervals.filter((interval): interval is typeof interval & { end: string } => Boolean(interval.end))
-  return Math.round(mergedStudyMilliseconds(ranges.map((range) => ({ start: Date.parse(range.start), end: Date.parse(range.end) }))) / 60000)
+  return mergedStudyMilliseconds(ranges.map((range) => ({ start: Date.parse(range.start), end: Date.parse(range.end) }))) / 60_000
 }

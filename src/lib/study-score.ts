@@ -7,7 +7,7 @@ import {
   type AssessmentReference,
   type ExamAttempt,
 } from "./exam-data.js"
-import { normaliseScalingStudyName } from "./scaling.js"
+import { interpolateScaledScore, normaliseScalingStudyName, type ScalingReference } from "./scaling.js"
 import { paperTypeOf, parsePaperType } from "./paper-types.js"
 
 type StudyScoreEvidence = {
@@ -98,13 +98,55 @@ function normalPercentile(z: number): number {
   return clamp((z >= 0 ? 1 - tail : tail) * 100, 0, 100)
 }
 
-// Moderation maps a school SAC rank onto that school's exam results, so the
-// school's median study score shifts the student's within-school position.
-// shortcut: assumes the school's spread matches the state's; use school score spread if it becomes available.
-export function sacPercentileFromRank(rank: number, cohortSize: number, schoolMedianStudyScore = 30): number | null {
+/** One school from public/vcaa-school-results.json (built by `bun run vcaa:schools`). */
+export type SchoolResult = {
+  name: string
+  locality: string
+  /** Multi-year median study score, shrunk towards an ICSEA-based prior by cohort size. */
+  median: number
+  /** Standard deviation of the school's study scores, from its median and share of 40+ scores. */
+  spread: number
+  /** Standard error of `median`, in study-score points. */
+  uncertainty: number
+  /** True when VCAA published no median and `median` is the ICSEA prior alone. */
+  estimated: boolean
+  history: { year: number; students: number | null; median: number | null; pct40: number | null }[]
+}
+
+// Moderation maps a school SAC rank onto that school's exam results. The school's
+// all-subject median and spread place the student in general-ability units, and
+// `subjectSpread` converts those units into this subject's study scores.
+export function sacPercentileFromRank(rank: number, cohortSize: number, schoolMedianStudyScore = 30, schoolSpread = 7, subjectSpread = 1): number | null {
   if (!Number.isInteger(rank) || !Number.isInteger(cohortSize) || rank < 1 || rank > cohortSize) return null
   const withinSchool = (cohortSize - rank + 0.5) / cohortSize
-  return clamp(normalPercentile((schoolMedianStudyScore - 30) / 7 + inverseNormalCdf(withinSchool)), 0.1, 99.9)
+  const ability = schoolMedianStudyScore - 30 + schoolSpread * inverseNormalCdf(withinSchool)
+  return clamp(normalPercentile(ability / 7 / subjectSpread), 0.1, 99.9)
+}
+
+/**
+ * How many general-ability points one study-score point is worth in this subject,
+ * from the VTAC scaling slope between raw 30 and 40. Every school's subject class is
+ * self-selected like the state's, so only the slope (not scaling's shift) moves a
+ * school's offset; a subject whose cohort is narrowly spread in ability (slope
+ * below 1, e.g. Specialist Mathematics) magnifies it.
+ */
+export function subjectSpreadRatio(subject: string, scaling: ScalingReference[]) {
+  const slopes = scaling
+    .filter((reference) => sameStudy(reference.studyName, subject))
+    .flatMap((reference) => {
+      const at30 = interpolateScaledScore(30, reference.points)
+      const at40 = interpolateScaledScore(40, reference.points)
+      return at30 === null || at40 === null ? [] : [(at40 - at30) / 10]
+    })
+  return slopes.length ? clamp(slopes.reduce((total, slope) => total + slope, 0) / slopes.length, 0.6, 1.6) : 1
+}
+
+// shortcut: guessed spread (study-score points) between a subject class's median and its school's all-subject median; fit it if per-subject school results become available.
+const SUBJECT_MISMATCH_SD = 2
+
+/** Extra SAC uncertainty, in z units, from estimating a subject class's strength with whole-school data. */
+export function schoolSacUncertainty(schoolUncertainty: number, subjectSpread = 1) {
+  return Math.hypot(schoolUncertainty, SUBJECT_MISMATCH_SD) / 7 / subjectSpread
 }
 
 export function defaultExamWeight(subject: string): number {
@@ -252,6 +294,7 @@ export function predictStudyScore({
   attempts,
   references,
   sacPercentile,
+  sacUncertainty = 0,
   examWeightPercent = defaultExamWeight(subject),
   distributionYear,
 }: {
@@ -259,6 +302,8 @@ export function predictStudyScore({
   attempts: ExamAttempt[]
   references: AssessmentReference[]
   sacPercentile?: number | null
+  /** Extra uncertainty in the SAC percentile, in z units (see schoolSacUncertainty). */
+  sacUncertainty?: number
   examWeightPercent?: number
   distributionYear?: number | null
 }): StudyScorePrediction | null {
@@ -346,7 +391,7 @@ export function predictStudyScore({
   const combinedPercentile = normalPercentile(combinedZ)
   // Projected SACs share the exam's uncertainty; assuming independence would narrow the range artificially.
   const uncertainty = hasSac
-    ? examUncertainty + 0.5 * sacWeightPercent / 100
+    ? examUncertainty + (0.5 + sacUncertainty) * sacWeightPercent / 100
     : (resolvedExamWeightPercent > 0 ? examUncertainty / (resolvedExamWeightPercent / 100) : overall.uncertainty) + 0.35 * sacWeightPercent / 100
   const confidence = components.some((item) => item.projected) || overall.effectiveSampleSize < 1.5
     ? "Low"
@@ -377,6 +422,7 @@ export function buildStudyScoreTrend({
   attempts,
   references,
   sacPercentile,
+  sacUncertainty,
   examWeightPercent = defaultExamWeight(subject),
   distributionYear,
 }: {
@@ -384,6 +430,7 @@ export function buildStudyScoreTrend({
   attempts: ExamAttempt[]
   references: AssessmentReference[]
   sacPercentile?: number | null
+  sacUncertainty?: number
   examWeightPercent?: number
   distributionYear?: number | null
 }): StudyScoreTrendPoint[] {
@@ -397,6 +444,7 @@ export function buildStudyScoreTrend({
       attempts: orderedAttempts.slice(0, index + 1),
       references,
       sacPercentile,
+      sacUncertainty,
       examWeightPercent,
       distributionYear,
     })

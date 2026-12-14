@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
+import { workspaceKey } from "../lib/workspace"
 import { Calculator, CircleCheck, Info, Link2, Minus, Plus, Target, TrendingUp, TriangleAlert } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "./ui/alert"
 import { Badge } from "./ui/badge"
@@ -21,7 +22,7 @@ import { normaliseScalingStudyName, predictScaledStudyScore, type ScalingReferen
 
 function sacInputs(subject: string) {
   try {
-    const saved = JSON.parse(localStorage.getItem(`focal:study-score-sac:${subject}`) ?? "null")
+    const saved = JSON.parse(localStorage.getItem(workspaceKey(`focal:study-score-sac:${subject}`)) ?? "null")
     return {
       sacMode: saved?.sacMode === "percentile" ? "percentile" : "rank",
       sacRank: typeof saved?.sacRank === "string" ? saved.sacRank : "",
@@ -46,7 +47,7 @@ function usableSchools(value: unknown): SchoolResult[] {
 }
 
 function targetInput(subject: string) {
-  try { return localStorage.getItem(`focal:study-score-target:${subject}`) } catch { return null }
+  try { return localStorage.getItem(workspaceKey(`focal:study-score-target:${subject}`)) } catch { return null }
 }
 
 export function StudyScorePredictor({
@@ -90,7 +91,7 @@ export function StudyScorePredictor({
   function saveSac(patch: Partial<ReturnType<typeof sacInputs>>) {
     const next = { sacMode, sacRank, sacCohort, schoolMedian, sacPercentile, ...patch }
     setSavedInputs({ ...inputs, ...next })
-    try { localStorage.setItem(`focal:study-score-sac:${subject}`, JSON.stringify(next)) } catch { /* Inputs still work for this session. */ }
+    try { localStorage.setItem(workspaceKey(`focal:study-score-sac:${subject}`), JSON.stringify(next)) } catch { /* Inputs still work for this session. */ }
   }
 
   const distributionYears = useMemo(
@@ -111,11 +112,11 @@ export function StudyScorePredictor({
     return () => controller.abort()
   }, [])
   const [schoolName, setSchoolName] = useState(() => {
-    try { return localStorage.getItem("focal:study-score-school") ?? "" } catch { return "" }
+    try { return localStorage.getItem(workspaceKey("focal:study-score-school")) ?? "" } catch { return "" }
   })
   function saveSchool(value: string) {
     setSchoolName(value)
-    try { localStorage.setItem("focal:study-score-school", value) } catch { /* Inputs still work for this session. */ }
+    try { localStorage.setItem(workspaceKey("focal:study-score-school"), value) } catch { /* Inputs still work for this session. */ }
   }
   const school = useMemo(() => schools.find((item) => schoolLabel(item) === schoolName) ?? null, [schoolName, schools])
   const latestSchoolYear = school?.history.find((year) => year.median !== null)
@@ -169,7 +170,7 @@ export function StudyScorePredictor({
     ? targetExamMarks(subject, references, requiredExam.percentile, selectedDistributionYear) : []
   function setTarget(value: string) {
     setSavedTarget({ subject, value })
-    try { localStorage.setItem(`focal:study-score-target:${subject}`, value) } catch { /* Inputs still work for this session. */ }
+    try { localStorage.setItem(workspaceKey(`focal:study-score-target:${subject}`), value) } catch { /* Inputs still work for this session. */ }
   }
   // The stepper and slider start from the prediction when the typed target is unusable.
   const targetBase = targetInvalid ? Math.min(50, Math.max(20, prediction?.studyScore ?? 30)) : target
@@ -223,7 +224,7 @@ export function StudyScorePredictor({
         <div className="grid min-w-0 grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted p-4 xl:hidden">
             <span className="font-medium">{subject}</span>
-            {prediction ? <span className="font-heading text-lg font-semibold tabular-nums">{prediction.studyScore} raw{scaledPrediction ? " · " + scaledPrediction.scaledScore.toFixed(1) + " scaled" : ""}</span> : null}
+            {prediction ? <span className="font-heading text-lg font-semibold tabular-nums">{prediction.studyScore} raw · range {prediction.low}–{prediction.high}{scaledPrediction ? " · " + scaledPrediction.scaledScore.toFixed(1) + " scaled" : ""}</span> : null}
             <a className="text-sm font-semibold text-primary underline underline-offset-4" href="#score-results">See results</a>
           </div>
           <Card className="min-w-0 xl:col-start-2 xl:row-start-1">
@@ -483,7 +484,7 @@ export function StudyScorePredictor({
                             <span className="absolute inset-y-1 rounded-sm bg-primary/15" style={{ left: scalePosition(prediction.low), right: `calc(100% - ${scalePosition(prediction.high)})` }} />
                             <span className="absolute inset-y-0 w-0.5 -translate-x-1/2 rounded-full bg-foreground" style={{ left: scalePosition(prediction.studyScore) }} />
                           </div>
-                          <Slider aria-labelledby="study-score-target-label" min={20} max={50} step={1} value={targetBase} onValueChange={(value) => setTarget(String(value))} />
+                          <Slider aria-labelledby="study-score-target-label" aria-valuetext={`${targetBase} out of 50`} min={20} max={50} step={1} value={targetBase} onValueChange={(value) => setTarget(String(value))} />
                         </div>
                         <div aria-hidden className="flex justify-between px-1.5 text-xs text-muted-foreground tabular-nums"><span>20</span><span>30</span><span>40</span><span>50</span></div>
                         <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">

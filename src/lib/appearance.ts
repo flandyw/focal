@@ -1,3 +1,4 @@
+import { toast } from "sonner"
 import { useSyncExternalStore } from "react"
 import { ACCENT_THEMES, loadAccentTheme } from "./accent-theme"
 import { NAVIGATION_GROUPS } from "./navigation"
@@ -33,7 +34,18 @@ export const PHONE_LINKS = {
 } as const
 export type PhoneLink = keyof typeof PHONE_LINKS
 
+export const PANELS = {
+  today: { plan: "My plan", review: "Reviews", upcoming: "Coming up", papers: "Recent papers", week: "Last 7 days" },
+  practice: { signals: "Momentum and consistency", outcomes: "Outcomes and lost marks", activity: "Exam activity", context: "Exam conditions", marks: "Mark trend", benchmark: "Subject benchmarks", percentile: "Percentiles", outlook: "Improvement outlook", forecast: "Review forecast", focus: "Focus priorities", revision: "Revision priorities" },
+  results: { exams: "Exam results", monthly: "Monthly trends" },
+  habits: { coverage: "Study coverage", trend: "Study time", weekday: "Study by weekday", breakdown: "Time by subject", completion: "Completion", hours: "Time of day", efficiency: "Efficiency", highlights: "Highlights", consistency: "Consistency" },
+}
+
 export type Appearance = {
+  showTimeline: boolean
+  pinnedLinks: string[]
+  panelOrder: string[]
+  hiddenPanels: string[]
   phoneTabs: PhoneLink[]
   artwork: "landscape" | "grid" | "plain"
   surface: (typeof SURFACE_THEMES)[number]["id"]
@@ -64,7 +76,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   bodyFont: "instrument", headingFont: "instrument", fontSize: 16, readingSpacing: 1.6,
   density: "default", contentWidth: "wide", radius: 14,
   sidebarWidth: 244, sidebarSide: "left", sidebarLabels: true,
-  hiddenLinks: [], linkOrder: [], reduceMotion: false,
+  hiddenLinks: [], linkOrder: [], pinnedLinks: [], showTimeline: true, panelOrder: [], hiddenPanels: [], reduceMotion: false,
   calendarPane: 65, mistakePane: 40, editorPane: 40,
   calendarOrder: [...CALENDAR_MODULES],
 }
@@ -81,10 +93,10 @@ const choices = {
   density: ["compact", "default", "comfortable"], contentWidth: ["full", "wide", "reading"], sidebarSide: ["left", "right"],
 }
 
-function readAppearance(): Appearance {
+function readAppearance(snapshot?: unknown): Appearance {
   const result = { ...DEFAULT_APPEARANCE }
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null")
+    const saved: unknown = snapshot ?? JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null")
     if (!saved || typeof saved !== "object" || Array.isArray(saved)) return result
     const values = saved as Record<string, unknown>
     for (const key of Object.keys(choices) as (keyof typeof choices)[]) {
@@ -97,9 +109,16 @@ function readAppearance(): Appearance {
     for (const key of ["customAccent", "sidebarTint"] as const) {
       if (typeof values[key] === "string" && /^#[0-9a-f]{6}$/i.test(values[key])) result[key] = values[key]
     }
-    for (const key of ["sidebarLabels", "reduceMotion"] as const) if (typeof values[key] === "boolean") result[key] = values[key]
-    for (const key of ["hiddenLinks", "linkOrder"] as const) {
+    for (const key of ["sidebarLabels", "reduceMotion", "showTimeline"] as const) if (typeof values[key] === "boolean") result[key] = values[key]
+    for (const key of ["hiddenLinks", "linkOrder", "pinnedLinks"] as const) {
       if (Array.isArray(values[key])) result[key] = [...new Set(values[key].filter((id): id is string => typeof id === "string" && navigationIds.some((item) => item === id)))]
+    }
+    for (const key of ["panelOrder", "hiddenPanels"] as const) {
+      const ids = values[key]
+      if (Array.isArray(ids)) result[key] = [...new Set(ids.filter((id): id is string => typeof id === "string" && Object.values(PANELS).some((group) => Object.hasOwn(group, id))))]
+    }
+    for (const group of Object.values(PANELS)) {
+      if (Object.keys(group).every((id) => result.hiddenPanels.includes(id))) result.hiddenPanels = result.hiddenPanels.filter((id) => !Object.hasOwn(group, id))
     }
     const tabs = values.phoneTabs
     if (Array.isArray(tabs) && tabs.length === 4 && new Set(tabs).size === 4 &&
@@ -173,6 +192,46 @@ export function updateAppearance(changes: Partial<Appearance>) {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appearance)) } catch { /* Changes still apply for this session. */ }
   applyAppearance()
   listeners.forEach((listener) => listener())
+}
+
+const layoutFields = ["pinnedLinks", "hiddenLinks", "linkOrder", "sidebarSide", "sidebarLabels", "sidebarWidth", "phoneTabs", "panelOrder", "hiddenPanels", "showTimeline", "calendarOrder", "calendarPane", "mistakePane", "editorPane", "contentWidth", "density"] as const
+export type Layout = Pick<Appearance, typeof layoutFields[number]>
+
+export function getLayout(snapshot: unknown = appearance) {
+  const source = readAppearance(snapshot)
+  return Object.fromEntries(layoutFields.map((key) => [key, source[key]])) as Layout
+}
+
+export function changeLayout(changes: Partial<Layout>, message = "Layout updated") {
+  const before = Object.fromEntries(Object.keys(changes).map((key) => [key, appearance[key as keyof Layout]]))
+  updateAppearance(changes)
+  toast(message, { id: "layout-change", duration: 8000, action: { label: "Undo", onClick: () => updateAppearance(before) } })
+}
+
+export function sidebarGroups({ pinnedLinks, linkOrder }: Appearance) {
+  const groups = NAVIGATION_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => !pinnedLinks.includes(item.id))
+      .sort((a, b) => (linkOrder.indexOf(a.id) + 1 || 100) - (linkOrder.indexOf(b.id) + 1 || 100)),
+  }))
+  const pinned = NAVIGATION_GROUPS.flatMap((group) => group.items).filter((item) => pinnedLinks.includes(item.id))
+    .sort((a, b) => pinnedLinks.indexOf(a.id) - pinnedLinks.indexOf(b.id))
+  return pinned.length ? [{ label: "Pinned", items: pinned }, ...groups] : groups
+}
+
+export function togglePin(id: string) {
+  const { pinnedLinks, hiddenLinks } = appearance
+  const pinned = pinnedLinks.includes(id)
+  changeLayout({
+    pinnedLinks: pinned ? pinnedLinks.filter((link) => link !== id) : [...pinnedLinks, id],
+    hiddenLinks: hiddenLinks.filter((link) => link !== id),
+  }, pinned ? "Unpinned from sidebar" : "Pinned to sidebar")
+}
+
+export function panelKeys<T extends keyof typeof PANELS>(group: T, settings: Appearance, includeHidden = false) {
+  const keys = Object.keys(PANELS[group]) as (keyof typeof PANELS[T] & string)[]
+  const rank = (id: string) => settings.panelOrder.indexOf(id) + 1 || Infinity
+  return keys.filter((id) => includeHidden || !settings.hiddenPanels.includes(id)).sort((a, b) => rank(a) - rank(b))
 }
 
 export function selectAccent(next: typeof accent) {

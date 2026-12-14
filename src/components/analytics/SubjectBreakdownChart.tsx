@@ -1,3 +1,4 @@
+import { formatStudyMinutes } from "../../lib/utils"
 import { useMemo } from "react"
 import { getSubjectColor } from "../../lib/progress-chart-theme"
 import { getSubjectById } from "../../lib/progress-utils"
@@ -16,7 +17,6 @@ interface DonutSegment {
 
 export function SubjectBreakdownChart({ data }: SubjectBreakdownChartProps) {
   const totalMinutes = useMemo(() => data.reduce((sum, d) => sum + d.minutes, 0), [data])
-  const totalHours = useMemo(() => Math.round(totalMinutes / 60 * 10) / 10, [totalMinutes])
 
   const donutSegments = useMemo<DonutSegment[]>(() => {
     const radius = 36
@@ -73,7 +73,7 @@ export function SubjectBreakdownChart({ data }: SubjectBreakdownChartProps) {
             ))}
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="text-lg font-semibold tabular-nums">{totalHours}h</span>
+            <span className="text-lg font-semibold tabular-nums">{formatStudyMinutes(totalMinutes)}</span>
             <span className="text-micro text-muted-foreground">total</span>
           </div>
         </div>
@@ -92,9 +92,7 @@ export function SubjectBreakdownChart({ data }: SubjectBreakdownChartProps) {
                   {subject?.name ?? "Unassigned"}
                 </span>
                 <span className="text-caption tabular-nums text-muted-foreground shrink-0">
-                  {item.minutes < 60
-                    ? `${item.minutes}m`
-                    : `${Math.floor(item.minutes / 60)}h ${item.minutes % 60}m`}
+                  {formatStudyMinutes(item.minutes)}
                 </span>
                 <span className="text-micro tabular-nums text-muted-foreground/70 w-8 text-right shrink-0">
                   {formatShare(item.minutes)}
@@ -107,12 +105,10 @@ export function SubjectBreakdownChart({ data }: SubjectBreakdownChartProps) {
       </div>
       <p className="sr-only">
         Subject breakdown: {data.length} subject{data.length === 1 ? "" : "s"},
-        total {totalHours} hours. {data
+        total {formatStudyMinutes(totalMinutes)}. {data
           .map((d, i) => {
             const name = getSubjectById(d.subjectId)?.name ?? "Unassigned"
-            const h = Math.floor(d.minutes / 60)
-            const m = d.minutes % 60
-            const time = h > 0 ? `${h}h ${m}m` : `${m}m`
+            const time = formatStudyMinutes(d.minutes)
             return `${i > 0 ? "; " : ""}${name} ${time} (${formatShare(d.minutes)})`
           })
           .join("")}

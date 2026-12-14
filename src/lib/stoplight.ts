@@ -303,8 +303,8 @@ export function parseRatingsResponse(content: string, items: CurriculumArea[]) {
 
 const text = (value: unknown, max: number) => typeof value === "string" ? value.trim().slice(0, max) : ""
 
-export function parseStoplightResponse(content: string): ImportedItem[] {
-  const parsed = parseJsonPayload(content) as { groups?: unknown; items?: unknown } | unknown[]
+export function parseStoplightResponse(content: string | string[]): ImportedItem[] {
+  const parsed = Array.isArray(content) ? content : parseJsonPayload(content) as { groups?: unknown; items?: unknown } | unknown[]
   const record = (value: unknown) => typeof value === "object" && value !== null ? value as Record<string, unknown> : {}
   const entries = Array.isArray(parsed)
     ? parsed.map((value) => ({ group: record(value).group, item: value }))

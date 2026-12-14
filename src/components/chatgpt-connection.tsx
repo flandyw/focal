@@ -4,6 +4,7 @@ import { ChatGPTMark } from "../../vendor/siwc/react/src/shared"
 import "../../vendor/siwc/react/src/styles.css"
 import { useChatGPT } from "../lib/chatgpt-client"
 import { Button } from "./ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog"
 
 // A real link click, so the desktop shell's external-link handler opens it in the system browser.
 function openUsage() {
@@ -13,12 +14,37 @@ function openUsage() {
   link.remove()
 }
 
+export function ChatGPTRequestDialog({ action, description, onClose, onConfirm }: {
+  action: string
+  description: string
+  onClose: () => void
+  onConfirm: () => void
+}) {
+  const { isAuthenticated } = useChatGPT()
+  return <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
+    <DialogContent className="sm:max-w-md">
+      <DialogHeader>
+        <DialogTitle>{action} with ChatGPT</DialogTitle>
+        <DialogDescription>{description}</DialogDescription>
+      </DialogHeader>
+      {!isAuthenticated && <ChatGPTConnection />}
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>Cancel</Button>
+        <Button disabled={!isAuthenticated} onClick={() => { onClose(); onConfirm() }}>{action}</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
+}
+
 /** Official Sign in with ChatGPT connection UI, wired to the local service. */
 export function ChatGPTConnection() {
   const chatgpt = useChatGPT()
   if (chatgpt.status === "loading") return <p role="status" className="text-sm text-muted-foreground">Checking ChatGPT connection…</p>
   if (chatgpt.status === "unavailable") {
-    return <p className="text-sm text-muted-foreground">The local ChatGPT service is not running. Restart Focal to try again.</p>
+    return <div className="grid justify-items-start gap-2 text-sm">
+      <p>The local ChatGPT service is unavailable. You can keep working by hand or retry without closing this page.</p>
+      <Button type="button" size="sm" variant="outline" onClick={() => void chatgpt.refresh()}>Retry connection</Button>
+    </div>
   }
   if (chatgpt.status === "connected") {
     const { identity, sharing } = chatgpt

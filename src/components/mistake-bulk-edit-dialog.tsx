@@ -4,6 +4,8 @@ import { PencilLine } from "lucide-react"
 import { toast } from "sonner"
 
 import type { ExamAttempt, Mistake } from "../lib/exam-data"
+import { ChatGPTConnection } from "./chatgpt-connection"
+import { useChatGPT } from "../lib/chatgpt-client"
 import { formatChatGPTProgress, type ChatGPTProgress } from "../lib/mistake-ai-core"
 import { getMistakeEditChanges, MISTAKE_EDIT_FIELDS, MISTAKE_FIELD_LABELS as FIELD_LABELS, type MistakeEdit, type MistakeEditField } from "../lib/mistake-autofill"
 import { Button } from "./ui/button"
@@ -31,6 +33,7 @@ export function MistakeBulkEditDialog({ mistakes, current, selected, attempts, o
   onOpenChange: (open: boolean) => void
   onApply: (edits: MistakeEdit[]) => void
 }) {
+  const { isAuthenticated } = useChatGPT()
   const [scope, setScope] = useState<Scope>(selected.length ? "selected" : "current")
   const [fields, setFields] = useState<Set<MistakeEditField>>(new Set(["questionText"]))
   const [instruction, setInstruction] = useState("")
@@ -100,8 +103,9 @@ export function MistakeBulkEditDialog({ mistakes, current, selected, attempts, o
       <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Edit mistakes with ChatGPT</DialogTitle>
-          <DialogDescription>Describe a change to make across many mistakes. You review every edit before anything is saved.</DialogDescription>
+          <DialogDescription>Preview sends your instruction, the chosen mistakes and related exam details to ChatGPT. Review each edit before saving.</DialogDescription>
         </DialogHeader>
+        {!isAuthenticated && edits === null && <ChatGPTConnection />}
         {edits === null ? (
           <FieldGroup>
             <Field>
@@ -149,7 +153,7 @@ export function MistakeBulkEditDialog({ mistakes, current, selected, attempts, o
         <DialogFooter>
           <Button type="button" variant="outline" disabled={running} onClick={requestClose}>Cancel</Button>
           {edits === null ? (
-            <Button type="button" disabled={!!blocked} aria-describedby={blocked ? "mistake-bulk-blocked" : undefined} onClick={() => void run()}><PencilLine />Preview edits for {count(targets.length, "mistake")}</Button>
+            <Button type="button" disabled={!isAuthenticated || !!blocked} aria-describedby={blocked ? "mistake-bulk-blocked" : undefined} onClick={() => void run()}><PencilLine />Preview edits for {count(targets.length, "mistake")}</Button>
           ) : (
             <>
               <Button type="button" variant="outline" disabled={running} onClick={() => { setEdits(null); setFailure(null) }}>Change instruction</Button>

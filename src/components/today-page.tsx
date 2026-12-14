@@ -1,4 +1,10 @@
-import { useMemo, useState } from "react"
+import { Fragment, useMemo, useState } from "react"
+import { ArrangePanels } from "./layout-controls"
+import { useMinWidth } from "../hooks/use-mobile"
+import { panelKeys, useAppearance } from "../lib/appearance"
+import { toast } from "sonner"
+import { formatTimer, loadFocusSession } from "../lib/study-timer"
+import { useTickingNow } from "../hooks/use-ticking-now"
 import { parseISO } from "date-fns"
 import { ArrowRight, CalendarDays, Check, ChevronRight, FileText, Flame, Layers, ListChecks, Pencil, Play, Plus, Sun, Target } from "lucide-react"
 import { Checkbox } from "./ui/checkbox"
@@ -14,18 +20,17 @@ import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group"
 import { AIOverview } from "./ai-overview"
 import { Delta, EmptyState, Meter } from "./workspace-layout"
 import { addTask, buildDayPlan, buildDayPlans, continuableToday, isDayItemDone, sessionsOnDay, setTaskStatus, type DayPlanSource } from "../lib/day-plan"
-import { isCompletedSac } from "../lib/sac"
-import { isPaused, isRunning, type CanonicalStudySession } from "../lib/sync/sessionContract"
+import { isCompletedSac, sacDay } from "../lib/sac"
+import { isPaused, isRunning, studySessionActiveMilliseconds, type CanonicalStudySession } from "../lib/sync/sessionContract"
 import type { LearningWorkspace, LearningWorkspaceUpdate } from "../lib/learning-workspace"
 import { localDate } from "../lib/local-date"
 import { holidaysOn } from "../lib/class-timetable"
 import type { TimetableConfig } from "../lib/types"
 import { formatExamLabel, isUpcoming, type Timetable } from "../lib/timetable"
 import type { AppView } from "../lib/app-view"
-import { cn, count } from "../lib/utils"
+import { cn, count, formatStudyMinutes as hours } from "../lib/utils"
 
 const DAY = 86_400_000
-const hours = (raw: number) => { const minutes = Math.round(raw); return minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h${minutes % 60 ? ` ${minutes % 60}m` : ""}` }
 const daysUntil = (date: string, today: string) => Math.round((Date.parse(date) - Date.parse(today)) / DAY)
 type StudyPreferences = LearningWorkspace["preferences"]
 // Monday first; values are Date#getDay() so they match the planner's studyDays.
@@ -66,14 +71,22 @@ function StudyTargetPopover({ preferences, onChange }: { preferences: StudyPrefe
   )
 }
 
-export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavigate, onStartFocus, onOpenAttempt, onOpenSac, onChange, subjects, onReview, onStartTour }: {
+function OpenClock({ session }: { session?: CanonicalStudySession }) {
+  const now = useTickingNow(1000).getTime()
+  const local = loadFocusSession()
+  const ms = session ? studySessionActiveMilliseconds(session, now) : local ? (local.pausedAt ?? now) - local.startedAt - local.pausedSeconds * 1000 : 0
+  return <span className="tabular-nums">Open timer · {formatTimer(Math.max(0, Math.floor(ms / 1000)))}</span>
+}
+
+export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavigate, onStartFocus, onOpenAttempt, onOpenSac, onChange, subjects, onReview, adding, setAdding }: {
   now: number
   data: DayPlanSource & { classTimetable?: TimetableConfig }
   sessions: CanonicalStudySession[]
   timetable: Timetable | null
   dueMistakes: number
   onNavigate: (view: AppView) => void
-  onStartTour: () => void
+  adding: boolean
+  setAdding: (open: boolean) => void
   onStartFocus: (subject: string | undefined, intent: string, sessionId?: string) => void
   onOpenAttempt: (id: string) => void
   onOpenSac: (id: string) => void
@@ -81,7 +94,7 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
   subjects: string[]
   onReview: () => void
 }) {
-  const [adding, setAdding] = useState(false)
+  const localTimer = loadFocusSession()
   const today = localDate(new Date(now))
   const holiday = holidaysOn(today, data.classTimetable?.holidays).map((item) => item.name).join(", ")
   // Exam and SAC time already has its own rows; include focus sessions without counting assessments twice.
@@ -129,7 +142,7 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
   const tracked = new Set(data.trackedExamIds)
   const currentTime = new Date(now)
   const upcoming = [
-    ...data.sacRecords.filter((sac) => !isCompletedSac(sac)).map((sac) => ({ id: sac.id, date: sac.scheduledAt.slice(0, 10), label: sac.title, subject: sac.subject, kind: "SAC" })),
+    ...data.sacRecords.filter((sac) => !isCompletedSac(sac)).map((sac) => ({ id: sac.id, date: sacDay(sac.scheduledAt), label: sac.title, subject: sac.subject, kind: "SAC" })),
     ...(timetable?.exams ?? []).filter((exam) => tracked.has(exam.id) && isUpcoming(exam, currentTime)).map((exam) => ({ id: exam.id, date: exam.date < today ? today : exam.date, label: formatExamLabel(exam), subject: exam.subject, kind: "Exam" })),
   ].filter((item) => item.date >= today).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 5)
   const next = upcoming[0]
@@ -148,6 +161,127 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
   const section = "min-w-0 rounded-xl border bg-card"
   const heading = "flex min-h-14 flex-wrap items-center justify-between gap-2 px-4 pt-2 sm:px-6 sm:pt-3"
   const link = "-mr-2 text-primary hover:bg-accent"
+  const appearance = useAppearance()
+  const order = panelKeys("today", appearance)
+  const split = useMinWidth(1120) && order.length > 1 && appearance.contentWidth !== "reading"
+  const panels = {
+    plan: (
+      <section className={section} aria-labelledby="today-plan">
+        <header className={heading}>
+          <h2 id="today-plan" className="focal-section-title">My plan {items.length > 0 && <span className="ml-1 text-xs font-medium tracking-normal text-muted-foreground">{done} of {items.length} done</span>}</h2>
+          {items.length > 0 && <Button data-tour="task" className={link} size="sm" variant="ghost" onClick={() => setAdding(true)}><Plus />Add task</Button>}
+        </header>
+        {items.length ? <ul className="divide-y divide-border/75 px-4 pb-1 sm:px-6">{items.map((item) => {
+          const complete = finished(item)
+          const detail = item.kind === "task" ? item.subject || item.detail : item.detail
+          const start = item.kind === "task" && !complete ? () => onStartFocus(item.subject, item.title)
+            : item.kind === "session" && (!complete || item.continuable) ? () => onStartFocus(undefined, item.title, item.id) : null
+          const action = item.kind === "session" && (item.live || item.continuable) ? item.paused ? "Resume" : item.live ? "Open" : "Continue" : "Start"
+          return (
+            <li key={`${item.kind}:${item.id}`} className="flex min-h-16 items-center gap-2.5 py-2.5 sm:gap-4 sm:py-3">
+              {item.kind === "task" ? <Checkbox className="size-5 rounded-full" aria-label={item.title} checked={complete} onCheckedChange={(checked) => onChange((current) => setTaskStatus(current, item.id, checked ? "completed" : "planned"))} />
+                : complete ? <Check aria-label="Completed" className="size-5 shrink-0 text-success" /> : <CalendarDays aria-hidden className="size-5 shrink-0 text-muted-foreground" />}
+              <div className="min-w-0 flex-1">
+                <p className={cn("text-sm font-medium wrap-anywhere sm:text-[0.9375rem]", complete && "text-muted-foreground line-through")}>{item.title}</p>
+                <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                  {item.kind === "task" && item.subject && <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: subjectColor(item.subject) }} />}
+                  <span className="wrap-anywhere">{"startTime" in item ? [item.startTime, detail].filter(Boolean).join(" · ") : detail}</span>
+                </p>
+              </div>
+              <span className="shrink-0 text-xs text-muted-foreground tabular-nums sm:text-sm">{item.minutes ? hours(item.minutes) : ""}</span>
+              {start ? <Button variant="secondary" size="icon-sm" className="size-9 rounded-md bg-transparent text-muted-foreground hover:bg-accent hover:text-primary" title={action} aria-label={`${action} ${item.title}`} onClick={start}><Play className="size-3.5 fill-current" /></Button>
+                : item.kind === "task" ? <span aria-hidden className="w-8 pointer-coarse:w-11" />
+                : <Button variant="ghost" size="icon-sm" className="size-8" aria-label={`Open ${item.title}`} onClick={() => item.kind === "sac" ? onOpenSac(item.id) : item.kind === "logged-exam" ? onOpenAttempt(item.id) : onNavigate("calendar")}><ChevronRight /></Button>}
+            </li>
+          )
+        })}</ul> : <EmptyState icon={ListChecks} title="What will you work on?" description="Add a task, then press play beside it to start studying." action={<Button data-tour="task" size="sm" onClick={() => setAdding(true)}><Plus />Add task</Button>} />}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2 sm:px-6">
+          <span className="text-xs text-muted-foreground">{plan.plannedMinutes ? `${hours(plan.plannedMinutes)} planned` : ""}</span>
+          <Button className={link} size="sm" variant="ghost" onClick={() => onNavigate("calendar")}>Calendar<ArrowRight /></Button>
+        </div>
+      </section>
+    ),
+    papers: (
+      <section className={section} aria-labelledby="today-papers">
+        <header className={heading}>
+          <h2 id="today-papers" className="focal-section-title">Recent papers</h2>
+          <Button className={link} size="sm" variant="ghost" onClick={() => onNavigate("exams")}>All papers<ArrowRight /></Button>
+        </header>
+        {papers.length ? <ul className="divide-y px-4 pb-2 sm:px-6">{papers.map(({ attempt, score, delta }) => (
+          <li key={attempt.id}>
+            <button className="focal-row-action flex w-full items-center gap-3 rounded-md py-3 text-left text-sm" onClick={() => onOpenAttempt(attempt.id)}>
+              <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: subjectColor(attempt.subject) }} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold">{attempt.title || `${attempt.provider} ${attempt.examYear} ${attempt.paper}`}</span>
+                <span className="block truncate text-xs text-muted-foreground">{attempt.subject} · {parseISO(attempt.completedAt).toLocaleDateString("en-AU", { day: "numeric", month: "short" })}</span>
+              </span>
+              <span className="font-semibold tabular-nums">{score}%</span>
+              <span title="Percentage points since your previous paper in this subject" className="flex w-16 justify-end text-xs text-muted-foreground">{delta == null ? "New" : <Delta value={delta} suffix=" pp" />}</span>
+            </button>
+          </li>
+        ))}</ul> : <EmptyState icon={FileText} title="No marked papers yet" action={<Button size="sm" variant="outline" onClick={() => onNavigate("exams")}>Open Practice</Button>} />}
+      </section>
+    ),
+    review: (
+      <button className={cn(section, "focal-row-action flex items-center gap-3 p-4 text-left sm:p-5")} onClick={onReview}>
+        <span className="grid size-5 shrink-0 place-items-center text-muted-foreground"><Layers aria-hidden className="size-5" /></span>
+        <span className="flex-1 text-sm font-medium">{dueMistakes ? `${count(dueMistakes, "mistake")} to review` : "Reviews complete"}</span>
+        <ArrowRight className="size-4 text-primary" />
+      </button>
+    ),
+    week: (
+      <section className={section} aria-labelledby="today-week">
+        <header className={heading}>
+          <h2 id="today-week" className="focal-section-title">Last 7 days</h2>
+          <Button className={link} variant="ghost" size="icon-sm" aria-label="View progress" onClick={() => onNavigate("progress")}><ArrowRight /></Button>
+        </header>
+        <div className="px-4 pb-5 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <strong className="text-2xl font-semibold tracking-tight">{hours(weekMinutes)}</strong>
+            {!!totalStreak && <span className="flex items-center gap-1.5 text-xs font-medium"><Flame className="size-4 fill-orange-200 text-orange-700 dark:fill-orange-900 dark:text-orange-300" />{totalStreak} active {totalStreak === 1 ? "day" : "days in a row"}</span>}
+          </div>
+          <ol className="mt-4 flex h-28 items-end gap-1 sm:gap-2">
+            {days.map((day, index) => {
+              const target = targetFor(day.date)
+              const label = `${day.date.toLocaleDateString(undefined, { weekday: "long" })}: ${hours(day.minutes)}${target ? ` of ${hours(target)} target` : ""}`
+              return <li key={index} className="flex h-full flex-1 flex-col items-center justify-end gap-2" title={label}>
+                <span className="sr-only">{label}</span>
+                <div className="relative flex w-full flex-1 items-end justify-center">
+                  <div className={cn("focal-bar w-2/3 max-w-8 rounded-t-sm", index === 6 ? "bg-primary" : day.minutes ? "bg-foreground/20" : "bg-muted")} style={{ height: `${Math.max(3, (day.minutes / peak) * 95)}%` }} />
+                  {!!target && <span aria-hidden className="absolute -inset-x-1 border-t border-dashed border-muted-foreground/50" style={{ bottom: `${(target / peak) * 95}%` }} />}
+                </div>
+                <span aria-hidden className={cn("text-xs text-muted-foreground", index === 6 && "font-semibold text-primary")}>{day.date.toLocaleDateString(undefined, { weekday: "short" })}</span>
+              </li>
+            })}
+          </ol>
+          {!!targetDays.length && <p className="mt-4 text-xs text-muted-foreground">{onTarget} of {targetDays.length} study days on target</p>}
+        </div>
+      </section>
+    ),
+    upcoming: (
+      <section className={section} aria-labelledby="today-upcoming">
+        <header className={heading}>
+          <h2 id="today-upcoming" className="focal-section-title">Coming up</h2>
+          <Button className={link} variant="ghost" size="icon-sm" aria-label="Open assessments" onClick={() => onNavigate("sacs")}><ArrowRight /></Button>
+        </header>
+        {upcoming.length ? <ul className="divide-y px-4 pb-2 sm:px-6">{upcoming.map((item) => {
+          const away = daysUntil(item.date, today)
+          const date = parseISO(item.date)
+          return <li key={`${item.kind}:${item.id}`}>
+            <button className="focal-row-action flex w-full items-center gap-3 rounded-md py-3 text-left text-sm" onClick={() => item.kind === "SAC" ? onOpenSac(item.id) : onNavigate("exams")}>
+              <time dateTime={item.date} className="flex size-11 shrink-0 flex-col items-center justify-center rounded-md bg-muted text-base leading-5 font-semibold"><span className="text-[0.625rem] leading-4 text-muted-foreground ">{date.toLocaleDateString("en-AU", { month: "short" })}</span>{date.getDate()}</time>
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold wrap-anywhere">{item.label}</span>
+                <span className="text-xs text-muted-foreground">{item.subject} · {item.kind}</span>
+              </span>
+              <span className={cn("shrink-0 text-xs text-muted-foreground", away <= 3 && "font-semibold text-warning")}>{away === 0 ? "Today" : away === 1 ? "Tomorrow" : `${away} days`}</span>
+            </button>
+          </li>
+        })}</ul> : <EmptyState icon={CalendarDays} title="No upcoming assessments" action={<Button variant="outline" size="sm" onClick={() => onNavigate("sacs")}>Plan a SAC</Button>} />}
+      </section>
+    ),
+  }
+  const renderPanel = (id: keyof typeof panels) => <Fragment key={id}>{panels[id]}</Fragment>
   return (
     <div className="@container flex flex-col gap-5 sm:gap-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -164,9 +298,12 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
             </Button>
           ) : null}
         </div>
-        <Button onClick={() => focusSession ? onStartFocus(undefined, focusSession.title, focusSession.id) : onStartFocus(undefined, "")} title={focusSession?.title} className="gap-2 max-sm:px-3">
-          <Play aria-hidden className="size-3.5 fill-current" />{focusSession ? isRunning(focusSession) ? "Open timer" : "Resume study" : "Start studying"}
+        <div className="flex items-center gap-2">
+        <ArrangePanels group="today" />
+        <Button onClick={() => localTimer ? onNavigate("focus") : focusSession ? onStartFocus(undefined, focusSession.title, focusSession.id) : onStartFocus(undefined, "")} title={focusSession?.title} className="gap-2 max-sm:px-3">
+          <Play aria-hidden className="size-3.5 fill-current" />{localTimer ? <OpenClock /> : focusSession ? isRunning(focusSession) ? <OpenClock session={focusSession} /> : "Resume study" : "Start studying"}
         </Button>
+        </div>
       </header>
 
       <section aria-label="Study time today" className="relative isolate overflow-hidden rounded-xl bg-primary/[0.075] px-5 py-4 sm:px-6 sm:py-5">
@@ -184,119 +321,12 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
           <p className="mt-2 text-xs font-medium text-muted-foreground sm:text-sm">{todayTarget ? remaining > 0 ? `${hours(remaining)} to go` : "Goal reached" : "Rest day"}</p>
         </div>
       </section>
-      <AIOverview area="today" fingerprint={`${dueMistakes}:${items.length}:${done}:${next?.id ?? ""}`} />
+      {(items.length > 0 || dueMistakes > 0 || todayMinutes > 0 || next) && <AIOverview area="today" fingerprint={`${dueMistakes}:${items.length}:${done}:${next?.id ?? ""}`} />}
 
-      <div className="grid grid-cols-1 items-start gap-5 @3xl:grid-cols-[minmax(0,1.6fr)_minmax(18rem,1fr)] @3xl:gap-6">
-        <div className="contents @3xl:grid @3xl:min-w-0 @3xl:grid-cols-1 @3xl:gap-6">
-          <section className={section} aria-labelledby="today-plan">
-            <header className={heading}>
-              <h2 id="today-plan" className="focal-section-title">My plan {items.length > 0 && <span className="ml-1 text-xs font-medium tracking-normal text-muted-foreground">{done} of {items.length} done</span>}</h2>
-              <Button data-tour="task" className={link} size="sm" variant="ghost" onClick={() => setAdding(true)}><Plus />Add task</Button>
-            </header>
-            {items.length ? <ul className="divide-y divide-border/75 px-4 pb-1 sm:px-6">{items.map((item) => {
-              const complete = finished(item)
-              const detail = item.kind === "task" ? item.subject || item.detail : item.detail
-              const start = item.kind === "task" && !complete ? () => onStartFocus(item.subject, item.title)
-                : item.kind === "session" && (!complete || item.continuable) ? () => onStartFocus(undefined, item.title, item.id) : null
-              const action = item.kind === "session" && (item.live || item.continuable) ? item.paused ? "Resume" : item.live ? "Open" : "Continue" : "Start"
-              return (
-                <li key={`${item.kind}:${item.id}`} className="flex min-h-16 items-center gap-2.5 py-2.5 sm:gap-4 sm:py-3">
-                  {item.kind === "task" ? <Checkbox className="size-5 rounded-full" aria-label={item.title} checked={complete} onCheckedChange={(checked) => onChange((current) => setTaskStatus(current, item.id, checked ? "completed" : "planned"))} />
-                    : complete ? <Check aria-label="Completed" className="size-5 shrink-0 text-success" /> : <CalendarDays aria-hidden className="size-5 shrink-0 text-muted-foreground" />}
-                  <div className="min-w-0 flex-1">
-                    <p className={cn("text-sm font-medium wrap-anywhere sm:text-[0.9375rem]", complete && "text-muted-foreground line-through")}>{item.title}</p>
-                    <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-                      {item.kind === "task" && item.subject && <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: subjectColor(item.subject) }} />}
-                      <span className="wrap-anywhere">{"startTime" in item && item.startTime ? `${item.startTime} · ` : ""}{detail}</span>
-                    </p>
-                  </div>
-                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums sm:text-sm">{item.minutes ? hours(item.minutes) : ""}</span>
-                  {start ? <Button variant="secondary" size="icon-sm" className="size-9 rounded-md bg-transparent text-muted-foreground hover:bg-accent hover:text-primary" title={action} aria-label={`${action} ${item.title}`} onClick={start}><Play className="size-3.5 fill-current" /></Button>
-                    : item.kind === "task" ? <span aria-hidden className="w-8 pointer-coarse:w-11" />
-                    : <Button variant="ghost" size="icon-sm" className="size-8" aria-label={`Open ${item.title}`} onClick={() => item.kind === "sac" ? onOpenSac(item.id) : item.kind === "logged-exam" ? onOpenAttempt(item.id) : onNavigate("calendar")}><ChevronRight /></Button>}
-                </li>
-              )
-            })}</ul> : <EmptyState icon={ListChecks} title="What will you work on?" description="Add a task, then press play beside it to start studying." action={!sessions.length && !data.attempts.length && !data.learning.tasks.length ? <Button size="sm" variant="outline" onClick={onStartTour}>Take the tour</Button> : undefined} />}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2 sm:px-6">
-              <span className="text-xs text-muted-foreground">{plan.plannedMinutes ? `${hours(plan.plannedMinutes)} planned` : ""}</span>
-              <Button className={link} size="sm" variant="ghost" onClick={() => onNavigate("calendar")}>Calendar<ArrowRight /></Button>
-            </div>
-          </section>
-          <section className={cn(section, "order-3 @3xl:order-none")} aria-labelledby="today-papers">
-            <header className={heading}>
-              <h2 id="today-papers" className="focal-section-title">Recent papers</h2>
-              <Button className={link} size="sm" variant="ghost" onClick={() => onNavigate("exams")}>All papers<ArrowRight /></Button>
-            </header>
-            {papers.length ? <ul className="divide-y px-4 pb-2 sm:px-6">{papers.map(({ attempt, score, delta }) => (
-              <li key={attempt.id}>
-                <button className="focal-row-action flex w-full items-center gap-3 rounded-md py-3 text-left text-sm" onClick={() => onOpenAttempt(attempt.id)}>
-                  <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: subjectColor(attempt.subject) }} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold">{attempt.title || `${attempt.provider} ${attempt.examYear} ${attempt.paper}`}</span>
-                    <span className="block truncate text-xs text-muted-foreground">{attempt.subject} · {parseISO(attempt.completedAt).toLocaleDateString("en-AU", { day: "numeric", month: "short" })}</span>
-                  </span>
-                  <span className="font-semibold tabular-nums">{score}%</span>
-                  <span title="Percentage points since your previous paper in this subject" className="flex w-16 justify-end text-xs text-muted-foreground">{delta == null ? "New" : <Delta value={delta} suffix=" pp" />}</span>
-                </button>
-              </li>
-            ))}</ul> : <EmptyState icon={FileText} title="No marked papers yet" action={<Button size="sm" variant="outline" onClick={() => onNavigate("exams")}>Open Practice</Button>} />}
-          </section>
-        </div>
-        <div className="contents @3xl:grid @3xl:min-w-0 @3xl:grid-cols-1 @3xl:gap-6">
-          <button className={cn(section, "focal-row-action flex items-center gap-3 p-4 text-left sm:p-5")} onClick={onReview}>
-            <span className="grid size-5 shrink-0 place-items-center text-muted-foreground"><Layers aria-hidden className="size-5" /></span>
-            <span className="flex-1 text-sm font-medium">{dueMistakes ? `${count(dueMistakes, "mistake")} to review` : "Reviews complete"}</span>
-            <ArrowRight className="size-4 text-primary" />
-          </button>
-          <section className={cn(section, "order-2 @3xl:order-none")} aria-labelledby="today-week">
-            <header className={heading}>
-              <h2 id="today-week" className="focal-section-title">Last 7 days</h2>
-              <Button className={link} variant="ghost" size="icon-sm" aria-label="View progress" onClick={() => onNavigate("progress")}><ArrowRight /></Button>
-            </header>
-            <div className="px-4 pb-5 sm:px-6">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <strong className="text-2xl font-semibold tracking-tight">{hours(weekMinutes)}</strong>
-                {!!totalStreak && <span className="flex items-center gap-1.5 text-xs font-medium"><Flame className="size-4 fill-orange-200 text-orange-700 dark:fill-orange-900 dark:text-orange-300" />{totalStreak}-day streak</span>}
-              </div>
-              <ol className="mt-4 flex h-28 items-end gap-1 sm:gap-2">
-                {days.map((day, index) => {
-                  const target = targetFor(day.date)
-                  const label = `${day.date.toLocaleDateString(undefined, { weekday: "long" })}: ${hours(day.minutes)}${target ? ` of ${hours(target)} target` : ""}`
-                  return <li key={index} className="flex h-full flex-1 flex-col items-center justify-end gap-2" title={label}>
-                    <span className="sr-only">{label}</span>
-                    <div className="relative flex w-full flex-1 items-end justify-center">
-                      <div className={cn("focal-bar w-2/3 max-w-8 rounded-t-sm", index === 6 ? "bg-primary" : day.minutes ? "bg-foreground/20" : "bg-muted")} style={{ height: `${Math.max(3, (day.minutes / peak) * 95)}%` }} />
-                      {!!target && <span aria-hidden className="absolute -inset-x-1 border-t border-dashed border-muted-foreground/50" style={{ bottom: `${(target / peak) * 95}%` }} />}
-                    </div>
-                    <span aria-hidden className={cn("text-xs text-muted-foreground", index === 6 && "font-semibold text-primary")}>{day.date.toLocaleDateString(undefined, { weekday: "short" })}</span>
-                  </li>
-                })}
-              </ol>
-              {!!targetDays.length && <p className="mt-4 text-xs text-muted-foreground">{onTarget} of {targetDays.length} study days on target</p>}
-            </div>
-          </section>
-          <section className={cn(section, "order-1 @3xl:order-none")} aria-labelledby="today-upcoming">
-            <header className={heading}>
-              <h2 id="today-upcoming" className="focal-section-title">Coming up</h2>
-              <Button className={link} variant="ghost" size="icon-sm" aria-label="Open assessments" onClick={() => onNavigate("sacs")}><ArrowRight /></Button>
-            </header>
-            {upcoming.length ? <ul className="divide-y px-4 pb-2 sm:px-6">{upcoming.map((item) => {
-              const away = daysUntil(item.date, today)
-              const date = parseISO(item.date)
-              return <li key={`${item.kind}:${item.id}`}>
-                <button className="focal-row-action flex w-full items-center gap-3 rounded-md py-3 text-left text-sm" onClick={() => item.kind === "SAC" ? onOpenSac(item.id) : onNavigate("exams")}>
-                  <time dateTime={item.date} className="flex size-11 shrink-0 flex-col items-center justify-center rounded-md bg-muted text-base leading-5 font-semibold"><span className="text-[0.625rem] leading-4 text-muted-foreground ">{date.toLocaleDateString("en-AU", { month: "short" })}</span>{date.getDate()}</time>
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-semibold wrap-anywhere">{item.label}</span>
-                    <span className="text-xs text-muted-foreground">{item.subject} · {item.kind}</span>
-                  </span>
-                  <span className={cn("shrink-0 text-xs text-muted-foreground", away <= 3 && "font-semibold text-warning")}>{away === 0 ? "Today" : away === 1 ? "Tomorrow" : `${away} days`}</span>
-                </button>
-              </li>
-            })}</ul> : <EmptyState icon={CalendarDays} title="No upcoming assessments" action={<Button variant="outline" size="sm" onClick={() => onNavigate("sacs")}>Plan a SAC</Button>} />}
-          </section>
-        </div>
-      </div>
+      {split ? <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(18rem,1fr)] items-start gap-6">
+        <div className="grid min-w-0 gap-6">{order.filter((_, index) => index === 0 || index === 3).map(renderPanel)}</div>
+        <div className="grid min-w-0 gap-6">{order.filter((_, index) => index !== 0 && index !== 3).map(renderPanel)}</div>
+      </div> : order.map(renderPanel)}
       <Dialog open={adding} onOpenChange={setAdding}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader><DialogTitle>Add a task for today</DialogTitle></DialogHeader>
@@ -309,10 +339,11 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
             const task = { title, subject: typeof subject === "string" ? subject : undefined, minutes: Number(form.get("minutes")), date: today }
             onChange((current) => addTask(current, task))
             setAdding(false)
+            toast.success("Added to Today", { action: { label: "Start", onClick: () => onStartFocus(task.subject, task.title.trim()) } })
           }}>
             <Label className="grid gap-2">Task<Input autoFocus name="title" required pattern=".*\S.*" maxLength={200} placeholder="e.g. Review 5 chemistry questions" /></Label>
             {subjects.length > 0 && <Label className="grid gap-2">Subject
-              <NativeSelect name="subject" className="w-full"><option value="">No subject</option>{subjects.map((subject) => <option key={subject}>{subject}</option>)}</NativeSelect>
+              <NativeSelect name="subject" defaultValue={subjects.length === 1 ? subjects[0] : ""} className="w-full"><option value="">No subject</option>{subjects.map((subject) => <option key={subject}>{subject}</option>)}</NativeSelect>
             </Label>}
             <Label className="grid gap-2">Minutes<Input name="minutes" type="number" inputMode="numeric" required min={5} max={360} defaultValue={30} /></Label>
             <Button type="submit">Add task</Button>

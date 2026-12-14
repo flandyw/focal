@@ -1,3 +1,4 @@
+import { formatStudyMinutes } from "../../lib/utils"
 import { useEffect, useMemo, useRef, useState, useCallback } from "react"
 import type { FocusEvent, KeyboardEvent, MouseEvent } from "react"
 import { createPortal } from "react-dom"
@@ -16,23 +17,10 @@ interface ConsistencyHeatmapProps {
 
 const dayLabels = ["Mon", "", "Wed", "", "Fri", "", "Sun"]
 
-function formatMinutes(minutes: number) {
-  if (minutes === 0) return "No study"
-  if (minutes < 60) return `${minutes}m`
-  const h = Math.floor(minutes / 60)
-  const m = minutes % 60
-  return m > 0 ? `${h}h ${m}m` : `${h}h`
-}
-
 function formatStreak(days: number) {
   if (days === 0) return "0d"
   if (days === 1) return "1d"
   return `${days}d`
-}
-
-function formatTotalMinutes(m: number) {
-  if (m < 60) return `${m}m`
-  return `${Math.floor(m / 60)}h`
 }
 
 export function ConsistencyHeatmap({ days, stats, streakLabel }: ConsistencyHeatmapProps) {
@@ -280,7 +268,7 @@ export function ConsistencyHeatmap({ days, stats, streakLabel }: ConsistencyHeat
                     const isFocused =
                       focus?.weekIdx === wi && focus?.dayIdx === di
                     const date = new Date(day.date + "T00:00:00")
-                    const ariaLabel = `${format(date, "EEEE, MMMM d")}: ${formatMinutes(day.minutes)}`
+                    const ariaLabel = `${format(date, "EEEE, MMMM d")}: ${formatStudyMinutes(day.minutes)}`
                     return (
                       <div
                         key={di}
@@ -333,17 +321,13 @@ export function ConsistencyHeatmap({ days, stats, streakLabel }: ConsistencyHeat
         </div>
         <div className="rounded-xl border border-border/60 bg-background/30 px-3 py-2">
           <div className="text-sm font-semibold tabular-nums">
-            {stats.totalMinutes < 60
-              ? `${stats.totalMinutes}m`
-              : `${Math.floor(stats.totalMinutes / 60)}h${stats.totalMinutes % 60 && stats.totalMinutes < 6000 ? ` ${stats.totalMinutes % 60}m` : ""}`}
+            {formatStudyMinutes(stats.totalMinutes)}
           </div>
           <div className="text-micro text-muted-foreground">Total time</div>
         </div>
         <div className="rounded-xl border border-border/60 bg-background/30 px-3 py-2">
           <div className="text-sm font-semibold tabular-nums">
-            {stats.averageMinutesPerDay < 60
-              ? `${stats.averageMinutesPerDay}m`
-              : `${Math.floor(stats.averageMinutesPerDay / 60)}h${stats.averageMinutesPerDay % 60 ? ` ${stats.averageMinutesPerDay % 60}m` : ""}`}
+            {formatStudyMinutes(stats.averageMinutesPerDay)}
           </div>
           <div className="text-micro text-muted-foreground">Avg per day</div>
         </div>
@@ -359,8 +343,8 @@ export function ConsistencyHeatmap({ days, stats, streakLabel }: ConsistencyHeat
         Study consistency over {days.length} day{days.length === 1 ? "" : "s"}.
         {streakLabel} {formatStreak(stats.currentStreak)}, longest streak{" "}
         {formatStreak(stats.longestStreak)}, {stats.totalStudyDays} study day
-        {stats.totalStudyDays === 1 ? "" : "s"}, {formatTotalMinutes(stats.totalMinutes)}{" "}
-        total. Average {stats.averageMinutesPerDay} minutes per day.
+        {stats.totalStudyDays === 1 ? "" : "s"}, {formatStudyMinutes(stats.totalMinutes)}{" "}
+        total. Average {formatStudyMinutes(stats.averageMinutesPerDay)} per day.
       </p>
 
       {createPortal(
@@ -396,7 +380,7 @@ export function ConsistencyHeatmap({ days, stats, streakLabel }: ConsistencyHeat
                 )}
               </div>
               <div className="text-micro text-muted-foreground">
-                {formatMinutes(tooltipDay.minutes)}
+                {formatStudyMinutes(tooltipDay.minutes)}
               </div>
             </motion.div>
           )}

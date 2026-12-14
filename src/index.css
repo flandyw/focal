@@ -381,8 +381,7 @@ button:not(:disabled), [role="tab"], [role="menuitem"] { transition-property: co
 }
 
 @media (max-width: 639px) {
-  /* Only icon-bearing outline actions collapse. Their label stays in the DOM as the accessible name. */
-  [data-tour="page-actions"] > [data-variant="outline"]:has(> svg) { flex: none; width: 2.75rem; padding: 0; gap: 0; font-size: 0; }
+  [data-tour="page-actions"] > button { max-width: 100%; height: auto; white-space: normal; }
   [data-tour="page-actions"] > [data-variant="ghost"] { flex: none; }
   .mobile-app-header {
     height: calc(2.75rem + env(safe-area-inset-top));
@@ -395,6 +394,7 @@ button:not(:disabled), [role="tab"], [role="menuitem"] { transition-property: co
   :root:not([data-desktop], [data-keyboard]) { --mobile-tabbar: calc(2.75rem + 1px); }
   .mobile-tabbar > div { height: 2.75rem; }
   .mobile-tabbar button { height: 2.75rem; flex-direction: row; gap: .4rem; }
+  .mobile-tabbar button > span > span { left: auto; right: 55%; }
   #main-content:not([data-view="chat"]) { padding-top: 0.25rem; }
 }
 
@@ -521,6 +521,7 @@ html[data-desktop] #main-content {
   scroll-padding-block: 10rem 2rem;
 }
 /* Chat's message list owns scrolling; the composer and conversation header stay put. */
+html[data-desktop] #main-content:has(#review-round) { scroll-padding-top: 1rem; }
 html[data-desktop] #main-content[data-view="chat"] { overflow: hidden; }
 html[data-desktop] [data-slot="page-header"] {
   position: sticky;

@@ -41,7 +41,7 @@ export type VcaaExplorerPreset = {
   score: number
 }
 
-export function VcaaExplorer({ references, attempts, preferredSubjects, studies = [], initialSelection, onOpenLibrary, onStart }: { references: AssessmentReference[]; attempts: ExamAttempt[]; preferredSubjects: string[]; studies?: VcaaStudyResources[]; initialSelection?: VcaaExplorerPreset | null; onOpenLibrary?: () => void; onStart?: (preset: ExamTimerPreset) => void }) {
+export function VcaaExplorer({ references, attempts, preferredSubjects, studies = [], initialSelection, onOpenLibrary, onStart }: { references: AssessmentReference[]; attempts: ExamAttempt[]; preferredSubjects: string[]; studies?: VcaaStudyResources[]; initialSelection?: VcaaExplorerPreset | null; onOpenLibrary?: (subject: string) => void; onStart?: (preset: ExamTimerPreset) => void }) {
   const scoredAttempts = attempts.filter((attempt) => Number.isFinite(attempt.rawScore) && Number.isFinite(attempt.rawMax) && attempt.rawMax > 0)
     .toSorted((a, b) => b.completedAt.localeCompare(a.completedAt))
   const subjects = useMemo(
@@ -72,6 +72,7 @@ export function VcaaExplorer({ references, attempts, preferredSubjects, studies 
     ? (latestAttempt.rawScore / latestAttempt.rawMax) * 100
     : 75
   const [score, setScore] = useState(() => Math.min(100, Math.max(0, initialScore || 0)))
+  const [example, setExample] = useState(!initialSelection && !latestAttempt)
   const [scoreText, setScoreText] = useState(() => String(score))
   const scoreInvalid = scoreText.trim() === "" || !(Number(scoreText) >= 0 && Number(scoreText) <= 100)
   const matchingReferences = useMemo(() => subjectReferences.filter(
@@ -117,13 +118,13 @@ export function VcaaExplorer({ references, attempts, preferredSubjects, studies 
   return (
     <div className="grid gap-5">
       <PageHeader title="Benchmarks" description="Compare a mark with official VCAA grade distributions">
-        {onOpenLibrary ? <Button variant="outline" onClick={onOpenLibrary}>Paper library</Button> : null}
+        {onOpenLibrary ? <Button variant="outline" onClick={() => onOpenLibrary(subject)}>Paper library</Button> : null}
       </PageHeader>
 
       <Card className="min-w-0 border-border bg-card">
         <CardContent className="grid grid-cols-2 items-start gap-4 md:grid-cols-3">
           <div className="col-span-2 grid min-w-0 gap-2 md:col-span-1">
-            <Label htmlFor="vcaa-subject">Subject</Label>
+            <Label htmlFor="vcaa-subject">Benchmark subject</Label>
             <SubjectCombobox subjects={subjects} preferredSubjects={preferredSubjects} value={subject} onValueChange={(value) => { setSubject(value); setPaper("") }} id="vcaa-subject" className="w-full" placeholder="Search VCAA subjects" />
           </div>
           <div className="grid min-w-0 gap-2">
@@ -143,9 +144,10 @@ export function VcaaExplorer({ references, attempts, preferredSubjects, studies 
             )}
           </div>
           <div className="grid min-w-0 gap-2">
-            <Label htmlFor="vcaa-score">Your score (%)</Label>
+            <Label htmlFor="vcaa-score">{example ? "Example score (%)" : "Score to compare (%)"}</Label>
             <Input id="vcaa-score" type="number" min={0} max={100} step="any" value={scoreText} aria-invalid={scoreInvalid || undefined} aria-describedby={scoreInvalid ? "vcaa-score-error" : undefined} onChange={(event) => {
               const next = event.currentTarget.value
+              setExample(false)
               setScoreText(next)
               const value = Number(next)
               if (next.trim() !== "" && value >= 0 && value <= 100) setScore(value)
@@ -174,7 +176,7 @@ export function VcaaExplorer({ references, attempts, preferredSubjects, studies 
                 <YAxis domain={[0, 100]} width={42} tick={{ fill: "var(--muted-foreground)" }} tickLine={false} axisLine={false} tickFormatter={(value) => `${value}%`} />
                 <ChartTooltip filterNull={false} content={<ChartTooltipContent formatter={(value, name) => <div className="flex flex-1 items-center justify-between gap-4"><span className="text-muted-foreground">{chartConfig[name as keyof typeof chartConfig]?.label}</span><span className="font-medium tabular-nums">{formatPercent(value == null ? null : Number(value))}</span></div>} />} />
                 <ChartLegend content={<ChartLegendContent />} />
-                <ReferenceLine y={score} stroke="var(--foreground)" strokeDasharray="4 4" label={{ value: `You ${score.toFixed(1)}%`, position: "insideTopRight", fontSize: 11, fill: "var(--foreground)" }} />
+                <ReferenceLine y={score} stroke="var(--foreground)" strokeDasharray="4 4" label={{ value: `${example ? "Example" : "Score"} ${score.toFixed(1)}%`, position: "insideTopRight", fontSize: 11, fill: "var(--foreground)" }} />
                 <Line type="monotone" dataKey="aPlusCutoffPercentage" stroke="var(--color-aPlusCutoffPercentage)" strokeWidth={2} connectNulls isAnimationActive={false} />
                 <Line type="monotone" dataKey="meanPercentage" stroke="var(--color-meanPercentage)" strokeWidth={2} isAnimationActive={false} />
                 <Line type="monotone" dataKey="medianPercentage" stroke="var(--color-medianPercentage)" strokeWidth={2} strokeDasharray="5 3" isAnimationActive={false} />
@@ -260,7 +262,7 @@ export function VcaaExplorer({ references, attempts, preferredSubjects, studies 
               <TableHeader><TableRow><TableHead>Grade</TableHead><TableHead className="text-right">Mark range</TableHead><TableHead className="text-right">Cohort share</TableHead></TableRow></TableHeader>
               <TableBody>{bandReference.gradeBands.toReversed().map((band) => (
                 <TableRow key={band.grade}>
-                  <TableCell className="font-medium">{band.grade}{band.grade === estimatedGrade ? <Badge variant="secondary" className="ml-2">Your estimate</Badge> : null}</TableCell>
+                  <TableCell className="font-medium">{band.grade}{band.grade === estimatedGrade ? <Badge variant="secondary" className="ml-2">{example ? "Example estimate" : "Your estimate"}</Badge> : null}</TableCell>
                   <TableCell className="text-right tabular-nums">{band.minScore === null || band.maxScore === null ? "—" : `${band.minScore}–${band.maxScore}`}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatPercent(band.percentage)}</TableCell>
                 </TableRow>

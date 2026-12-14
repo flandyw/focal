@@ -11,11 +11,11 @@ import { Tabs, TabsList, TabsTrigger } from "./ui/tabs"
 import { Textarea } from "./ui/textarea"
 import template from "../lib/worksheet-template.tex?raw"
 import type { CurriculumArea, StoplightRating } from "../lib/learning-workspace"
-import { buildRevisionPrompt, groupBy, itemGroup, parseRatingsResponse, type ItemEvidence } from "../lib/stoplight"
+import { NativeSelect, NativeSelectOption } from "./ui/native-select"
+import { RATINGS, buildRevisionPrompt, groupBy, itemGroup, parseRatingsResponse, type ItemEvidence } from "../lib/stoplight"
 import { Checkbox } from "./ui/checkbox"
 import { Label } from "./ui/label"
 
-/** Chatbot round trip: copy a tutoring prompt for the subject's checklist, revise, paste the suggested ratings back. */
 export function StoplightReviseDialog({ open, subject, items, evidence, onOpenChange, onApply }: {
   open: boolean
   subject: string
@@ -30,7 +30,10 @@ export function StoplightReviseDialog({ open, subject, items, evidence, onOpenCh
   const [copied, setCopied] = useState(false)
   const copiedTimer = useRef<number | null>(null)
   const [manualPrompt, setManualPrompt] = useState<string | null>(null)
-  const [worksheet, setWorksheet] = useState(false)
+  const [mode, setMode] = useState("self")
+  const [skillId, setSkillId] = useState("")
+  const current = items.find((item) => item.id === skillId) ?? items.find((item) => !item.rating) ?? items.find((item) => item.rating === "red") ?? items[0]
+  const worksheet = mode === "worksheet"
   const [skipped, setSkipped] = useState<Set<string>>(new Set())
   const [promptItems, setPromptItems] = useState<CurriculumArea[] | null>(null)
   const [confirmingClose, setConfirmingClose] = useState(false)
@@ -96,13 +99,33 @@ export function StoplightReviseDialog({ open, subject, items, evidence, onOpenCh
     <Dialog open={open} onOpenChange={(next) => { if (!next) close(); else onOpenChange(true) }}>
       <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg lg:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Revise {subject} with a chatbot</DialogTitle>
-          <DialogDescription>Quiz in chat, or get a printable XeLaTeX worksheet and upload it back to be marked. Either way the chatbot suggests a red, amber or green rating for each item it tested.</DialogDescription>
+          <DialogTitle>Revise {subject}</DialogTitle>
+          <DialogDescription>{mode === "self" ? "Try the check without notes, then save your rating." : "Copy a prompt to your chatbot, then bring its suggested ratings back here."}</DialogDescription>
         </DialogHeader>
         <FieldGroup>
-          <Tabs value={worksheet ? "worksheet" : "chat"} onValueChange={(value) => { setWorksheet(value === "worksheet"); invalidatePrompt() }}>
-            <TabsList><TabsTrigger disabled={copying || !!text.trim()} value="chat">Quiz in chat</TabsTrigger><TabsTrigger disabled={copying || !!text.trim()} value="worksheet">Worksheet</TabsTrigger></TabsList>
+          <Tabs value={mode} onValueChange={(value) => { setMode(String(value)); invalidatePrompt(); setSaveError(null) }}>
+            <TabsList className="flex-wrap overflow-visible">
+              <TabsTrigger disabled={copying || !!text.trim()} value="self">Self-check</TabsTrigger>
+              <TabsTrigger disabled={copying || !!text.trim()} value="chat">Quiz in chat</TabsTrigger>
+              <TabsTrigger disabled={copying || !!text.trim()} value="worksheet">Worksheet</TabsTrigger>
+            </TabsList>
           </Tabs>
+          {mode === "self" ? current && <div className="grid min-w-0 gap-4">
+            <Label htmlFor="self-check-skill">Skill</Label>
+            <NativeSelect id="self-check-skill" className="w-full min-w-0" value={current.id} onChange={(event) => setSkillId(event.target.value)}>
+              {items.map((item) => <NativeSelectOption key={item.id} value={item.id}>{itemGroup(item)} · {item.name}</NativeSelectOption>)}
+            </NativeSelect>
+            <div className="grid gap-2 rounded-lg border p-4 wrap-anywhere">
+              <strong>{current.name}</strong>
+              <p>{current.check || "Explain this skill in your own words and give an example without looking it up."}</p>
+            </div>
+            <p className="text-sm font-medium">Save your rating</p>
+            {RATINGS.map(({ id, label, meaning }) => <Button key={id} variant="outline" aria-pressed={current.rating === id} className="h-auto justify-start py-2 text-left whitespace-normal aria-pressed:bg-accent" onClick={() => {
+              try { onApply(new Map([[current.id, id]])); onOpenChange(false) }
+              catch (failure) { setSaveError(failure instanceof Error ? failure.message : "Could not save the rating.") }
+            }}><strong>{label}</strong><span className="text-muted-foreground">{meaning}</span></Button>)}
+            <FieldError>{saveError}</FieldError>
+          </div> : <>
           <Field>
             <FieldLabel>1. Choose what to revise</FieldLabel>
             <ul className="divide-y rounded-lg border" aria-label="Groups to include">
@@ -134,10 +157,11 @@ export function StoplightReviseDialog({ open, subject, items, evidence, onOpenCh
               value={text} onChange={(event) => { setText(event.target.value); setError(null); setSaveError(null) }} aria-invalid={error ? true : undefined} aria-describedby={error ? "stoplight-revise-json-error" : undefined} />
             {error ? <FieldError id="stoplight-revise-json-error">{error}</FieldError> : saveError ? <FieldError>{saveError}</FieldError> : <FieldDescription>Only the items it rated change. Clear this reply before changing the mode or groups, or copying another prompt.</FieldDescription>}
           </Field>
+          </>}
         </FieldGroup>
         <DialogFooter>
           <Button type="button" variant="outline" disabled={copying} onClick={close}>Cancel</Button>
-          <Button type="button" disabled={copying || !text.trim() || !(promptItems ?? selected).length} onClick={apply}><Check />Apply ratings</Button>
+          {mode !== "self" && <Button type="button" disabled={copying || !text.trim() || !(promptItems ?? selected).length} onClick={apply}><Check />Apply ratings</Button>}
         </DialogFooter>
       </DialogContent>
       <DiscardChangesDialog open={confirmingClose} onKeep={() => setConfirmingClose(false)} onDiscard={() => { setConfirmingClose(false); setText(""); setError(null); setSaveError(null); onOpenChange(false) }} />

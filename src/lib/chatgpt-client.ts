@@ -64,13 +64,14 @@ const listeners = new Set<() => void>()
 const set = (next: Partial<Store>) => { store = { ...store, ...next }; listeners.forEach((listener) => listener()) }
 
 async function refresh() {
+  set({ unavailable: false, error: null })
   // The desktop sidecar can still be starting when the first view mounts.
   for (let attempt = 0; attempt < 5; attempt += 1) {
     try {
       set({ session: await request<ChatGPTSession>("session"), unavailable: false })
       return
     } catch (error) {
-      if (error instanceof ChatGPTRequestError && error.status !== 404) { set({ error: error.message }); return }
+      if (error instanceof ChatGPTRequestError && error.status !== 404) { set({ error: error.message, unavailable: true }); return }
       await new Promise((resolve) => setTimeout(resolve, 1000))
     }
   }
@@ -102,7 +103,7 @@ export function useChatGPT() {
     sharing: session?.sharing ?? false,
     identity: session?.identity,
     /** Signed in and permitted to spend the user's plan. */
-    isAuthenticated: session?.status === "connected" && session.sharing,
+    isAuthenticated: status === "connected" && Boolean(session?.sharing),
     error: state.error,
     connect, cancel, disconnect, refresh,
   }

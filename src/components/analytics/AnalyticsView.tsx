@@ -1,8 +1,13 @@
+import { formatStudyMinutes } from "../../lib/utils"
+import { useRoutine } from "../../lib/routines"
+import { SavedView } from "../saved-view"
+import { panelKeys, useAppearance } from "../../lib/appearance"
+import { ArrangePanels } from "../layout-controls"
 import { Tabs, TabsList, TabsTrigger } from "../ui/tabs"
 import { localDate } from "../../lib/local-date"
 import { toast } from "sonner"
 import { sameStudySubject, studySubjectId, studySubjectOptions } from "../../lib/studySubjects"
-import { useState, useMemo, useCallback, memo } from"react"
+import { Fragment, useState, useMemo, useCallback, memo } from"react"
 import type { ReactNode } from"react"
 import { motion, AnimatePresence, useReducedMotion } from"framer-motion"
 import { Button } from "../ui/button"
@@ -69,19 +74,6 @@ const RANGE_OPTIONS: { value: AnalyticsRange; label: string }[] = [
  { value: 365, label:"Year" },
  { value: 0, label:"All" },
 ]
-
-function formatMinutesShort(m: number) {
- if (m < 60) return `${m}m`
- return `${Math.round((m / 60) * 10) / 10}h`
-}
-
-function formatMinutesLong(m: number) {
- if (m === 0) return"0m"
- if (m < 60) return `${m}m`
- const h = Math.floor(m / 60)
- const rem = m % 60
- return rem > 0 ? `${h}h ${rem}m` : `${h}h`
-}
 
 function formatDay(date: string) {
  return new Date(`${date}T00:00:00`).toLocaleDateString("en-AU", {
@@ -187,8 +179,8 @@ function exportAnalyticsCsv(points: StudyTimePoint[], range: AnalyticsDays, peri
  rows.push([
  point.date,
  csvCell(subject),
- point.minutes,
- Math.round((point.minutes / 60) * 100) / 100,
+ Number(point.minutes.toFixed(4)),
+ Number((point.minutes / 60).toFixed(6)),
  ].join(","))
  }
  const blob = new Blob(["\uFEFF", rows.join("\n")], { type:"text/csv;charset=utf-8" })
@@ -210,12 +202,14 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  weeklyReview,
 }: AnalyticsViewProps) {
  const reduceMotion = useReducedMotion() === true
- const [section, setSection] = useState(attempts.length ? "results" : "habits")
+ const appearance = useAppearance()
+ const saved = useRoutine("progress")
+ const [section, setSection] = useState<string>(saved?.section ?? (attempts.length ? "results" : "habits"))
  const completedSubject = !isCurrentSubject({ completedSubjects }, subject)
- const [range, setRange] = useState<AnalyticsRange>(completedSubject ? 0 : 30)
+ const [range, setRange] = useState<AnalyticsRange>(saved?.range ?? (completedSubject ? 0 : 30))
  // null is the live rolling view. The period is derived from the ticking clock, so a picked current
  // week/month keeps growing until it ends, then stays as that complete period.
- const [picked, setPicked] = useState<PickedDay | null>(null)
+ const [picked, setPicked] = useState<PickedDay | null>(saved?.picked ?? null)
  const tickingNow = useTickingNow()
  const now = tickingNow.getTime()
  const today = localDate(tickingNow)
@@ -227,7 +221,7 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  const isLive = localDate(new Date(periodEnd)) === today
  const unit = PERIOD_UNIT[range]
  const stepUnit = period && picked?.calendar && unit || `${range} days`
- const [selectedSubjects, setSelectedSubjects] = useState<Set<string> | null>(null)
+ const [selectedSubjects, setSelectedSubjects] = useState<Set<string> | null>(() => saved?.selected?.length ? new Set(saved.selected) : null)
 
  const data = useMemo(
  () => getAnalyticsData(sessions, projects, periodDays, periodEnd, today),
@@ -321,7 +315,7 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  const filteredDailyAverage = useMemo(
  () =>
  filteredConsistency.days.length > 0
- ? Math.round(filteredTotalMinutes / filteredConsistency.days.length)
+ ? filteredTotalMinutes / filteredConsistency.days.length
  : 0,
  [filteredTotalMinutes, filteredConsistency.days.length],
  )
@@ -367,13 +361,100 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  <div className="h-full">
  <div className="space-y-8">
  <PageHeader title="Progress" />
- {weeklyReview}
  <div className="h-72 rounded-lg border"><EmptyAnalytics onNewSession={onNewSession} onLogExam={onLogExam} /></div>
  </div>
  </div>
  )
  }
 
+ const charts = {
+   coverage: coverage.length > 0 && (
+ <div className="min-[900px]:col-span-2"><Panel title="Study coverage" id="study-coverage" flush>
+   <p className="px-4 py-3 text-sm text-muted-foreground sm:px-5">
+     <span className="font-medium text-foreground">{coverage.filter(({ minutes }) => minutes > 0).length} of {coverage.length}</span> subjects studied in this period.
+   </p>
+   <ul className="divide-y border-t">
+     {coverage.map(({ id, name, minutes }) => (
+       <li key={id} className="flex items-baseline justify-between gap-3 px-4 py-2 text-sm sm:px-5">
+         <span className="min-w-0 break-words">{name}</span>
+         <span className="shrink-0 tabular-nums text-muted-foreground">{minutes > 0 ? formatStudyMinutes(minutes) : "No study logged"}</span>
+       </li>
+     ))}
+   </ul>
+ </Panel></div>
+ ),
+   exams: (
+ <motion.div variants={staggerItem} className="min-[900px]:col-span-2">
+ <ExamPerformanceChart attempts={filteredAttempts} range={periodDays} periodEnd={periodEnd} onLogExam={onLogExam} />
+ </motion.div>
+   ),
+   monthly: (
+ <motion.div variants={staggerItem} className="min-[900px]:col-span-2">
+ <MonthlyTrends points={monthlyPoints} attempts={filteredAttempts} periodEnd={periodEnd} />
+ </motion.div>
+   ),
+   trend: (
+ <motion.div
+ variants={staggerItem}
+ className="relative min-[900px]:col-span-2"
+ >
+ <StudyTimeTrendChart data={filteredTimeTrends} days={filteredConsistency.days} />
+ </motion.div>
+   ),
+   weekday: (
+ <motion.div variants={staggerItem} className="relative">
+ <WeekdayStudyChart days={filteredConsistency.days} />
+ </motion.div>
+   ),
+   breakdown: (
+ <motion.div variants={staggerItem} className="relative">
+ <SubjectBreakdownChart data={filteredBreakdown} />
+ </motion.div>
+   ),
+   completion: (
+ <motion.div variants={staggerItem} className="relative">
+ <SubjectCompletionChart data={filteredCompletion} />
+ </motion.div>
+   ),
+   hours: (
+ <motion.div
+ variants={staggerItem}
+ className="relative"
+ >
+ <TimeOfDayChart data={filteredTimeOfDay} />
+ </motion.div>
+   ),
+   efficiency: (
+ <motion.div variants={staggerItem} className="relative">
+ <EfficiencyChart data={filteredEfficiency} />
+ </motion.div>
+   ),
+   highlights: (
+ <motion.div variants={staggerItem} className="relative">
+ <AnalyticsHighlights {...highlights} />
+ </motion.div>
+   ),
+   consistency: (
+ <motion.div
+ variants={staggerItem}
+ className="relative min-[900px]:col-span-2"
+ >
+ <ConsistencyHeatmap
+ days={filteredConsistency.days}
+ stats={filteredConsistency.stats}
+ streakLabel={isLive ? "Study session streak" : "Study session streak at period end"}
+ />
+ </motion.div>
+   ),
+ }
+ const hasStudy = filteredTotalMinutes > 0
+ const chartGroup = section === "results" ? "results" : "habits"
+ const chartIds = chartGroup === "results" ? panelKeys("results", appearance) : panelKeys("habits", appearance).filter((id) => {
+   if (id === "coverage") return coverage.length > 0
+   if (id === "completion") return filteredCompletion.length > 0
+   if (id === "efficiency") return filteredEfficiency.length > 0
+   return hasStudy
+ })
  return (
  <div className="h-full">
  <motion.div
@@ -392,6 +473,10 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  <motion.div variants={staggerItem}>
  <PageHeader title="Progress">
 <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 max-sm:w-full">
+ {!firstUse && <><ArrangePanels group={chartGroup} />
+ <SavedView options={{ kind: "progress", subject: subject ?? "all", section: chartGroup, range, picked, selected: selectedSubjects ? [...selectedSubjects] : null }}
+   summary={[chartGroup === "results" ? "Exam results" : "Study habits", picked ? formatPeriod(periodDays, periodEnd) : range === 0 ? "All time" : `Rolling ${range} days`, selectedSubjects && [...selectedSubjects].map((id) => id === "_unassigned" ? "Unassigned" : getSubjectById(id)?.name ?? id).join(", ")].filter(Boolean).join(" · ")} />
+ </>}
  <Button
  type="button"
  size="sm"
@@ -402,7 +487,7 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  <Download /><span className="max-sm:sr-only">Export study CSV</span>
  </Button>
  {range !== 0 && (
-<div className="flex min-w-0 max-w-full items-center justify-between gap-1 max-sm:flex-1">
+<div className="flex min-w-0 max-w-full flex-wrap items-center justify-between gap-1 max-sm:w-full">
  <Button type="button" size="icon-sm" variant="outline" onClick={() => pick(stepPicked(range, period && picked, today, -1))} aria-label={`Previous ${stepUnit}`}><ChevronLeft /></Button>
 <span className="min-w-0 px-1 text-center text-xs tabular-nums text-muted-foreground">{formatPeriod(periodDays, periodEnd)}</span>
  <Label className="relative size-7 shrink-0 cursor-pointer justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-within:bg-muted focus-within:text-foreground focus-within:ring-[3px] focus-within:ring-ring/50" title={`Pick a ${unit ?? "period end date"}`}>
@@ -425,20 +510,20 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  </div>
  </PageHeader>
  </motion.div>
- <motion.div variants={staggerItem}>
+ {hasStudy && <motion.div variants={staggerItem}>
  <KpiStrip
  totalMinutes={filteredTotalMinutes}
  dailyAverage={filteredDailyAverage}
  daysStudied={filteredConsistency.stats.totalStudyDays}
  totalDays={filteredConsistency.days.length}
  currentStreak={filteredConsistency.stats.currentStreak}
- streakLabel={isLive ? "Current streak" : "Streak at period end"}
+ streakLabel={isLive ? "Study session streak" : "Study session streak at period end"}
  longestStreak={filteredConsistency.stats.longestStreak}
  comparison={periodComparison}
  range={periodDays}
  filterActive={isFilterActive}
  />
- </motion.div>
+ </motion.div>}
 
  {/* Subject filter chips */}
  {!subject && allSubjectIds.length > 0 && (
@@ -455,7 +540,7 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  )}
 
  <div className="grid min-w-0 gap-4">
- {!completedSubject && weeklyReview}
+ {!firstUse && !completedSubject && weeklyReview}
  {!firstUse && <Tabs value={section} onValueChange={setSection}>
    <TabsList aria-label="Progress charts" className="max-sm:w-full max-sm:[&>button]:flex-1">
      <TabsTrigger value="results">Exam results</TabsTrigger>
@@ -483,69 +568,9 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  animate={reduceMotion ? undefined :"animate"}
  className="grid min-w-0 grid-cols-1 gap-5 min-[900px]:grid-cols-2 [&>div]:min-w-0"
  >
- {section==="results" ? <>
- <motion.div variants={staggerItem} className="min-[900px]:col-span-2">
- <ExamPerformanceChart attempts={filteredAttempts} range={periodDays} periodEnd={periodEnd} onLogExam={onLogExam} />
- </motion.div>
- <motion.div variants={staggerItem} className="min-[900px]:col-span-2">
- <MonthlyTrends points={monthlyPoints} attempts={filteredAttempts} periodEnd={periodEnd} />
- </motion.div>
- </> : <>
- {coverage.length > 0 && (
- <div className="min-[900px]:col-span-2"><Panel title="Study coverage" id="study-coverage" flush>
-   <p className="px-4 py-3 text-sm text-muted-foreground sm:px-5">
-     <span className="font-medium text-foreground">{coverage.filter(({ minutes }) => minutes > 0).length} of {coverage.length}</span> subjects studied in this period.
-   </p>
-   <ul className="divide-y border-t">
-     {coverage.map(({ id, name, minutes }) => (
-       <li key={id} className="flex items-baseline justify-between gap-3 px-4 py-2 text-sm sm:px-5">
-         <span className="min-w-0 break-words">{name}</span>
-         <span className="shrink-0 tabular-nums text-muted-foreground">{minutes > 0 ? formatMinutesLong(minutes) : "No study logged"}</span>
-       </li>
-     ))}
-   </ul>
- </Panel></div>
- )}
-
- {data.hasData && (filteredConsistency.stats.totalMinutes > 0 || filteredCompletion.length > 0) ? <>
- <motion.div
- variants={staggerItem}
- className="relative min-[900px]:col-span-2"
- >
- <StudyTimeTrendChart data={filteredTimeTrends} days={filteredConsistency.days} />
- </motion.div>
- <motion.div variants={staggerItem} className="relative">
- <WeekdayStudyChart days={filteredConsistency.days} />
- </motion.div>
- <motion.div variants={staggerItem} className="relative">
- <SubjectBreakdownChart data={filteredBreakdown} />
- </motion.div>
- <motion.div variants={staggerItem} className="relative">
- <SubjectCompletionChart data={filteredCompletion} />
- </motion.div>
- <motion.div
- variants={staggerItem}
- className="relative"
- >
- <TimeOfDayChart data={filteredTimeOfDay} />
- </motion.div>
- <motion.div variants={staggerItem} className="relative">
- <EfficiencyChart data={filteredEfficiency} />
- </motion.div>
- <motion.div variants={staggerItem} className="relative">
- <AnalyticsHighlights {...highlights} />
- </motion.div>
- <motion.div
- variants={staggerItem}
- className="relative min-[900px]:col-span-2"
- >
- <ConsistencyHeatmap
- days={filteredConsistency.days}
- stats={filteredConsistency.stats}
- streakLabel={isLive ? "Current streak" : "Streak at period end"}
- />
- </motion.div>
- </> : <motion.div variants={staggerItem} className="h-full rounded-lg border border-border bg-card p-4 sm:p-5 min-[900px]:col-span-2">
+ {chartIds.map((id) => <Fragment key={id}>{charts[id]}</Fragment>)}
+ {chartGroup === "habits" && hasStudy && !chartIds.length && <p className="text-sm text-muted-foreground">The visible panels have no data for this period. Use Arrange to show other charts.</p>}
+ {chartGroup === "habits" && !hasStudy && ( <motion.div variants={staggerItem} className="h-full rounded-lg border border-border bg-card p-4 sm:p-5 min-[900px]:col-span-2">
  <h2 className="focal-section-title">Study habits</h2>
  {completedSubject && !data.hasData ? <p className="mt-1 text-sm text-muted-foreground">No study sessions recorded for {subject}.</p> : data.hasData
  ? <p className="mt-1 text-sm text-muted-foreground">No study logged {isFilterActive ? "for these subjects " : ""}in this period. Choose another period{subject ? "" : " or subject"} to see time trends, consistency, and your weekly rhythm.</p>
@@ -553,8 +578,7 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  <p className="mt-1 mb-4 text-sm text-muted-foreground">Complete your first study session to see time trends, consistency, and your weekly rhythm.</p>
  <Button size="sm" onClick={onNewSession}>Start study session</Button>
  </>}
- </motion.div>}
- </>}
+ </motion.div>)}
  </motion.div>
  </motion.div>
  </AnimatePresence>
@@ -636,9 +660,9 @@ function KpiStrip({
 }) {
  return (
  <StatGrid>
- <StatTile label="Total time" value={formatMinutesShort(totalMinutes)} hint={formatComparison(comparison, range, filterActive)} />
- <StatTile label="Daily average" value={formatMinutesLong(dailyAverage)} hint={filterActive ? "Filtered subjects" : "Including days off"} />
- <StatTile tone="success" label="Days studied" value={`${daysStudied} / ${totalDays}`} hint="Days with recorded study" />
+ <StatTile label="Total time" value={formatStudyMinutes(totalMinutes)} hint={formatComparison(comparison, range, filterActive)} />
+ <StatTile label="Daily average" value={formatStudyMinutes(dailyAverage)} hint={filterActive ? "Filtered subjects" : "Including days off"} />
+ <StatTile tone="success" label="Days studied" value={`${daysStudied} / ${totalDays}`} hint="Timed and manually logged study" />
  <StatTile tone={currentStreak ? "warning" : "default"} label={streakLabel} value={`${currentStreak}d`} hint={`Best ${longestStreak}d`} />
  </StatGrid>
  )
@@ -658,8 +682,8 @@ function AnalyticsHighlights({
  <section className="h-full rounded-lg border border-border bg-card p-4 sm:p-5">
  <h3 className="focal-section-title">Highlights</h3>
  <div className="mt-3 grid divide-y divide-border/50 border-y border-border/60 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
- <Highlight label="Most productive day" value={bestDay ? formatDay(bestDay.date) : "No study yet"} detail={bestDay ? formatMinutesLong(bestDay.minutes) : undefined} />
- <Highlight label="Peak study hour" value={peakHour ? formatHour(peakHour.hour) : "No pattern yet"} detail={peakHour ? formatMinutesLong(peakHour.minutes) : undefined} />
+ <Highlight label="Most productive day" value={bestDay ? formatDay(bestDay.date) : "No study yet"} detail={bestDay ? formatStudyMinutes(bestDay.minutes) : undefined} />
+ <Highlight label="Peak study hour" value={peakHour ? formatHour(peakHour.hour) : "No pattern yet"} detail={peakHour ? formatStudyMinutes(peakHour.minutes) : undefined} />
  <Highlight label="Most studied subject" value={topSubject?.name ?? (topSubjectId ? "Unassigned" : "No subject yet")} />
  </div>
  </section>

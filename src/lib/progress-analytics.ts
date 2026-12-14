@@ -103,9 +103,7 @@ function getRangeCutoff(range: AnalyticsDays, periodEnd = Date.now()): number {
 
 function splitMinutesAcrossSubjects(minutes: number, subjectIds: string[]): number[] {
   if (subjectIds.length <= 1) return [minutes]
-  const base = Math.floor(minutes / subjectIds.length)
-  const remainder = minutes % subjectIds.length
-  return subjectIds.map((_, index) => base + (index < remainder ? 1 : 0))
+  return subjectIds.map(() => minutes / subjectIds.length)
 }
 
 export function getStudyPeriodComparison(
@@ -169,8 +167,7 @@ function getTimeTrends(completed: SessionAnalytics[]): StudyTimePoint[] {
 
     if (subjectIds.length > 0) {
       subjectIds.forEach((subjectId, index) => {
-        // A short session split across many subjects can leave some with a zero share.
-        if (shares[index] > 0) subjectMap.set(subjectId, (subjectMap.get(subjectId) ?? 0) + shares[index])
+        subjectMap.set(subjectId, (subjectMap.get(subjectId) ?? 0) + shares[index])
       })
     } else {
       subjectMap.set("_unassigned", (subjectMap.get("_unassigned") ?? 0) + minutes)
@@ -304,7 +301,7 @@ function computeStreaks(days: ConsistencyDay[], today: string): ConsistencyStats
     currentIndex--
   }
 
-  const averageMinutesPerDay = days.length > 0 ? Math.round(totalMinutes / days.length) : 0
+  const averageMinutesPerDay = days.length > 0 ? totalMinutes / days.length : 0
 
   return { currentStreak, longestStreak, totalStudyDays, totalMinutes, averageMinutesPerDay }
 }

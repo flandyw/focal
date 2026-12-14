@@ -8,7 +8,10 @@ import { applyAppearance } from './lib/appearance.ts'
 import App from './App.tsx'
 import { registerPwa, watchForUpdates } from './lib/pwa.ts'
 import { isStandalone, trackKeyboard } from './lib/mobile.ts'
+import { legacyAppOwner } from './lib/app-sync'
+import { openWorkspace } from './lib/workspace'
 import { supabase } from './lib/supabase.ts'
+import { capture } from './lib/posthog'
 import { IS_PREVIEW } from './lib/host.ts'
 
 if (import.meta.env.VITE_DESKTOP) document.documentElement.dataset.desktop = ''
@@ -43,6 +46,7 @@ async function start() {
     // The app can handle auth recovery and still launch from cache if the site is unreachable.
   }
   if (Website) {
+    capture("$pageview", "home")
     document.documentElement.dataset.surface = 'paper'
     document.documentElement.dataset.accent = 'blue'
   } else {
@@ -53,6 +57,20 @@ async function start() {
     void registerPwa()
     watchForUpdates()
     trackKeyboard()
+  }
+
+  if (!Website && !IS_PREVIEW) {
+    // Resolve identity before any component can read a snapshot, restore a timer or autosave.
+    const [session, owner] = await Promise.all([
+      supabase?.auth.getSession().then(({ data }) => data.session).catch(() => null),
+      legacyAppOwner().catch(() => "unknown"),
+    ])
+    openWorkspace(session?.user ?? null, owner)
+    // A page frozen in browser history may have missed an account change in another tab.
+    if (supabase) {
+      window.addEventListener("pagehide", (event) => { if (event.persisted) document.body.hidden = true })
+      window.addEventListener("pageshow", (event) => { if (event.persisted) location.reload() })
+    }
   }
 
   // Reach the database a round trip sooner on the first sync after launch.

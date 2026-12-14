@@ -108,7 +108,7 @@ function SacTrend({ records }: { records: SacRecord[] }) {
             <CartesianGrid vertical={false} />
             <XAxis dataKey="timestamp" type="number" domain={([min, max]: readonly [number, number]) => min === max ? [min - 43_200_000, max + 43_200_000] : [min, max]} ticks={points.length > 0 && points[0].timestamp === points.at(-1)?.timestamp ? [points[0].timestamp] : undefined} scale="time" tickLine={false} axisLine={false} minTickGap={32} tickFormatter={(value) => new Date(value).toLocaleDateString("en-AU", { day: "numeric", month: "short" })} />
             <YAxis domain={[0, 100]} tickLine={false} axisLine={false} width={42} tickFormatter={(value) => `${value}%`} />
-            {points.length >= 2 && keys.length === 1 ? <ReferenceLine y={average} stroke="var(--color-subject0)" strokeDasharray="4 4" label={{ value: `Avg ${average.toFixed(0)}%`, position: "insideTopRight", fontSize: 10, fill: "var(--muted-foreground)" }} /> : null}
+            {points.length >= 2 && keys.length === 1 ? <ReferenceLine y={average} stroke="var(--color-subject0)" strokeDasharray="4 4" label={{ value: `Avg ${average.toFixed(1)}%`, position: "insideTopRight", fontSize: 10, fill: "var(--muted-foreground)" }} /> : null}
             <ChartTooltip content={({ active, payload }) => {
               if (!active || !payload?.length) return null
               const point = payload[0].payload as (typeof points)[number]

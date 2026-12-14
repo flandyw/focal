@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { ArrowRight, Compass, Plus, X } from "lucide-react"
+import { ArrowRight, Calculator, Compass, FileText, ListPlus, Plus, Timer, X } from "lucide-react"
 import { subjectColor } from "../lib/studySubjects"
 import { CompletedSubjects, CompletionDialog, type CompletionAction, type SubjectManager } from "./subject-completion"
 import { StudyLandscape } from "./study-landscape"
@@ -7,7 +7,7 @@ import { SubjectCombobox } from "./subject-combobox"
 import { Button } from "./ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./ui/dialog"
 
-export type OnboardingFinish = "today" | "sign-in" | "tour" | null
+export type OnboardingFinish = "task" | "focus" | "library" | "atar" | "sign-in" | "tour" | null
 
 export function OnboardingDialog({ manager, signedIn, canSignIn, onSubjectsChange, onFinish }: {
   manager: SubjectManager
@@ -30,9 +30,18 @@ export function OnboardingDialog({ manager, signedIn, canSignIn, onSubjectsChang
         <DialogHeader className="relative isolate -mx-6 -mt-6 shrink-0 overflow-hidden bg-primary/8 px-6 pt-8 pb-5 text-left">
           <StudyLandscape />
           <DialogTitle className="relative text-xl sm:text-2xl font-semibold tracking-tight">Welcome to Focal</DialogTitle>
-          <DialogDescription className="relative max-w-[60%] text-foreground/85">Plan study sessions and track your VCE marks.</DialogDescription>
+          <DialogDescription className="relative max-w-[60%] text-foreground/85">What would you like to do first?</DialogDescription>
         </DialogHeader>
         <div className="grid min-h-24 gap-3 overflow-y-auto overscroll-contain px-1 py-1 -mx-1">
+          <div className="grid gap-2 min-[400px]:grid-cols-2">
+            <Button className="justify-start" size="lg" onClick={() => onFinish("task")}><ListPlus />Plan today</Button>
+            <Button className="justify-start" variant="outline" size="lg" onClick={() => onFinish("focus")}><Timer />Start a timer</Button>
+            <Button className="justify-start" variant="outline" size="lg" onClick={() => onFinish("library")}><FileText />Find a paper</Button>
+            <Button className="justify-start" variant="outline" size="lg" onClick={() => onFinish("atar")}><Calculator />Estimate ATAR</Button>
+          </div>
+          <details>
+            <summary className="cursor-pointer rounded-md py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring">Set up my subjects {current.length ? `(${current.length})` : "· Optional"}</summary>
+            <div className="grid gap-3 py-2">
           <div>
             <label className="font-semibold" htmlFor="welcome-subject">What are you studying?</label>
             <p className="mt-1 text-muted-foreground">Pick your subjects now or add them later in Settings.</p>
@@ -53,12 +62,14 @@ export function OnboardingDialog({ manager, signedIn, canSignIn, onSubjectsChang
           </ul>}
           <Button variant="outline" onClick={() => setAction({ kind: "add" })}><Plus />Add a completed subject</Button>
           <CompletedSubjects data={data} onAction={setAction} onOpen={(subject) => setAction({ kind: "edit", subject })} />
+            </div>
+          </details>
           {action && <CompletionDialog manager={manager} action={action} onClose={() => setAction(null)} />}
         </div>
         <div className="grid shrink-0 gap-3 border-t pt-4">
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" className="flex-1" onClick={() => onFinish("today")}>Go to Today</Button>
-            <Button className="flex-1" onClick={() => onFinish("tour")}><Compass />Take the tour</Button>
+            <Button variant="ghost" className="flex-1" onClick={() => onFinish(null)}>Explore on my own</Button>
+            <Button variant="ghost" className="flex-1" onClick={() => onFinish("tour")}><Compass />Take the tour</Button>
           </div>
           <p className="text-center text-xs text-muted-foreground">{signedIn ? "Your work syncs across devices." : <>Saved on this device. {canSignIn && <button className="inline-flex items-center gap-1 font-medium text-primary hover:underline" onClick={() => onFinish("sign-in")}>Sign in to sync <ArrowRight className="size-3" /></button>}</>}</p>
         </div>

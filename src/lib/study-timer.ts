@@ -1,3 +1,4 @@
+import { workspaceKey } from "./workspace"
 import { formatTimer } from "./exam-timer"
 import type { FocusTimerSession } from "./ongoing-timers"
 import { subjectNameFor } from "./class-timetable"
@@ -133,7 +134,7 @@ export interface OpenBlock {
 function readJson<T>(key: string): T | null {
   if (typeof localStorage === "undefined") return null
   try {
-    const raw = localStorage.getItem(key)
+    const raw = localStorage.getItem(workspaceKey(key))
     return raw ? (JSON.parse(raw) as T) : null
   } catch {
     return null
@@ -143,7 +144,7 @@ function readJson<T>(key: string): T | null {
 function writeJson(key: string, value: unknown) {
   if (typeof localStorage === "undefined") return
   try {
-    localStorage.setItem(key, JSON.stringify(value))
+    localStorage.setItem(workspaceKey(key), JSON.stringify(value))
   } catch {
     // Private browsing and full quotas must not stop the timer running.
   }
@@ -489,7 +490,7 @@ export function saveOpenBlock(block: OpenBlock | null) {
   if (block) writeJson(OPEN_BLOCK_KEY, block)
   else if (typeof localStorage !== "undefined") {
     try {
-      localStorage.removeItem(OPEN_BLOCK_KEY)
+      localStorage.removeItem(workspaceKey(OPEN_BLOCK_KEY))
     } catch {
       // Nothing to do: the open block is rebuilt from the next mode change.
     }
@@ -523,7 +524,7 @@ export function saveFocusSession(session: FocusTimerSession | undefined) {
   if (session) writeJson(FOCUS_SESSION_KEY, session)
   else if (typeof localStorage !== "undefined") {
     try {
-      localStorage.removeItem(FOCUS_SESSION_KEY)
+      localStorage.removeItem(workspaceKey(FOCUS_SESSION_KEY))
     } catch {
       // Nothing to do: a session that is closed here is rebuilt from the next block.
     }
@@ -590,9 +591,10 @@ export function getFocusSecondsToday(blocks: FocusBlock[], now = new Date()) {
 }
 
 export function formatFocusTime(seconds: number) {
-  const safe = Math.max(0, Math.floor(seconds))
+  const safe = Math.max(0, Math.round(seconds))
   const hours = Math.floor(safe / 3600)
   const minutes = Math.floor((safe % 3600) / 60)
+  if (seconds > 0 && seconds < 60) return `${Math.max(1, safe)}s`
   if (hours === 0) return `${minutes}m`
   if (minutes === 0) return `${hours}h`
   return `${hours}h ${minutes}m`

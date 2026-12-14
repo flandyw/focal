@@ -11,7 +11,8 @@ import { Input } from "./ui/input"
 import { Textarea } from "./ui/textarea"
 import { QuestionResultsEditor } from "./question-results-editor"
 import { PerformanceContextFields } from "./performance-context-fields"
-import { analyseAttempt, findAttemptReferenceForYear, formatExamTitle, formatReferenceName, validateAttempt, validateQuestionResults, type AssessmentReference, type ExamAttempt, type QuestionResult } from "../lib/exam-data"
+import { validateBreakdown } from "../lib/marking"
+import { analyseAttempt, findAttemptReferenceForYear, formatExamTitle, formatReferenceName, validateAttempt, type AssessmentReference, type ExamAttempt, type QuestionResult } from "../lib/exam-data"
 import { getKnownExamMarks } from "../lib/exam-conditions"
 import { firstPreferredSubject, prioritiseSubjects } from "../lib/subjects"
 import { hasPerformanceContext, type PerformanceContext } from "../lib/performance-context"
@@ -139,12 +140,8 @@ export function ExamSheet({ attempts, references, preferredSubjects, comparisonY
       setError(scoreError)
       return
     }
-    const questionError = validateQuestionResults(questionResults)
+    const questionError = validateBreakdown(questionResults, rawScore, rawMax)
     if (questionError) return setError(questionError)
-    const questionMaximum = questionResults.reduce((sum, result) => sum + result.maxMarks, 0)
-    const questionScore = questionResults.reduce((sum, result) => sum + result.marksAwarded, 0)
-    if (questionResults.length && Math.abs(questionMaximum - rawMax) < 0.01 && Math.abs(questionScore - rawScore) >= 0.01) return setError("The question marks and overall mark do not match. Use the breakdown total or correct the overall mark.")
-
     const timestamp = new Date().toISOString()
     const nextPaper = showPaper ? paper.trim() : (initialAttempt?.subject === subject ? initialAttempt.paper : "Exam")
     onSave({

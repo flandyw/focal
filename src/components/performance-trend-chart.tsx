@@ -282,6 +282,23 @@ export function PerformanceTrendChart({
             />
           </LineChart>
         </ChartContainer>
+        <details className="mt-3 text-sm">
+          <summary className="cursor-pointer font-medium">View marks and benchmarks as a table</summary>
+          <div className="mt-2 max-h-80 overflow-auto" tabIndex={0} role="region" aria-label="Performance history">
+            <table className="w-full text-left text-xs whitespace-nowrap tabular-nums [&_td]:p-2 [&_th]:p-2">
+              <caption className="sr-only">Raw and VCAA-aligned marks by paper</caption>
+              <thead className="sticky top-0 bg-card"><tr>{["Paper", "Date", "Raw", "Aligned", "Reference", "Grade", "Scaled", "Percentile", "Est. mean", "A+ cutoff"].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
+              <tbody>{trend.map((point) => <tr key={point.id} className="border-t">
+                <th scope="row" className="font-medium">{point.subject} · {point.title}</th><td>{point.dateLabel}</td>
+                <td>{point.rawScore}/{point.rawMax} · {point.rawPercentage.toFixed(1)}%</td><td>{point.percentage.toFixed(1)}%</td>
+                <td>{point.referenceYear ?? "—"}</td><td>{point.grade ?? "—"}</td><td>{point.scaledScore?.toFixed(1) ?? "—"}</td>
+                <td>{point.percentile === null ? "—" : formatOrdinal(point.percentile)}</td>
+                <td>{point.vcaaMeanPercentage === null ? "—" : `${point.vcaaMeanPercentage.toFixed(1)}%`}</td>
+                <td>{point.aPlusCutoffPercentage === null ? "—" : `${point.aPlusCutoffPercentage.toFixed(1)}%`}</td>
+              </tr>)}</tbody>
+            </table>
+          </div>
+        </details>
       </CardContent>
     </Card>
   )

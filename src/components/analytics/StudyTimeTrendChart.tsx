@@ -1,3 +1,4 @@
+import { formatStudyMinutes } from "../../lib/utils"
 import { useMemo } from "react"
 import { useReducedMotion } from "framer-motion"
 import {
@@ -26,24 +27,6 @@ interface DailyPoint {
 }
 
 const UNASSIGNED_ID = "_unassigned"
-
-function formatMinutes(value: number) {
-  if (value === 0) return "0m"
-  // Keep sub-10-minute averages readable (0.14m, 4.5m) instead of rounding real study to zero.
-  if (value < 10) return `${Number(value.toPrecision(2))}m`
-  const rounded = Math.round(value)
-  if (rounded < 60) return `${rounded}m`
-  const h = Math.floor(rounded / 60)
-  const m = rounded % 60
-  return m > 0 ? `${h}h ${m}m` : `${h}h`
-}
-
-function formatTotalMinutes(m: number) {
-  if (m < 60) return `${m}m`
-  const h = Math.floor(m / 60)
-  const rem = m % 60
-  return rem > 0 ? `${h}h ${rem}m` : `${h}h`
-}
 
 export function StudyTimeTrendChart({ data, days }: StudyTimeTrendChartProps) {
   const reduceMotion = useReducedMotion() === true
@@ -122,7 +105,7 @@ export function StudyTimeTrendChart({ data, days }: StudyTimeTrendChartProps) {
             tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
             axisLine={false}
             tickLine={false}
-            tickFormatter={formatMinutes}
+            tickFormatter={formatStudyMinutes}
           />
           <Tooltip
             contentStyle={{
@@ -136,9 +119,9 @@ export function StudyTimeTrendChart({ data, days }: StudyTimeTrendChartProps) {
             labelFormatter={(date) => new Date(`${date}T00:00:00`).toLocaleDateString("en-AU", { weekday: "short", month: "short", day: "numeric", year: "numeric" })}
             formatter={(value: unknown, name: unknown) => {
               const sid = String(name)
-              if (sid === "average") return [formatMinutes(Number(value)), "7-day average"]
+              if (sid === "average") return [formatStudyMinutes(Number(value)), "7-day average"]
               const displayName = getSubjectById(sid)?.name ?? "Unassigned"
-              return [formatMinutes(Number(value)), displayName]
+              return [formatStudyMinutes(Number(value)), displayName]
             }}
           />
           {subjectIds.map((subjectId) => {
@@ -179,10 +162,10 @@ export function StudyTimeTrendChart({ data, days }: StudyTimeTrendChartProps) {
       </div>
       <p className="sr-only">
         Study time trend over {chartData.length} day{chartData.length === 1 ? "" : "s"}:
-        total {formatTotalMinutes(totalMinutes)}
+        total {formatStudyMinutes(totalMinutes)}
         {summaries.length > 0
           ? `. Subjects: ${summaries
-              .map((s) => `${s.name} ${formatTotalMinutes(s.minutes)}`)
+              .map((s) => `${s.name} ${formatStudyMinutes(s.minutes)}`)
               .join(", ")}`
           : ""}
         .

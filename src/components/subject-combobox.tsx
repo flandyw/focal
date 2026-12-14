@@ -49,8 +49,14 @@ export function SubjectCombobox({
       items={items}
       value={items.includes(displayValue) ? displayValue : null}
       inputValue={allowCustom ? displayValue : undefined}
-      onInputValueChange={allowCustom ? (next) => onValueChange(includeAll && next === ALL_SUBJECTS ? "all" : next) : undefined}
-      onValueChange={(next) => onValueChange(includeAll && next === ALL_SUBJECTS ? "all" : (next ?? ""))}
+      onInputValueChange={(next, details) => {
+        if (details.reason === "escape-key") return details.cancel()
+        if (allowCustom) onValueChange(includeAll && next === ALL_SUBJECTS ? "all" : next)
+      }}
+      onValueChange={(next, details) => {
+        if (details.reason === "escape-key") { details.allowPropagation(); return details.cancel() }
+        onValueChange(includeAll && next === ALL_SUBJECTS ? "all" : (next ?? ""))
+      }}
       autoHighlight
     >
       <ComboboxInput id={id} aria-label={id ? undefined : placeholder} className={className} placeholder={placeholder} showClear={allowCustom} required={required} {...aria} />

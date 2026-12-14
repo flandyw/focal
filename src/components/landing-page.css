@@ -160,7 +160,7 @@ html:has(.landing) {
     background: var(--background);
     box-shadow: 0 8px 16px #0001;
   }
-  .landing .hero { padding: 3rem 1rem 9rem; }
+  .landing .hero { padding: 2rem 1rem 5rem; }
   .landing h1 { font-size: clamp(3.5rem, 15vw, 4.5rem); }
   .landing h1 span { display: block; margin: .125rem 0 0; }
   .landing .hero p { max-width: 24em; font-size: 1.0625rem; }

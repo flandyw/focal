@@ -6,7 +6,7 @@ import { Input } from "./ui/input"
 import { subjectIdFor } from "../lib/class-timetable"
 import { localDate } from "../lib/local-date"
 import type { CalendarEvent } from "../lib/types"
-import { count } from "../lib/utils"
+import { count, formatStudyMinutes } from "../lib/utils"
 
 export type PlannablePaper = { url: string; year: number; label: string; minutes: number }
 
@@ -21,9 +21,10 @@ const dayLabel = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateStri
 const timeLabel = (date: Date) => date.toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit" })
 
 /** Spreads the newest papers over the chosen weekdays up to the finish date, oldest first so the most recent paper sits closest to the exam. */
-export function PaperPlanDialog({ subject, papers, plannedCount, examDate, onPlan, onOpenChange }: {
+export function PaperPlanDialog({ subject, papers, events, plannedCount, examDate, onPlan, onOpenChange }: {
   subject: string
   papers: PlannablePaper[]
+  events: CalendarEvent[]
   plannedCount: number
   examDate?: string
   onPlan: (events: CalendarEvent[]) => void
@@ -61,10 +62,15 @@ export function PaperPlanDialog({ subject, papers, plannedCount, examDate, onPla
 
   const error = !validAmount ? `Choose between 1 and ${count(papers.length, "paper")}.`
     : !finishBy || finishBy < today ? "Choose a finish date from today on."
+    : finishBy > addDays(today, MAX_DAYS) ? "Choose a finish date within the next year."
     : !weekdays.length ? "Pick at least one day of the week."
     : !startTime ? "Choose a start time."
     : days.length < amount ? `Only ${count(days.length, "matching day")} before the finish date. Add more days or plan fewer papers.`
     : null
+
+  const conflicts = plan.map(({ start, end }) => events.filter((event) => !event.deleted_at && !event.isFinished &&
+    Date.parse(event.startTime) < end.getTime() && (event.endTime ? Date.parse(event.endTime) > start.getTime() : Date.parse(event.startTime) >= start.getTime())))
+  const overlaps = conflicts.filter((list) => list.length).length
 
   function save() {
     if (error || !plan.length) return
@@ -87,13 +93,13 @@ export function PaperPlanDialog({ subject, papers, plannedCount, examDate, onPla
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="gap-3 overflow-hidden sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Plan {subject} papers</DialogTitle>
-          <DialogDescription>Add timed sittings of your unfinished official papers to the calendar, spread out before {examDate ? "your exam" : "the date you choose"}.{plannedCount ? ` ${count(plannedCount, "paper")} already on your calendar ${plannedCount === 1 ? "is" : "are"} left out.` : ""}</DialogDescription>
+          <DialogDescription>Spread unfinished papers across the days you choose.{plannedCount ? ` ${count(plannedCount, "paper")} already on your calendar ${plannedCount === 1 ? "is" : "are"} left out.` : ""}</DialogDescription>
         </DialogHeader>
-        <FieldGroup>
-          <div className="grid grid-cols-2 gap-3">
+        <FieldGroup className="-mx-1 min-h-0 overflow-y-auto overscroll-contain px-1 py-1">
+          <div className="grid gap-3 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="paper-plan-count">Papers</FieldLabel>
               <Input id="paper-plan-count" type="number" min="1" max={papers.length} step="1" value={howMany} onChange={(event) => setHowMany(event.target.value)} />
@@ -120,18 +126,21 @@ export function PaperPlanDialog({ subject, papers, plannedCount, examDate, onPla
           </Field>
           {error ? <FieldError>{error}</FieldError> : (
             <ol aria-label="Planned papers" className="divide-y rounded-lg border text-sm">
-              {plan.map(({ paper, start, end }) => (
+              {plan.map(({ paper, start, end }, index) => (
                 <li key={paper.url} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-3 py-2">
                   <span className="font-medium">{paper.year} · {paper.label}</span>
                   <span className="text-muted-foreground tabular-nums">{dayLabel(localDate(start))} · {timeLabel(start)}–{timeLabel(end)}</span>
+                  {conflicts[index].map((event) => <p className="w-full text-xs font-medium wrap-anywhere text-warning" key={event.id}>Overlaps {event.title}</p>)}
+                  {examDate && localDate(end) >= examDate && <p className="w-full text-xs font-medium text-warning">On or after exam day</p>}
                 </li>
               ))}
             </ol>
           )}
         </FieldGroup>
-        <DialogFooter>
+        <DialogFooter className="flex-row flex-wrap items-center justify-end py-3">
+          {plan.length > 0 && <span role="status" className="mr-auto tabular-nums">{formatStudyMinutes(plan.reduce((sum, item) => sum + item.paper.minutes, 0))}{overlaps > 0 && ` · ${count(overlaps, "conflict")}`}</span>}
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button disabled={Boolean(error)} onClick={save}>Add {count(plan.length || amount || 0, "paper")} to calendar</Button>
+          <Button disabled={Boolean(error)} onClick={save}>Add {count(plan.length, "paper")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

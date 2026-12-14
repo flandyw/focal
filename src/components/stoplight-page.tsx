@@ -9,10 +9,12 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "./ui/empty"
 import { Tabs, TabsList, TabsTrigger } from "./ui/tabs"
 import { MarkdownPreview } from "./markdown-preview"
+import { ChatGPTRequestDialog } from "./chatgpt-connection"
 import { PageHeader } from "./page-header"
 import { StoplightAddDialog, type SkillDraft } from "./stoplight-add"
 import { StoplightImportDialog } from "./stoplight-import"
 import { StoplightReviseDialog } from "./stoplight-revise"
+import { useIsMobile } from "../hooks/use-mobile"
 import { ArchivedItems, Panel, Ring, StatGrid, StatTile, WorkspacePage } from "./workspace-layout"
 import { AI_ENABLED, downloadExamFile } from "../lib/host"
 import { canonicalNow } from "../lib/study-session-sync"
@@ -77,6 +79,7 @@ export function StoplightPage({ data, subjects, scopedSubject, now, filterQuery,
   const filter: Filter = filterQuery && Object.hasOwn(FILTERS, filterQuery) ? filterQuery as Filter : "all"
   const [query, setQuery] = useState("")
   const needle = useDeferredValue(query.trim().toLowerCase())
+  const mobile = useIsMobile()
   const [importOpen, setImportOpen] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
   const [editing, setEditing] = useState<CurriculumArea | null>(null)
@@ -84,6 +87,7 @@ export function StoplightPage({ data, subjects, scopedSubject, now, filterQuery,
   const archivedItems = useMemo(() => data.learning.curriculumAreas.filter((item) => item.archivedAt), [data.learning.curriculumAreas])
   const groupsForSubject = (target: string) => [...new Set(items.filter((item) => sameStudySubject(item.subject, target)).map(itemGroup))].toSorted((a, b) => a.localeCompare(b))
   const [revising, setRevising] = useState(false)
+  const [confirmLinks, setConfirmLinks] = useState(false)
   const [linking, setLinking] = useState(false)
   const [progress, setProgress] = useState<ChatGPTProgress | null>(null)
   const evidence = useMemo(() => buildItemEvidence(data, now), [data, now])
@@ -97,7 +101,7 @@ export function StoplightPage({ data, subjects, scopedSubject, now, filterQuery,
   const rechecks = subjectItems.filter((item) => isRecheckDue(item, now)).length
   const ambers = subjectItems.filter((item) => item.rating === "amber").length
   const unrated = subjectItems.filter((item) => !item.rating).length
-  const subjectUnlinked = unlinked.filter((record) => sameStudySubject(record.subject, subject)).length
+  const subjectUnlinked = unlinked.filter((record) => sameStudySubject(record.subject, subject))
 
   function importItems(importSubject: string, imported: Parameters<typeof mergeStoplightItems>[2]) {
     onChange((current) => mergeStoplightItems(current, importSubject, imported).learning)
@@ -210,7 +214,7 @@ export function StoplightPage({ data, subjects, scopedSubject, now, filterQuery,
     setProgress(null)
     try {
       const { classifyToStoplight } = await import("../lib/mistake-ai")
-      const links = await classifyToStoplight(unlinked, items, setProgress)
+      const links = await classifyToStoplight(subjectUnlinked, subjectItems, setProgress)
       if (!links.length) return toast("ChatGPT found no confident matches. Link items by hand when logging a mistake.")
       onApplyLinks(links)
     } catch (error) {
@@ -228,10 +232,13 @@ export function StoplightPage({ data, subjects, scopedSubject, now, filterQuery,
       <PageHeader title="Skills" description="Rate each topic and plan revision">
         {subject && <Button variant="secondary" onClick={() => setAddOpen(true)}><Plus />Add skill</Button>}
         {subject && <Button variant="outline" onClick={() => setImportOpen(true)}><span className="inline-flex items-center gap-2"><FileJson />Import</span></Button>}
-        {AI_ENABLED ? <Button variant="outline" disabled={!unlinked.length || linking} onClick={() => void linkMistakes()}><span className="inline-flex items-center gap-2"><Link2 />{linking ? "Linking…" : "Link mistakes"}{!linking && unlinked.length ? ` (${unlinked.length})` : ""}</span></Button> : null}
+        {AI_ENABLED && subjectItems.length > 0 && subjectUnlinked.length > 0 ? <Button variant="outline" disabled={linking} onClick={() => setConfirmLinks(true)}><span className="inline-flex items-center gap-2"><Link2 />{linking ? "Linking…" : "Link mistakes"}{!linking && ` (${subjectUnlinked.length})`}</span></Button> : null}
         {subject ? <Button variant="outline" onClick={() => setRevising(true)}><span className="inline-flex items-center gap-2"><GraduationCap />Revise</span></Button> : null}
         {subject ? <Button onClick={() => onPlan(subject)}><CalendarPlus />Plan week</Button> : null}
       </PageHeader>
+      {confirmLinks && <ChatGPTRequestDialog action="Link mistakes"
+        description={`Send your ${subject} skills and ${count(subjectUnlinked.length, "unlinked record")} to ChatGPT, including question text, explanations and examiner notes. Focal will apply confident matches. You can also link a skill by hand in the mistake editor.`}
+        onClose={() => setConfirmLinks(false)} onConfirm={() => void linkMistakes()} />}
       {linking && progress ? <p role="status" aria-live="polite" className="text-sm text-muted-foreground tabular-nums">{formatChatGPTProgress(progress)}</p> : null}
 
       {subject ? (
@@ -239,7 +246,9 @@ export function StoplightPage({ data, subjects, scopedSubject, now, filterQuery,
           {itemSubjects.length > 1 && <Tabs value={subject} onValueChange={(value) => setChosen(String(value))}>
             <TabsList>{itemSubjects.map((name) => <TabsTrigger key={name} value={name}>{name}</TabsTrigger>)}</TabsList>
           </Tabs>}
-          <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <details open={!mobile && subjectItems.length > 3}>
+            <summary className="cursor-pointer text-sm font-medium">{subject} · {count(unrated, "unrated skill")} · {reds} red</summary>
+          <div className="mt-3 grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
             {/* Subject at a glance: one ring and bar for the whole checklist, so the filters below read as slices of it. */}
             <Panel title={subject} description={count(subjectItems.length, "item")} action={<Button size="sm" variant="ghost" aria-label={`Share ${subject} checklist`} onClick={() => void shareChecklist()}><ClipboardCopy />Share</Button>}>
               <div className="flex flex-wrap items-center gap-4">
@@ -260,10 +269,11 @@ export function StoplightPage({ data, subjects, scopedSubject, now, filterQuery,
             <StatGrid className="grid-cols-3 max-sm:[&_.focal-tile]:p-2.5 max-sm:[&_.focal-tile>div:first-child]:flex-col max-sm:[&_.focal-tile>div:first-child]:items-start max-sm:[&_.focal-tile>div:last-child]:hidden md:grid-cols-3">
               <StatTile tone={reds ? "danger" : "default"} label="Red" value={reds} hint={reds ? "Start here" : "All clear"} onClick={reds || filter === "red" ? () => onFilterChange(filter === "red" ? "all" : "red") : undefined} className={cn(filter === "red" && "outline-2 -outline-offset-1 outline-destructive/50 focus-visible:outline-ring focus-visible:outline-offset-[3px]")} />
               <StatTile tone={rechecks ? "warning" : "default"} label="Recheck" value={rechecks} hint="After 14–21 days" onClick={rechecks || filter === "recheck" ? () => onFilterChange(filter === "recheck" ? "all" : "recheck") : undefined} className={cn(filter === "recheck" && "outline-2 -outline-offset-1 outline-warning/50 focus-visible:outline-ring focus-visible:outline-offset-[3px]")} />
-              <StatTile label="Unlinked" value={subjectUnlinked} hint="Mistakes & questions"  />
+              <StatTile label="Unlinked" value={subjectUnlinked.length} hint="Mistakes & questions"  />
             </StatGrid>
           </div>
-          <div className="grid grid-cols-1 gap-3">
+          </details>
+          {(subjectItems.length > 3 || filter !== "all" || query) && <div className="grid grid-cols-1 gap-3">
             <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/60 p-3">
               <Input type="search" className="min-w-0 sm:max-w-sm sm:flex-auto sm:basis-48" aria-label="Search checklist" placeholder="Search knowledge, skills or checks" value={query} onChange={(event) => setQuery(event.target.value)} />
               <div role="group" aria-label="Filter items" className="-mx-1 flex max-w-full gap-1 overflow-x-auto px-1 py-0.5">
@@ -276,7 +286,8 @@ export function StoplightPage({ data, subjects, scopedSubject, now, filterQuery,
                 })}
               </div>
             </div>
-          </div>
+          </div>}
+          <p className="text-sm text-muted-foreground">Red · Needs work   Amber · With notes   Green · Ready without notes</p>
           {groups.size ? [...groups].map(([group, groupItems]) => (
             <Collapsible key={group} defaultOpen className="rounded-lg border bg-card">
               <CollapsibleTrigger className="group/trigger flex w-full items-center justify-between gap-3 rounded-lg px-4 py-3 text-left transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5">
@@ -318,7 +329,7 @@ export function StoplightPage({ data, subjects, scopedSubject, now, filterQuery,
                           next.click()
                         }}>
                           {RATINGS.map(({ id, label, meaning }) => (
-                            <Button key={id} role="radio" tabIndex={item.rating === id || !item.rating && id === "red" ? 0 : -1} aria-checked={item.rating === id} title={meaning} size="sm" variant="outline"
+                            <Button key={id} role="radio" tabIndex={item.rating === id || !item.rating && id === "red" ? 0 : -1} aria-checked={item.rating === id} aria-label={`${label} · ${meaning}`} title={meaning} size="sm" variant="outline"
                               className={cn(item.rating === id && SELECTED[id])} onClick={() => onChange((current) => setRating(current, item.id, id))}>{label}</Button>
                           ))}
                         </div>

@@ -11,6 +11,7 @@ import { FieldError } from "./ui/field"
 import { count } from "../lib/utils"
 import { findMarkingTemplate, parseScoreTable, questionKey } from "../lib/marking"
 import type { ExamAttempt } from "../lib/exam-data"
+import { questionTotals } from "../lib/marking"
 import { validateQuestionResults, type QuestionConfidence, type QuestionResult } from "../lib/exam-data"
 
 // Display sums without floating-point dust (0.1 + 0.2), keeping real decimals.
@@ -30,8 +31,7 @@ export function QuestionResultsEditor({ value, onChange, attempts = [], paper, o
     try { preview = parseScoreTable(text) }
     catch (error) { previewError = error instanceof Error ? error.message : "Could not read the scores." }
   }
-  const earned = value.reduce((sum, result) => sum + (result.marksAwarded || 0), 0)
-  const maximum = value.reduce((sum, result) => sum + (result.maxMarks || 0), 0)
+  const { earned, outOf: maximum } = questionTotals(value)
   const full = value.length >= 500
   // Re-checked every render, so renaming or removing existing items clears a stale error.
   const labels = preview.length ? [...value, ...preview].map((result) => questionKey(result.label)) : []

@@ -1,3 +1,5 @@
+import { workspaceUser } from "../lib/workspace"
+import { IS_PREVIEW } from "../lib/host"
 import { useMemo, useState } from "react"
 import { CalendarClock, Copy, Trash2 } from "lucide-react"
 
@@ -227,7 +229,7 @@ export function EventDialog({ open, event, holiday, defaultDate, subjects, class
         <DialogHeader>
           <DialogTitle>{converting ? "Convert to holiday" : `${editing ? "Edit" : "New"} ${kind}`}</DialogTitle>
           <DialogDescription>
-            {isHoliday ? "Holidays highlight the dates on your calendar and pause your class timetable." : "Shows on your calendar and syncs across your devices."}
+            {isHoliday ? "Holidays highlight the dates on your calendar and pause your class timetable." : IS_PREVIEW ? "Sample event. Changes reset on reload." : workspaceUser ? "Saved to your calendar and synced when connected." : "Saved on this device. Sign in to sync future events."}
             {converting ? " This replaces the event with its name and dates only." : null}
           </DialogDescription>
         </DialogHeader>

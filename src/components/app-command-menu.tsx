@@ -1,7 +1,9 @@
-import { FilePlus2, History, ListPlus, Settings2, Timer, type LucideIcon } from "lucide-react"
+import { useContext, useRef } from "react"
+import { Bookmark, Settings2, type LucideIcon } from "lucide-react"
+import { RoutineContext, routineLabels } from "../lib/routines"
 import type { AppView } from "../lib/app-view"
 import { ALL_NAVIGATION } from "../lib/navigation"
-import { SETTINGS_SECTIONS } from "../lib/settings-sections"
+import { COMMANDS, commandScore, SETTINGS_SECTIONS, type CommandId } from "../lib/settings-sections"
 import { SearchAddMenu } from "./search-add-menu"
 import { CommandEmpty, CommandGroup, CommandItem } from "./ui/command"
 
@@ -10,44 +12,49 @@ export function AppCommandMenu({
   onOpenChange,
   icons,
   onViewChange,
-  onLogExam,
-  onLogMistake,
-  onLogPastStudy,
-  onStartExam,
+  onCommand,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   icons: Partial<Record<AppView, LucideIcon>>
   onViewChange: (view: AppView, id?: string) => void
-  onLogExam: () => void
-  onLogMistake: () => void
-  onLogPastStudy: () => void
-  onStartExam: () => void
+  onCommand: (id: CommandId) => void
 }) {
+  // Restore focus to the launcher before the next dialog captures its return target.
+  const routines = useContext(RoutineContext)
+  const pending = useRef<(() => void) | null>(null)
   function run(action: () => void) {
+    pending.current = action
     onOpenChange(false)
+  }
+  function afterClose() {
+    const action = pending.current
+    pending.current = null
+    if (!action) return
+    if (document.activeElement === document.body) {
+      Array.from(document.querySelectorAll<HTMLElement>('[aria-label="Search or add"]')).find((button) => button.getClientRects().length)?.focus({ preventScroll: true })
+    }
     action()
   }
 
-  const actions = [
-    { label: "Log practice exam", keywords: ["add", "result"], Icon: FilePlus2, action: onLogExam },
-    { label: "Log past study", keywords: ["add", "record", "session"], Icon: History, action: onLogPastStudy },
-    { label: "Log mistake", keywords: ["add", "revision card"], Icon: ListPlus, action: onLogMistake },
-    { label: "Start timed paper", keywords: ["exam", "timer", "practice"], Icon: Timer, action: onStartExam },
-  ]
-
   return (
-    <SearchAddMenu open={open} onOpenChange={onOpenChange} placeholder="Search pages and actions">
+    <SearchAddMenu onClosed={afterClose} filter={commandScore} open={open} onOpenChange={onOpenChange} placeholder="Search pages and actions">
       {(query) => <>
         <CommandEmpty className="px-6 wrap-anywhere text-muted-foreground">Nothing matched “{query}”. Try “theme” or “log”.</CommandEmpty>
-        <CommandGroup heading="Quick add">
-          {actions.map(({ label, keywords, Icon, action }) => (
-            <CommandItem key={label} value={label} keywords={keywords} onSelect={() => run(action)} className="gap-3 py-2 font-medium">
+        <CommandGroup heading="Actions">
+          {COMMANDS.filter((item) => query || !("tab" in item)).map(({ id, label, keywords, icon: Icon }) => (
+            <CommandItem key={id} value={label} keywords={[...keywords]} onSelect={() => run(() => onCommand(id))} className="gap-3 py-2 font-medium">
               <span className="grid size-7 shrink-0 place-items-center rounded-md bg-primary/10 text-primary"><Icon aria-hidden /></span>
               {label}
             </CommandItem>
           ))}
         </CommandGroup>
+        {routines.rows.length > 0 && <CommandGroup heading="Saved views and presets">
+          {routines.rows.map((item) => <CommandItem key={item.id} value={`saved ${item.id}`} keywords={[item.name, routineLabels[item.options.kind], "saved view", "preset"]} onSelect={() => run(() => routines.open(item))} className="gap-3 py-2">
+            <Bookmark aria-hidden /><span className="min-w-0 flex-1 truncate">{item.name}</span>
+            <span className="text-xs text-muted-foreground">{routineLabels[item.options.kind]}{item.launch ? " · On launch" : ""}</span>
+          </CommandItem>)}
+        </CommandGroup>}
         <CommandGroup heading="Go to">
           {ALL_NAVIGATION.map((item) => {
             const Icon = icons[item.id] ?? Settings2
@@ -64,7 +71,7 @@ export function AppCommandMenu({
         </CommandGroup>
         {query && <CommandGroup heading="Settings sections">
           {SETTINGS_SECTIONS.map(({ id, label, icon: Icon, keywords }) => (
-            <CommandItem key={id} value={`settings ${label}`} keywords={[...keywords]} onSelect={() => run(() => onViewChange("settings", id))} className="gap-3 py-2">
+            <CommandItem key={id} value={`settings ${label}`} keywords={[label, ...keywords]} onSelect={() => run(() => onViewChange("settings", id))} className="gap-3 py-2">
               <Icon className="mx-1.5 text-muted-foreground" aria-hidden />
               {label}
             </CommandItem>

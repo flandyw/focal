@@ -91,7 +91,7 @@ export function ExamWorkspace({ items, totalMarks, onChange }: {
           </CardDescription> : null}
         </div>
         {items.length ? <Progress className="mt-2" aria-label="Marks done" value={mappedMarks ? doneMarks / mappedMarks * 100 : 0} /> : (
-          <CardDescription>Map questions or equal checkpoints to track pace. The map prefills marking at the end.</CardDescription>
+          <CardDescription>Map questions or equal checkpoints to track pace. Choose “Mark by question” at the end to use this map.</CardDescription>
         )}
       </CardHeader>
       <CardContent className="grid gap-4">

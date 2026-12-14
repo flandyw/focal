@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo, useRef, useState } from "react"
+import { useEffect, useDeferredValue, useMemo, useRef, useState } from "react"
 import { useInView } from "framer-motion"
 import { toast } from "sonner"
 import { Save } from "lucide-react"
@@ -17,12 +17,24 @@ import { AtarTrendCard, StudyBreakdown } from "./atar/atar-charts"
 import { atarYears, buildAtarHistory, buildAtarModel, subjectAtarRows } from "../lib/atar-model"
 import type { AppData, AssessmentReference, AtarEstimatorRow, SavedAtarEstimate } from "../lib/exam-data"
 import { atarScalingReference, normaliseScalingStudyName, type ScalingReference } from "../lib/scaling"
-import { firstPreferredSubject, prioritiseSubjects } from "../lib/subjects"
+import { prioritiseSubjects } from "../lib/subjects"
+import { workspaceKey } from "../lib/workspace"
+import { isAtarEstimatorRow } from "../lib/exam-data"
+import { IS_PREVIEW } from "../lib/host"
 
 type Row = AtarEstimatorRow
 
+function loadDraft() {
+  try {
+    const draft = JSON.parse(localStorage.getItem(workspaceKey("examtrack:atar-draft:v1")) ?? "null") as { year: number; rows: Row[]; target: number | null } | null
+    if (draft && Number.isInteger(draft.year) && Array.isArray(draft.rows) && draft.rows.length && draft.rows.every(isAtarEstimatorRow)
+        && (draft.target === null || Number.isFinite(draft.target) && draft.target >= 1 && draft.target <= 99.95)) return draft
+  } catch { /* A damaged draft cannot replace a saved scenario. */ }
+  return null
+}
+
 function newRow(code = ""): Row {
-  return { id: crypto.randomUUID(), code, raw: "", usePrediction: true }
+  return { id: crypto.randomUUID(), code, raw: "", usePrediction: Boolean(code) }
 }
 
 export function AtarEstimator({
@@ -43,30 +55,43 @@ export function AtarEstimator({
   onSaveEstimate: (estimate: SavedAtarEstimate) => void
   onDeleteEstimate: (id: string) => void
   onLogPractice: () => void
-  onTargetChange: (target: number | null) => void
+  onTargetChange: (target: number, deadline: string) => void
   onLockScore: (subject: string, score: number | null) => void
 }) {
   const summary = useRef<HTMLDivElement>(null)
   const summaryVisible = useInView(summary, { initial: true })
   const years = useMemo(() => atarYears(scalingReferences), [scalingReferences])
-  // Reopen on the newest saved scenario, the same one the widget shows by default.
+  const [draft] = useState(loadDraft)
+  const goal = data.learning.goals.find((item) => item.kind === "atar" && !item.archivedAt)
+  const [trial, setTrial] = useState<number | null | undefined>(draft?.target)
+  const target = trial === undefined ? goal?.target ?? null : trial
   const [latest] = useState(() => savedEstimates.toSorted((first, second) => second.savedAt.localeCompare(first.savedAt))[0])
-  const [year, setYear] = useState(latest?.year ?? years[0] ?? 2025)
+  const [year, setYear] = useState(draft?.year ?? latest?.year ?? years[0] ?? 2025)
   const studies = useMemo(() => {
     const available = [...new Set(scalingReferences.map((reference) => reference.code))].flatMap((code) => atarScalingReference(scalingReferences, code, year) ?? [])
     const order = new Map(prioritiseSubjects(available.map((study) => study.studyName), data.subjects).map((subject, index) => [subject, index]))
     return available.toSorted((first, second) => (order.get(first.studyName) ?? 0) - (order.get(second.studyName) ?? 0))
   }, [data.subjects, scalingReferences, year])
   const matches = (subject: string) => studies.find((study) => normaliseScalingStudyName(study.studyName) === normaliseScalingStudyName(subject))
-  // Start from the student's own subjects, not a single blank row to fill in six times.
   const [rows, setRows] = useState<Row[]>(() => {
+    if (draft) return draft.rows
     if (latest) return latest.rows.map((row) => ({ ...row }))
     const own = subjectAtarRows(data.subjects, scalingReferences)
-    const firstName = firstPreferredSubject(studies.map((study) => study.studyName), data.subjects)
-    return own.length ? own.map((row) => newRow(row.code)) : [newRow(studies.find((study) => study.studyName === firstName)?.code ?? "")]
+    if (own.length) return own.map((row) => newRow(row.code))
+    return ["English", "Mathematical Methods", "Biology", "Chemistry"].map((name) => ({ ...newRow(matches(name)?.code), usePrediction: false }))
   })
 
-  const model = useMemo(() => buildAtarModel({ data, references, scaling: scalingReferences, rows, year }), [data, references, scalingReferences, rows, year])
+  const [initial] = useState({ rows, year })
+  useEffect(() => {
+    if (rows === initial.rows && year === initial.year && trial === undefined) return
+    try {
+      localStorage.setItem(workspaceKey("examtrack:atar-draft:v1"), JSON.stringify({ year, rows, target }))
+    } catch {
+      toast.error("Draft couldn’t be saved. Keep this page open or save a scenario.", { id: "atar-draft" })
+    }
+  }, [initial, rows, year, target, trial])
+
+  const model = useMemo(() => buildAtarModel({ data, references, scaling: scalingReferences, rows, year, target }), [data, references, scalingReferences, rows, year, target])
   const historyRows = useDeferredValue(rows)
   const history = useMemo(() => buildAtarHistory({ data, references, scaling: scalingReferences, rows: historyRows, year }), [data, references, scalingReferences, historyRows, year])
   const estimate = model.estimate
@@ -161,8 +186,13 @@ export function AtarEstimator({
         </Popover>
       </PageHeader>
 
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+        <span role="status">{IS_PREVIEW ? "Sample draft · Resets on reload" : "Working draft on this device · Save a scenario to keep a separate version"}</span>
+        {rows.length === 4 && !data.subjects.length && rows.every((row) => !row.raw && row.code) &&
+          <Button size="sm" variant="outline" onClick={() => tryScores(new Map(rows.map((row, index) => [row.id, [35, 37, 33, 36][index]])))}>Try example scores</Button>}
+      </div>
       <div ref={summary} className="min-w-0 scroll-mt-16">
-        <AtarSummary model={model} onTargetChange={onTargetChange} onTryPath={tryScores} />
+        <AtarSummary model={model} blanks={blanks} onTargetChange={setTrial} onTryPath={tryScores} goal={goal} onMakeGoal={onTargetChange} />
       </div>
       <div className="grid min-w-0 grid-cols-1 items-start gap-4 @[58rem]/atar:grid-cols-[minmax(0,1.9fr)_minmax(20rem,1fr)]">
         <AtarStudiesCard

@@ -100,25 +100,26 @@ export function MistakeJsonImportDialog({ open, attempts, initialAttemptId, onOp
     <Dialog open={open} onOpenChange={(next) => { if (!next) close(); else onOpenChange(true) }}>
       <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg lg:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Import mistakes from any chatbot</DialogTitle>
+          <DialogTitle>Bulk import mistakes</DialogTitle>
           <DialogDescription>
-            Copy this prompt into any AI chatbot along with your marked paper or notes, then paste its JSON reply here. Focal will log your mistakes, and the exam itself if the chatbot could see your total mark.
+            Paste existing JSON, or copy the template to a chatbot with the marked work you choose to share. Copying sends nothing. Preview the mistakes and any exam before saving.
           </DialogDescription>
         </DialogHeader>
         <FieldGroup>
-          <Field>
-            <div className="flex items-center justify-between gap-3">
-              <FieldLabel htmlFor="mistake-import-prompt">1. Copy the prompt</FieldLabel>
+          <details>
+            <summary className="cursor-pointer text-sm font-medium">Create with a chatbot</summary>
+            <div className="my-2 flex items-center justify-between gap-3">
+              <FieldLabel htmlFor="mistake-import-prompt">Copy the prompt</FieldLabel>
               <Button type="button" size="sm" variant="outline" onClick={() => void copyPrompt()}>
                 {copied ? <ClipboardCheck /> : <ClipboardCopy />}{copied ? "Copied" : "Copy prompt"}
               </Button>
             </div>
             <Textarea id="mistake-import-prompt" readOnly className="max-h-64 overflow-y-auto bg-muted/30 font-mono text-xs" value={prompt} />
             <FieldDescription>Send it with photos, transcripts, or a description of your marked work. Any chatbot that can return JSON works.</FieldDescription>
-          </Field>
+          </details>
 
           <Field>
-            <FieldLabel htmlFor="mistake-import-json">2. Paste the chatbot's JSON response</FieldLabel>
+            <FieldLabel htmlFor="mistake-import-json">Paste JSON</FieldLabel>
             <Textarea
               autoFocus
               aria-invalid={error ? true : undefined}

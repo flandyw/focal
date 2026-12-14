@@ -65,9 +65,12 @@ export function StudyPreview({ entry }: { entry: string }) {
   }, [resolvedTheme])
 
   return <section id="preview" aria-label="Interactive Focal preview" className="mx-auto">
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg bg-background px-3 py-2 text-sm">
+      <span><strong>Interactive sample</strong> · Resets on reload</span>
+      <a href="/app" className="site-link font-medium">Use my own data</a>
+    </div>
     <iframe className="demo-window" title="Focal with sample study data"
       srcDoc='<!doctype html><html lang="en-AU" data-focal-preview><body><div id="root"></div></body></html>'
       onLoad={event => { syncTheme.current = startPreview(event.currentTarget, entry, resolvedTheme) }} />
-    <p className="mt-5 text-center text-sm text-muted-foreground">Interactive preview · Sample data resets on reload</p>
   </section>
 }

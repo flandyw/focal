@@ -1,26 +1,35 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react"
 import type { User } from "@supabase/supabase-js"
-import { EMPTY_APP_DATA, type AppData } from "./exam-data"
+import { copyGuestData, saveAppData } from "./storage"
+import { workspaceUser } from "./workspace"
+import { isAppView } from "./app-view"
+import { routePath } from "./routes"
+import type { AppData } from "./exam-data"
 import { passwordRecoveryRequested, supabase } from "./supabase"
 import { onAnnounce } from "./outbox"
-import { appSyncHealth, associateAppSyncAccount, diffAppData, pushAppChanges, recordLocalChanges, syncAppData } from "./app-sync"
+import { appSyncHealth, diffAppData, pushAppChanges, syncAppData } from "./app-sync"
 
-const OWNER_KEY = "examtrack:sync:owner:v1"
-
-function ownerBackupKey(owner: string) {
-  return `examtrack:sync:owner-backup:v1:${owner}`
+// Remount the whole document when the identity changes, including portals, form
+// drafts and timer mirrors. A departing tab's pagehide saves to its own keys.
+function changeWorkspace(next: User | null) {
+  document.body.hidden = true
+  const destination = new URLSearchParams(location.search).get("returnTo")
+  if (!next) location.replace(location.pathname === "/settings/account" ? "/settings/account" : "/today")
+  else if (isAppView(destination)) location.replace(routePath({ view: destination }))
+  else location.reload()
 }
 
 export type SyncStatus = "unconfigured" | "restoring" | "reconnecting" | "sign-in-required" | "signed-out" | "syncing" | "synced" | "pending" | "error"
 
 export function useSupabaseSync(data: AppData, setData: Dispatch<SetStateAction<AppData>>) {
-  const [user, setUser] = useState<User | null>(null)
+  const [user, setUser] = useState<User | null>(workspaceUser)
   const [status, setStatus] = useState<SyncStatus>(supabase ? "restoring" : "unconfigured")
   const [accountStatus, setAccountStatus] = useState<"restoring" | "connected" | "reconnecting" | "sign-in-required" | "signed-out">("restoring")
   const [pendingCount, setPendingCount] = useState(0)
   const [passwordRecovery, setPasswordRecovery] = useState<"checking" | "ready" | "invalid" | null>(passwordRecoveryRequested ? "checking" : null)
   const previous = useRef(data)
-  const activeAccount = useRef<string | null>(null)
+  const activeAccount = workspaceUser?.id ?? null
+  const registering = useRef(false)
   const queueTask = useRef<Promise<void>>(Promise.resolve())
   const queueFailed = useRef(false)
   const syncTask = useRef<Promise<unknown>>(Promise.resolve())
@@ -58,18 +67,13 @@ export function useSupabaseSync(data: AppData, setData: Dispatch<SetStateAction<
       const old = previous.current
       if (old === data) return
       const accountId = user?.id ?? null
-      if (activeAccount.current !== accountId) return
-      // Signed in, deletes are durable in the outbox and then on the server; tombstones only bridge signed-out edits to the first sync.
-      if (!accountId) {
-        recordLocalChanges(old, data)
-        return
-      }
+      if (!accountId || activeAccount !== accountId) return
       const changes = diffAppData(old, data)
       if (changes.length) {
         syncedRefresh.current = null
         setStatus("syncing")
         await pushAppChanges(accountId, changes)
-        if (activeAccount.current !== accountId) return
+        if (activeAccount !== accountId) return
       }
       previous.current = data
       queueFailed.current = false
@@ -78,7 +82,7 @@ export function useSupabaseSync(data: AppData, setData: Dispatch<SetStateAction<
       setStatus("error")
       console.error("Could not persist Focal sync changes:", error)
     })
-  }, [data, refresh, user])
+  }, [activeAccount, data, refresh, user])
 
   useEffect(() => {
     if (!supabase || !user || accountStatus !== "connected") return
@@ -86,12 +90,12 @@ export function useSupabaseSync(data: AppData, setData: Dispatch<SetStateAction<
     const task = syncTask.current.catch(() => {}).then(async () => {
       await queueTask.current
       if (queueFailed.current) throw new Error("Local sync changes could not be saved")
-      if (cancelled || activeAccount.current !== user.id) return null
+      if (cancelled || activeAccount !== user.id) return null
       // Applying the last projection and timer-only edits need no extra round trip.
       if (syncedRefresh.current === refresh) return null
       const merged = await syncAppData(data, user.id)
       const health = await appSyncHealth(user.id)
-      if (cancelled || activeAccount.current !== user.id) return null
+      if (cancelled || activeAccount !== user.id) return null
       syncedRefresh.current = refresh
       setPendingCount(health.pending)
       setStatus(health.pending || health.cursor < health.head ? "pending" : "synced")
@@ -112,7 +116,7 @@ export function useSupabaseSync(data: AppData, setData: Dispatch<SetStateAction<
       void appSyncHealth(user.id).then((health) => setPendingCount(health.pending)).catch(() => {})
     })
     return () => { cancelled = true }
-  }, [accountStatus, data, refresh, setData, user])
+  }, [accountStatus, activeAccount, data, refresh, setData, user])
 
   useEffect(() => {
     if (!supabase) return
@@ -128,36 +132,18 @@ export function useSupabaseSync(data: AppData, setData: Dispatch<SetStateAction<
       })().catch(() => { if (!disposed) setPasswordRecovery("invalid") })
     }
     const acceptUser = (current: User | null) => {
-      const epoch = ++accountEpoch
-      activeAccount.current = current?.id ?? null
-      if (!current) { setUser(null); setPendingCount(0); setAccountStatus("signed-out"); return }
-      void (async () => {
-        const localOwner = localStorage.getItem(OWNER_KEY)
-        const priorOwner = await associateAppSyncAccount(current.id, localOwner)
-        if (epoch !== accountEpoch) return
-        if (priorOwner && priorOwner !== current.id) {
-          try {
-            localStorage.setItem(ownerBackupKey(priorOwner), JSON.stringify(previous.current))
-          } catch {
-            // Storage full or unavailable; account-scoped IndexedDB queues stay isolated.
-          }
-          localStorage.removeItem("examtrack:sync:tombstones:v1")
-          previous.current = EMPTY_APP_DATA
-          setData(EMPTY_APP_DATA)
-        }
-        localStorage.setItem(OWNER_KEY, current.id)
-        void appSyncHealth(current.id).then((health) => setPendingCount(health.pending)).catch(() => {})
-        setUser(current)
-        connected = true
-        setAccountStatus("connected")
-        setStatus("syncing")
-        setRefresh((value) => value + 1)
-      })().catch((error: unknown) => {
-        if (epoch === accountEpoch) {
-          console.error("Could not associate Focal sync data with this account:", error)
-          setStatus("error")
-        }
-      })
+      ++accountEpoch
+      if (current?.id !== workspaceUser?.id) {
+        if (!registering.current) changeWorkspace(current)
+        return
+      }
+      setUser(current)
+      connected = Boolean(current)
+      if (!current) { setPendingCount(0); setAccountStatus("signed-out"); return }
+      void appSyncHealth(current.id).then((health) => { if (!disposed) setPendingCount(health.pending) }).catch(() => {})
+      setAccountStatus("connected")
+      setStatus("syncing")
+      setRefresh((value) => value + 1)
     }
     const restore = async () => {
       if (connected || signingOut.current || disposed) return
@@ -167,7 +153,7 @@ export function useSupabaseSync(data: AppData, setData: Dispatch<SetStateAction<
         if (disposed || epoch !== accountEpoch) return
         if (error) { setAccountStatus([400, 401, 422].includes(error.status ?? 0) ? "sign-in-required" : "reconnecting"); return }
         if (session) acceptUser(session.user)
-        else setAccountStatus(activeAccount.current ? "sign-in-required" : "signed-out")
+        else acceptUser(null)
       } catch {
         if (!disposed && epoch === accountEpoch) setAccountStatus("reconnecting")
       }
@@ -184,15 +170,14 @@ export function useSupabaseSync(data: AppData, setData: Dispatch<SetStateAction<
       if (event === "PASSWORD_RECOVERY") setPasswordRecovery("ready")
       // Supabase emits SIGNED_IN on refocus even for the already connected
       // user. The focus listener has already requested a feed refresh.
-      if (event === "SIGNED_IN" && connected && session?.user.id === activeAccount.current) return
+      if (event === "SIGNED_IN" && connected && session?.user.id === activeAccount) return
       if (session) { acceptUser(session.user); return }
       if (event === "INITIAL_SESSION") { void Promise.resolve().then(restore); return }
       if (event === "SIGNED_OUT") {
         setPasswordRecovery((current) => current ? "invalid" : null)
         ++accountEpoch
         connected = false
-        if (signingOut.current || !activeAccount.current) acceptUser(null)
-        else setAccountStatus("sign-in-required") // Keep outgoing work scoped to its original owner.
+        acceptUser(null)
       }
     })
     return () => {
@@ -203,7 +188,7 @@ export function useSupabaseSync(data: AppData, setData: Dispatch<SetStateAction<
       window.removeEventListener("focal:auth-reconnecting", reconnecting)
       window.removeEventListener("focal:auth-required", required)
     }
-  }, [setData])
+  }, [activeAccount])
 
   function finishPasswordRecovery() {
     const url = new URL(window.location.href)
@@ -215,6 +200,7 @@ export function useSupabaseSync(data: AppData, setData: Dispatch<SetStateAction<
 
   return {
     configured: Boolean(supabase),
+    guestData: user ? null : data,
     user,
     status: supabase && accountStatus !== "connected" ? accountStatus : status,
     pendingCount,
@@ -228,14 +214,30 @@ export function useSupabaseSync(data: AppData, setData: Dispatch<SetStateAction<
     },
     signIn: async (email: string, password: string) => {
       if (!supabase) throw new Error("Supabase is not configured.")
+      if (!user && !saveAppData(data)) throw new Error("Export your guest work or free storage before signing in.")
       const { error } = await supabase.auth.signInWithPassword({ email, password })
       if (error) throw error
     },
-    signUp: async (email: string, password: string) => {
-      if (!supabase) throw new Error("Supabase is not configured.")
-      const { data, error } = await supabase.auth.signUp({ email, password })
-      if (error) throw error
-      return Boolean(data.session)
+    signUp: async (email: string, password: string, bringGuest: boolean) => {
+      if (!supabase || user) throw new Error("Create an account from a guest workspace.")
+      if (!saveAppData(data)) throw new Error("Export your guest work or free storage before creating an account.")
+      registering.current = true
+      try {
+        const { data: created, error } = await supabase.auth.signUp({ email, password })
+        if (error) throw error
+        // Use the new account id, never an email address or a previous owner's backup.
+        if (bringGuest && created.user && (created.session || created.user.identities?.length)) {
+          try { copyGuestData(data, created.user.id) }
+          catch {
+            if (!created.session) throw new Error("Account created. Your guest work could not be copied. Export it here before signing in.")
+            // Never strand a signed-in account on the guest document if storage is full.
+            location.replace("/settings/account?guestCopy=failed")
+            return true
+          }
+        }
+        if (created.session) changeWorkspace(created.session.user)
+        return Boolean(created.session)
+      } finally { registering.current = false }
     },
     resetPassword: async (email: string) => {
       if (!supabase) throw new Error("Supabase is not configured.")
@@ -252,6 +254,13 @@ export function useSupabaseSync(data: AppData, setData: Dispatch<SetStateAction<
     },
     signOut: async () => {
       if (!supabase) return
+      await queueTask.current
+      saveAppData(data)
+      if (queueFailed.current && activeAccount) {
+        // A bootstrapped account will project the durable queue over its snapshot on return.
+        try { await pushAppChanges(activeAccount, diffAppData(previous.current, data)) }
+        catch { throw new Error("Couldn’t store your pending changes. Free space or export a backup before signing out.") }
+      }
       signingOut.current = true
       try {
         // Supabase defaults to global sign-out, which also revokes Folio and other devices.

@@ -1,3 +1,5 @@
+import { useRoutine } from "../lib/routines"
+import { SavedView } from "./saved-view"
 import { buzz } from "../lib/mobile"
 import { count } from "../lib/utils"
 import { sameStudySubject } from "../lib/studySubjects"
@@ -8,6 +10,9 @@ import { ArrowRight, BookOpenCheck, ChevronDown, FileDown, FileJson, FileUp, Mer
 import { toast } from "sonner"
 
 import { useMinWidth } from "../hooks/use-mobile"
+import { ChatGPTConnection, ChatGPTRequestDialog } from "./chatgpt-connection"
+import { useChatGPT } from "../lib/chatgpt-client"
+import type { QuickDialog } from "../lib/settings-sections"
 import { AI_ENABLED } from "../lib/host"
 import { filterMistakeLibrary, searchMistakeLibrary, type BrowserFilter, type LibrarySort } from "../lib/mistake-library"
 import { MistakePractice } from "./mistake-practice"
@@ -25,7 +30,7 @@ import { Button } from "./ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card"
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, ComboboxTrigger, ComboboxValue } from "./ui/combobox"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "./ui/empty"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "./ui/field"
 import { Input } from "./ui/input"
@@ -81,12 +86,14 @@ import { AIOverview } from "./ai-overview"
 type PageTab = "study" | "schedule" | "alternative" | "browse" | "insights"
 
 type MistakesPageProps = {
+  tool: QuickDialog
+  setTool: (tool: QuickDialog) => void
   onSaveLearning: (learning: LearningWorkspaceUpdate) => void
   initialStatus?: string | null
   skillId?: string | null
   workspaceSubject?: string
   subjects: string[]
-  onSubjectChange: (subject: string) => void
+  onSubjectChange: (subject: string, tab?: PageTab) => void
   onSaveReviewPreferences: (preferences: MistakeReviewPreferences) => void
   onReduceReviews: (days: number, target: number) => void
   data: AppData
@@ -180,7 +187,7 @@ function AnswerPanel({ label, value }: { label: string; value?: string }) {
   )
 }
 
-function StudyQueue({ initialCards, allMistakes, preferences, mistakes, conditions, attempts, studies, onReview, onUndoReview, onBrowse, onEdit, onReimport, onToggleSuspend, onSavePreferences }: { initialCards?: Mistake[]; allMistakes: Mistake[]; conditions: ReactNode; preferences?: MistakeReviewPreferences; onSavePreferences: (preferences: MistakeReviewPreferences) => void; onEdit: (mistake: Mistake) => void; onReimport: (mistake: Mistake) => void; onToggleSuspend: (mistake: Mistake) => void; mistakes: Mistake[]; attempts: ExamAttempt[]; studies: VcaaStudyResources[]; onReview: (mistake: Mistake, rating: ReviewRating, context?: PracticeContext) => void; onUndoReview: (mistake: Mistake) => void; onBrowse: () => void }) {
+function StudyQueue({ scope, setScope, initialCards, allMistakes, preferences, mistakes, conditions, attempts, studies, onReview, onUndoReview, onBrowse, onEdit, onReimport, onToggleSuspend, onSavePreferences }: { scope: "due" | "all"; setScope: (scope: "due" | "all") => void; initialCards?: Mistake[]; allMistakes: Mistake[]; conditions: ReactNode; preferences?: MistakeReviewPreferences; onSavePreferences: (preferences: MistakeReviewPreferences) => void; onEdit: (mistake: Mistake) => void; onReimport: (mistake: Mistake) => void; onToggleSuspend: (mistake: Mistake) => void; mistakes: Mistake[]; attempts: ExamAttempt[]; studies: VcaaStudyResources[]; onReview: (mistake: Mistake, rating: ReviewRating, context?: PracticeContext) => void; onUndoReview: (mistake: Mistake) => void; onBrowse: () => void }) {
   const tick = useTickingNow(30_000)
   const [latestReviewAt, setLatestReviewAt] = useState(0)
   const nowMs = Math.max(tick.getTime(), latestReviewAt)
@@ -190,7 +197,6 @@ function StudyQueue({ initialCards, allMistakes, preferences, mistakes, conditio
   const [session, setSession] = useState<{ ids: string[]; ratings: { id: string; rating: ReviewRating }[]; weekly: boolean; week: string; size: number; initialXP: number } | null>(() => initialCards?.length ? { ids: initialCards.map((mistake) => mistake.id), ratings: [], weekly: false, week: progress.week, size: initialCards.length, initialXP: progress.xp } : null)
   const [feedback, setFeedback] = useState("")
   const [celebration, setCelebration] = useState(0)
-  const [scope, setScope] = useState<"due" | "all">("due")
   const lastRating = useRef<{ mistake: Mistake; feedback: string; toastId: string | number } | null>(null)
   const mistakeMap = useMemo(() => new Map(allMistakes.map((mistake) => [mistake.id, mistake])), [allMistakes])
   const remaining = session?.ids.filter((id) => mistakeMap.has(id) && !mistakeMap.get(id)!.suspended) ?? []
@@ -203,6 +209,13 @@ function StudyQueue({ initialCards, allMistakes, preferences, mistakes, conditio
   const queue = scope === "all" ? active : due
   const nextDue = active[0] && getMistakeSchedule(active[0]).dueAt
   const missed = session && !current ? [...new Set(session.ratings.filter((value) => value.rating === "again").map((value) => value.id))].flatMap((id) => { const mistake = mistakeMap.get(id); return mistake && !mistake.suspended ? [mistake] : [] }) : []
+
+  const finished = useRef<HTMLHeadingElement>(null)
+  const lastId = session?.ratings.at(-1)?.id
+  const lastCard = lastId && !current ? mistakeMap.get(lastId) : undefined
+  useEffect(() => {
+    if (!reviewing && completed) finished.current?.focus()
+  }, [reviewing, completed])
 
   function clearUndo() {
     if (lastRating.current) toast.dismiss(lastRating.current.toastId)
@@ -263,22 +276,26 @@ function StudyQueue({ initialCards, allMistakes, preferences, mistakes, conditio
   if (!session || !current) return <div className="relative mx-auto grid w-full max-w-3xl gap-5">
     <PracticeCelebration event={celebration} enabled={settings.practiceEffects!} finish={settings.practiceFinish} />
     <section className="grid gap-5 rounded-xl border bg-card p-6 sm:p-8">
-      <div className="grid gap-2"><BookOpenCheck className="size-7 text-primary" /><h2 className="text-2xl font-semibold">{session ? "Session complete" : "Make the next attempt count"}</h2><p className="text-muted-foreground">{session ? `${completed} ${completed === 1 ? "mistake" : "mistakes"} reviewed · +${Math.max(0, progress.xp - session.initialXP)} XP` : "Recall your approach, compare it with the correction, then rate your recall."}</p></div>
+      <div className="grid gap-2"><BookOpenCheck className="size-7 text-primary" /><h2 ref={finished} tabIndex={-1} className="scroll-mt-20 text-2xl font-semibold outline-none">{session ? "Session complete" : "Make the next attempt count"}</h2><p className="text-muted-foreground">{session ? `${completed} ${completed === 1 ? "mistake" : "mistakes"} reviewed · +${Math.max(0, progress.xp - session.initialXP)} XP` : "Recall your approach, compare it with the correction, then rate your recall."}</p></div>
       {feedback && <p role="status" className="text-sm text-success">{feedback}</p>}
-      {session && <dl className="grid grid-cols-4 gap-3 border-y py-4">{RATING_OPTIONS.map(({ rating, label }) => <div key={rating}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 text-xl font-semibold">{session.ratings.filter((value) => value.rating === rating).length}</dd></div>)}</dl>}
+      {lastCard && <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span>Last card due {new Date(getMistakeSchedule(lastCard).dueAt).toLocaleString("en-AU", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span>
+        <Button size="sm" variant="outline" onClick={undoRating}>Undo last grade (Z)</Button>
+      </div>}
+      {session && <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 border-y py-4">{RATING_OPTIONS.map(({ rating, label }) => <div key={rating}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 text-xl font-semibold">{session.ratings.filter((value) => value.rating === rating).length}</dd></div>)}</dl>}
       <div className="flex flex-wrap items-end gap-3 border-y py-4" role="group" aria-label="Review conditions">
         <div className="grid gap-2"><span id="review-cards-label" className="text-sm font-medium">Cards</span><div role="group" aria-labelledby="review-cards-label" className="flex gap-1">{([["due", REVIEW_FILTER_LABELS.due, due.length], ["all", REVIEW_FILTER_LABELS.all, active.length]] as const).map(([value, label, count]) => <Button key={value} variant={scope === value ? "secondary" : "outline"} aria-pressed={scope === value} onClick={() => setScope(value)}>{label} <span className="tabular-nums opacity-70">{count}</span></Button>)}</div></div>
         {conditions}
       </div>
       <div className="flex flex-wrap gap-2">{missed.length > 0 && <Button onClick={() => start(missed)}><RotateCcw />Retry {count(missed.length, "missed card")}</Button>}<Button variant={missed.length ? "outline" : "default"} onClick={() => start()} disabled={!queue.length}><Play />{queue.length ? `Start ${count(queue.length, "card")}` : scope === "due" ? "Nothing due" : "No cards"}</Button>{queue.length > settings.practiceTarget! && <Button variant="outline" onClick={() => start(queue.slice(0, settings.practiceTarget))}>Start {settings.practiceTarget} {settings.practiceTarget === 1 ? "card" : "cards"}</Button>}{!session && queue.length > 1 && <Button variant="outline" onClick={() => start(queue.slice(0, 1))}>Just one</Button>}<Button variant="ghost" onClick={onBrowse}>{session ? "Finish" : "Library"}</Button></div>
-      {!session && <p className="text-xs text-muted-foreground">{queue.length ? scope === "all" ? `${queue.length} active ${queue.length === 1 ? "card" : "cards"}, earliest due first. Reviewing early reschedules a card.` : `${queue.length} due. Choose one round at a time.` : nextDue ? `Next card in ${formatReviewInterval(nextDue, now)}. Missions are available for early practice.` : mistakes.length ? "No cards match these conditions." : "Add a mistake to start practising."}</p>}
+      {!session && <p className="text-xs text-muted-foreground">{queue.length ? scope === "all" ? `${queue.length} active ${queue.length === 1 ? "card" : "cards"}, earliest due first. Reviewing early reschedules a card.` : `${queue.length} due. Grading sets the next review date.` : nextDue ? `Next card in ${formatReviewInterval(nextDue, now)}. Missions are available for early practice.` : mistakes.length ? "No cards match these conditions." : "Add a mistake to start practising."}</p>}
     </section>
     <MistakePracticeHub key={preferences?.updatedAt ?? "default"} progress={progress} allMistakes={allMistakes} mistakes={mistakes} preferences={preferences} now={now} onSave={onSavePreferences} onStart={start} />
   </div>
 
-  return <div className="relative mx-auto grid w-full max-w-4xl gap-5">
+  return <div id="review-round" className="relative mx-auto grid w-full max-w-4xl gap-5">
     <PracticeCelebration event={celebration} enabled={settings.practiceEffects!} finish={settings.practiceFinish} />
-    <header className="grid gap-3"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm tabular-nums" role="status">{session.weekly ? "Weekly challenge · " : ""}{completed} reviewed · {remaining.length} remaining</p><div className="flex gap-1"><Button size="sm" variant="ghost" onClick={shuffle} disabled={remaining.length < 2}><Shuffle />Shuffle</Button><Button size="sm" variant="ghost" disabled={remaining.length < 2} onClick={() => setSession({ ...session, ids: [...remaining.slice(1), remaining[0]] })}><SkipForward />Skip</Button><Button size="sm" variant="outline" onClick={() => { clearUndo(); setSession(completed ? { ...session, ids: [] } : null) }}>End session</Button></div></div><Progress value={completed / (completed + remaining.length) * 100} aria-label="Session progress" />{feedback && <p key={completed} role="status" className={settings.practiceEffects ? "practice-feedback text-sm text-success" : "text-sm text-success"}>{feedback} <span className="text-muted-foreground">+{Math.max(0, progress.xp - session.initialXP)} XP this session</span></p>}</header>
+    <header className="grid gap-3"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm tabular-nums" role="status">{session.weekly ? "Weekly challenge · " : ""}{completed} reviewed · {remaining.length} remaining <span className="block text-xs text-muted-foreground">Grading sets the next review date.</span></p><div className="flex flex-wrap gap-1"><Button size="sm" variant="ghost" onClick={shuffle} disabled={remaining.length < 2}><Shuffle />Shuffle</Button><Button size="sm" variant="ghost" disabled={remaining.length < 2} onClick={() => setSession({ ...session, ids: [...remaining.slice(1), remaining[0]] })}><SkipForward />Skip</Button><Button size="sm" variant="outline" onClick={() => { clearUndo(); setSession(completed ? { ...session, ids: [] } : null) }}>End session</Button></div></div><Progress value={completed / (completed + remaining.length) * 100} aria-label="Session progress" />{feedback && <p key={completed} role="status" className={settings.practiceEffects ? "practice-feedback text-sm text-success" : "text-sm text-success"}>{feedback} <span className="text-muted-foreground">+{Math.max(0, progress.xp - session.initialXP)} XP this session</span></p>}</header>
     <ReviewCard mistakes={allMistakes} preferences={preferences} key={current.id + current.updatedAt} mistake={current} attempt={attempts.find((attempt) => attempt.id === current.attemptId)} studies={studies} onRate={rate} onEdit={onEdit} onReimport={onReimport} onToggleSuspend={onToggleSuspend} />
   </div>
 }
@@ -294,9 +311,16 @@ function ReviewCard({ preferences, mistakes, mistake, attempt, studies, onRate, 
   const strength = useMemo(() => recallStrength(mistake), [mistake])
   const rematch = useMemo(() => isRematch(mistake), [mistake])
   const answer = useRef<HTMLDivElement>(null)
-  useEffect(() => { heading.current?.focus() }, [])
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true })
+    document.getElementById("review-round")?.scrollIntoView({ block: "start" })
+  }, [])
   // The reveal button disappears, so focus would fall to the page and a phone would still be looking at the question.
-  useEffect(() => { if (revealed) answer.current?.focus() }, [revealed])
+  useEffect(() => {
+    if (!revealed || !answer.current) return
+    answer.current.focus({ preventScroll: true })
+    answer.current.scrollIntoView({ block: "start" })
+  }, [revealed])
 
   function rate(rating: ReviewRating) {
     if (!revealed || submitting.current) return
@@ -327,15 +351,16 @@ function ReviewCard({ preferences, mistakes, mistake, attempt, studies, onRate, 
         </header>
         <div className="grid gap-5 p-5 sm:p-8">
           <div className="grid gap-2"><h2 ref={heading} tabIndex={-1} className="text-xl font-semibold outline-none"><MarkdownPreview inline>{mistake.question}</MarkdownPreview></h2><ExamContext mistake={mistake} attempt={attempt} studies={studies} /></div>
+          {revealed && <Button variant="link" size="sm" className="justify-self-start px-0" onClick={() => { answer.current?.focus({ preventScroll: true }); answer.current?.scrollIntoView({ block: "start" }) }}>Jump to answer</Button>}
           {mistake.questionText?.trim() ? <MarkdownPreview unframed>{mistake.questionText}</MarkdownPreview> : null}
           <MistakeAttachments attachments={mistake.attachments} />
           <div className="grid gap-2"><p className="text-xs text-muted-foreground">Recall strength · {strength}/3 spaced recalls{rematch ? " · Rematch" : ""}</p><Progress value={strength / 3 * 100} aria-label="Recall strength across different days" /><fieldset disabled={revealed}><legend className="mb-2 text-sm font-medium">Before you reveal: how confident are you?</legend><div className="flex flex-wrap gap-2">{([['low', 'Guessing'], ['medium', 'Unsure'], ['high', 'Confident']] as const).map(([value, label]) => <Button key={value} size="sm" variant={confidence === value ? "secondary" : "outline"} aria-pressed={confidence === value} onClick={() => setConfidence(value)}>{label}</Button>)}</div></fieldset><p className="text-xs text-muted-foreground">Optional. Your prediction stays locked after revealing; every honest attempt earns the same XP.</p></div>
           <div className="grid gap-2"><Label htmlFor="review-recall">Your approach <span className="font-normal text-muted-foreground">(optional)</span></Label><Textarea id="review-recall" defaultValue="" readOnly={revealed} rows={3} placeholder="Try to recall the method before revealing the answer…" className="resize-y" /><p className="text-xs text-muted-foreground">Scratch notes are cleared when you move to another card.</p></div>
         </div>
       </div>
-      {revealed ? <div ref={answer} tabIndex={-1} id="review-answer" className={preferences?.practiceEffects === false ? "grid gap-4 outline-none" : "practice-reveal grid gap-4 outline-none"}><AnswerPanel label="What went wrong" value={mistake.explanation} /><AnswerPanel label="Improved response or method" value={mistake.correction} /></div> : null}
-      <footer className="sticky bottom-[calc(max(var(--mobile-tabbar),var(--keyboard-inset))+0.5rem)] z-10 grid gap-2 rounded-xl border bg-card p-3 shadow-lg">
-        {revealed ? <><p className="text-center text-xs text-muted-foreground">How well did you recall the answer?</p><div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{previews.map((option) => <Button key={option.rating} aria-keyshortcuts={option.shortcut} variant={option.variant} className="h-auto flex-col py-2 sm:py-3" onClick={() => rate(option.rating)}><span>{option.label} <kbd className="ml-1 text-xs opacity-60 pointer-coarse:hidden">{option.shortcut}</kbd></span><span className="text-xs font-normal">{option.description}</span><span className="text-xs font-normal opacity-75">Next: {formatReviewInterval(option.dueAt, reviewTime)}</span></Button>)}</div></> : <Button size="lg" aria-keyshortcuts="Space" aria-expanded={false} aria-controls="review-answer" onClick={() => setRevealed(true)}>Reveal answer <kbd className="ml-2 text-xs opacity-70 pointer-coarse:hidden">Space</kbd></Button>}
+      {revealed ? <div ref={answer} tabIndex={-1} role="region" aria-label="Answer and correction" id="review-answer" className={preferences?.practiceEffects === false ? "grid gap-4 outline-none" : "practice-reveal grid gap-4 outline-none"}><AnswerPanel label="What went wrong" value={mistake.explanation} /><AnswerPanel label="Improved response or method" value={mistake.correction} /></div> : null}
+      <footer className={`grid gap-2 rounded-xl border bg-card p-3 ${revealed ? "" : "sticky bottom-[calc(max(var(--mobile-tabbar),var(--keyboard-inset))+0.5rem)] z-10 shadow-lg"}`}>
+        {revealed ? <><p className="text-center text-xs text-muted-foreground">How well did you recall the answer?</p><div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{previews.map((option) => <Button key={option.rating} aria-keyshortcuts={option.shortcut} variant={option.variant} className="h-auto min-w-0 flex-col px-1.5 py-2 text-center whitespace-normal sm:py-3" onClick={() => rate(option.rating)}><span>{option.label} <kbd className="ml-1 text-xs opacity-60 pointer-coarse:hidden">{option.shortcut}</kbd></span><span className="text-xs font-normal">{option.description}</span><span className="text-xs font-normal opacity-75">Next: {formatReviewInterval(option.dueAt, reviewTime)}</span></Button>)}</div></> : <Button size="lg" aria-keyshortcuts="Space" aria-expanded={false} aria-controls="review-answer" onClick={() => setRevealed(true)}>Reveal answer <kbd className="ml-2 text-xs opacity-70 pointer-coarse:hidden">Space</kbd></Button>}
       </footer>
     </article>
   )
@@ -412,6 +437,7 @@ function MistakeFieldMergeDialog({
   onOpenChange: (open: boolean) => void
   onApply: (plan: MistakeFieldMergePlan) => void
 }) {
+  const { isAuthenticated } = useChatGPT()
   const [field, setField] = useState<MistakeMergeField>("areaOfStudy")
   const [analysing, setAnalysing] = useState(false)
   const [progress, setProgress] = useState<ChatGPTProgress | null>(null)
@@ -453,9 +479,10 @@ function MistakeFieldMergeDialog({
         <DialogHeader>
           <DialogTitle>Merge fields with ChatGPT</DialogTitle>
           <DialogDescription>
-            ChatGPT finds duplicate or overlapping labels and proposes a consolidation plan. Review the plan before applying it.
+            Send {count(values.length, "distinct label")} and their counts to ChatGPT. Review suggested merges before applying them.
           </DialogDescription>
         </DialogHeader>
+        {!isAuthenticated && <ChatGPTConnection />}
         <FieldGroup>
           <Field>
             <FieldLabel htmlFor="mistake-merge-field">Field to analyse</FieldLabel>
@@ -467,7 +494,7 @@ function MistakeFieldMergeDialog({
                 <SelectItem value="areaOfStudy">Topic / Area of Study</SelectItem>
               </SelectContent>
             </Select>
-            <FieldDescription>{values.length} distinct label{values.length === 1 ? "" : "s"} available for analysis.</FieldDescription>
+            <FieldDescription>{values.length < 2 ? "Add two different topic labels to your mistakes to compare them." : `${values.length} distinct labels available for analysis.`}</FieldDescription>
           </Field>
           {analysing && progress ? <p role="status" aria-live="polite" className="text-sm text-muted-foreground tabular-nums">{formatChatGPTProgress(progress)}</p> : null}
           {plan ? (
@@ -492,34 +519,39 @@ function MistakeFieldMergeDialog({
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           {plan ? (
             <>
-              <Button type="button" variant="outline" onClick={() => void analyse()} disabled={analysing || values.length < 2}><NotebookPen />Analyse again</Button>
+              <Button type="button" variant="outline" onClick={() => void analyse()} disabled={!isAuthenticated || analysing || values.length < 2}><NotebookPen />Analyse again</Button>
               {plan.merges.length ? <Button type="button" onClick={apply} disabled={!affectedCount}><Merge />Merge {affectedCount} mistake{affectedCount === 1 ? "" : "s"}</Button> : null}
             </>
-          ) : <Button type="button" onClick={() => void analyse()} disabled={analysing || values.length < 2}><NotebookPen />{analysing ? "Analysing…" : "Generate merge plan"}</Button>}
+          ) : <Button type="button" onClick={() => void analyse()} disabled={!isAuthenticated || analysing || values.length < 2}><NotebookPen />{analysing ? "Analysing…" : "Generate merge plan"}</Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>
   )
 }
 
-export function MistakesPage({ onSaveLearning, initialStatus, skillId, workspaceSubject, subjects, onSubjectChange, onSaveReviewPreferences, onReduceReviews, data, studies, onLog, onEdit, onReview, onUndoReview, onToggleSuspend, onSetSuspended, onDelete, onImportMistakes, onApplyAutofills, onApplyMergePlan, onApplyEdits, onSaveInsights, onSaveAlternativeDeck }: MistakesPageProps) {
-  const now = useTickingNow(30_000)
-  const [mathsExamFilter, setMathsExamFilter] = useState<MathsExamFilter>("all")
-  const [tab, setTab] = useState<PageTab>(initialStatus === "due" ? "study" : "browse")
-  const [reviewCards, setReviewCards] = useState<Mistake[] | null>(null)
+export function MistakesPage({ tool: requestedTool, setTool, onSaveLearning, initialStatus, skillId, workspaceSubject, subjects, onSubjectChange, onSaveReviewPreferences, onReduceReviews, data, studies, onLog, onEdit, onReview, onUndoReview, onToggleSuspend, onSetSuspended, onDelete, onImportMistakes, onApplyAutofills, onApplyMergePlan, onApplyEdits, onSaveInsights, onSaveAlternativeDeck }: MistakesPageProps) {
+  const saved = useRoutine("mistakes")
+  const tick = useTickingNow(30_000)
+  const [lastReview, setLastReview] = useState<Date>()
+  const now = lastReview && lastReview > tick ? lastReview : tick
+  const [mathsExamFilter, setMathsExamFilter] = useState<MathsExamFilter>(saved?.mathsExamFilter ?? "all")
+  const [tab, setTab] = useState<PageTab>(saved?.tab ?? (initialStatus === "due" || initialStatus === "study" ? "study"
+    : initialStatus === "schedule" || initialStatus === "insights" ? initialStatus : "browse"))
   function changeTab(next: PageTab) {
-    setReviewCards(null)
+    setReviewCards(next === "study" && dueCount ? getDueMistakes(visibleMistakes, now) : null)
+    if (next === "study" && dueCount) setScope("due")
     setTab(next)
   }
-  const [search, setSearch] = useState("")
+  const [scope, setScope] = useState<"due" | "all">(saved?.scope ?? "due")
+  const [search, setSearch] = useState(saved?.search ?? "")
   const deferredSearch = useDeferredValue(search)
-  const [browserFilter, setBrowserFilter] = useState<BrowserFilter>("all")
-  const [category, setCategory] = useState("all")
-  const [topic, setTopic] = useState("all")
-  const [sort, setSort] = useState<LibrarySort>("due")
-  const [examId, setExamId] = useState("all")
-  const [provider, setProvider] = useState("all")
-  const [resolution, setResolution] = useState<"all" | "unresolved" | "resolved">("all")
+  const [browserFilter, setBrowserFilter] = useState<BrowserFilter>(saved?.browserFilter ?? "all")
+  const [category, setCategory] = useState(saved?.category ?? "all")
+  const [topic, setTopic] = useState(saved?.topic ?? "all")
+  const [sort, setSort] = useState<LibrarySort>(saved?.sort ?? "due")
+  const [examId, setExamId] = useState(saved?.examId ?? "all")
+  const [provider, setProvider] = useState(saved?.provider ?? "all")
+  const [resolution, setResolution] = useState<"all" | "unresolved" | "resolved">(saved?.resolution ?? "all")
   const [showFilters, setShowFilters] = useState(false)
   const [page, setPage] = useState(0)
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -527,13 +559,19 @@ export function MistakesPage({ onSaveLearning, initialStatus, skillId, workspace
   const isWorkspace = useMinWidth(WORKSPACE_MIN_WIDTH)
   const [practice, setPractice] = useState<Mistake[] | null>(null)
   // Each entry point sets its own format, so a JSON round-trip export never leaks into a later PDF export.
-  const [exportFormat, setExportFormat] = useState<ExportFormat | null>(null)
-  const [importOpen, setImportOpen] = useState(false)
-  const [roundTripTarget, setRoundTripTarget] = useState<{ mistakeId?: string } | null>(null)
+  const [chosenFormat, setExportFormat] = useState<ExportFormat | null>(null)
+  const [singleTarget, setRoundTripTarget] = useState<{ mistakeId?: string } | null>(null)
+  const autofillCandidates = useMemo(() => AI_ENABLED ? data.mistakes.filter(hasEmptyMistakeFields) : [], [data.mistakes])
+  const hasMergeableFields = useMemo(() => AI_ENABLED && getMistakeFieldValues(data.mistakes, "areaOfStudy").length >= 2, [data.mistakes])
+  const reason = requestedTool === "merge" && !hasMergeableFields ? "Add two different topic labels to compare them."
+    : !data.mistakes.length && ["exportMistakes", "reimport", "bulkEdit", "autofill"].includes(requestedTool ?? "") ? "Add a mistake or try a different subject."
+    : requestedTool === "autofill" && !autofillCandidates.length ? "Your cards have no empty fields to fill." : null
+  const tool = reason ? null : requestedTool
+  const exportFormat = tool === "exportMistakes" ? "pdf" : chosenFormat
+  const roundTripTarget: { mistakeId?: string } | null = tool === "reimport" ? {} : singleTarget
   const roundTripMistakes = roundTripTarget?.mistakeId === undefined ? data.mistakes : data.mistakes.filter((mistake) => mistake.id === roundTripTarget.mistakeId)
   const reimportMistake = (mistake: Mistake) => setRoundTripTarget({ mistakeId: mistake.id })
-  const [mergeOpen, setMergeOpen] = useState(false)
-  const [bulkEditOpen, setBulkEditOpen] = useState(false)
+  const bulkEditOpen = tool === "bulkEdit"
   const [autofilling, setAutofilling] = useState(false)
   const [autofillProgress, setAutofillProgress] = useState<ChatGPTProgress | null>(null)
   const attemptMap = useMemo(() => new Map(data.attempts.map((attempt) => [attempt.id, attempt])), [data.attempts])
@@ -547,6 +585,8 @@ export function MistakesPage({ onSaveLearning, initialStatus, skillId, workspace
     const matchesSubject = activeSubject === "all" || sameStudySubject(attempt?.subject ?? mistake.subject, activeSubject)
     return matchesSubject && (!skillId || mistake.itemIds?.includes(skillId)) && matchesMathsExamFilter(attempt, activeMathsExamFilter)
   }), [data.mistakes, attemptMap, activeSubject, activeMathsExamFilter, skillId])
+  const [reviewCards, setReviewCards] = useState<Mistake[] | null>(() =>
+    initialStatus === "due" && !saved ? getDueMistakes(visibleMistakes, now) : null)
   const dueCount = useMemo(() => countDueMistakes(visibleMistakes, now), [visibleMistakes, now])
   const progress = useMemo(() => tab === "insights" ? getMistakeProgress(visibleMistakes, now) : null, [tab, visibleMistakes, now])
   const topPriority = useMemo(() => AI_ENABLED && tab === "insights" ? buildRevisionPriorities(visibleMistakes).find((item) => item.unresolved > 0) : undefined, [tab, visibleMistakes])
@@ -555,8 +595,6 @@ export function MistakesPage({ onSaveLearning, initialStatus, skillId, workspace
     const visibleIds = new Set(visibleMistakes.map((mistake) => mistake.id))
     return data.alternativeMistakeDeck.cards.filter((card) => visibleIds.has(card.sourceMistakeId)).length
   }, [data.alternativeMistakeDeck, visibleMistakes])
-  const autofillCandidates = useMemo(() => AI_ENABLED ? data.mistakes.filter(hasEmptyMistakeFields) : [], [data.mistakes])
-  const hasMergeableFields = useMemo(() => AI_ENABLED && data.mistakes.some((mistake) => Boolean(mistake.areaOfStudy?.trim())), [data.mistakes])
   const dueBefore = browserFilter === "due" ? now.getTime() : 0
   const browsing = tab === "browse"
   const needsLibrary = browsing || !!exportFormat || bulkEditOpen
@@ -572,6 +610,7 @@ export function MistakesPage({ onSaveLearning, initialStatus, skillId, workspace
   const currentPage = Math.min(page, pageCount - 1)
   const shownMistakes = browsedMistakes.slice(currentPage * pageSize, (currentPage + 1) * pageSize)
   const activeMistake = activeId === null ? null : browsedMistakes.find((mistake) => mistake.id === activeId) ?? null
+  const dueMatches = useMemo(() => getDueMistakes(reviewableMistakes, now), [reviewableMistakes, now])
   const worksheetMistakes = selectedMistakes.length ? selectedMistakes : browsedMistakes
   const categories = useMemo(() => browsing ? [...new Set(visibleMistakes.map((mistake) => mistake.category))].sort() : [], [browsing, visibleMistakes])
   const topics = useMemo(() => browsing ? [...new Set(visibleMistakes.flatMap((mistake) => mistake.areaOfStudy ? [mistake.areaOfStudy] : []))].sort() : [], [browsing, visibleMistakes])
@@ -606,7 +645,7 @@ export function MistakesPage({ onSaveLearning, initialStatus, skillId, workspace
   const conditions = <>
     <Field className="w-full sm:w-56">
       <FieldLabel htmlFor="mistakes-subject">Subject</FieldLabel>
-      <Select value={activeSubject} onValueChange={(value) => { onSubjectChange(value ?? "all"); resetFilters() }}><SelectTrigger id="mistakes-subject" className="w-full min-w-0 [&>span]:truncate"><SelectValue>{activeSubject === "all" ? "All subjects" : activeSubject}</SelectValue></SelectTrigger><SelectContent><SelectItem value="all">All subjects</SelectItem>{subjects.map((subject) => <SelectItem key={subject} value={subject}>{isCurrentSubject(data, subject) ? subject : <span className="text-muted-foreground">{subject} · Completed</span>}</SelectItem>)}</SelectContent></Select>
+      <Select value={activeSubject} onValueChange={(value) => { onSubjectChange(value ?? "all", tab); resetFilters() }}><SelectTrigger id="mistakes-subject" className="w-full min-w-0 [&>span]:truncate"><SelectValue>{activeSubject === "all" ? "All subjects" : activeSubject}</SelectValue></SelectTrigger><SelectContent><SelectItem value="all">All subjects</SelectItem>{subjects.map((subject) => <SelectItem key={subject} value={subject}>{isCurrentSubject(data, subject) ? subject : <span className="text-muted-foreground">{subject} · Completed</span>}</SelectItem>)}</SelectContent></Select>
     </Field>
     {showMathsExamFilter ? <Field className="w-full sm:w-40">
       <FieldLabel htmlFor="mistakes-paper">Paper</FieldLabel>
@@ -680,30 +719,45 @@ export function MistakesPage({ onSaveLearning, initialStatus, skillId, workspace
     <div className="grid min-w-0 gap-5 lg:gap-6">
       {skillId ? <div className="flex flex-wrap items-center gap-2 text-sm"><span>Related mistakes · {data.learning.curriculumAreas.find((item) => item.id === skillId)?.name ?? "Selected skill"}</span><Button variant="ghost" size="sm" onClick={() => onSubjectChange(activeSubject)}>Clear skill filter</Button></div> : null}
       <PageHeader title="Mistakes" description="Review due cards or find a question">
-        <Button variant="outline" onClick={() => setImportOpen(true)}><FileJson />Import from chatbot</Button>
+        {tab !== "alternative" && !skillId && <SavedView options={{ kind: "mistakes", subject: activeSubject, tab, scope, mathsExamFilter: activeMathsExamFilter, browserFilter, search, category, topic, examId, provider, resolution, sort }}
+          summary={[tab === "study" ? scope === "due" ? "Review due cards" : "Review all cards" : tab === "browse" ? "Library" : tab === "schedule" ? "Schedule" : "Progress", ...activeFilters.map((filter) => filter.label), `Sort by ${sort}`].join(" · ")} />}
         <Button onClick={onLog}><Plus />Add mistake</Button>
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="More mistake tools" />}><MoreHorizontal /></DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-auto min-w-64">
-            {AI_ENABLED ? <><DropdownMenuItem onClick={() => void autofillEmptyFields()} disabled={!autofillCandidates.length || autofilling}><NotebookPen />Autofill empty fields{autofillCandidates.length ? ` (${autofillCandidates.length})` : ""}</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setBulkEditOpen(true)} disabled={!data.mistakes.length}><NotebookPen />Bulk edit with ChatGPT…</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setMergeOpen(true)} disabled={!hasMergeableFields}><Merge />Merge fields</DropdownMenuItem></> : null}
-            <DropdownMenuItem onClick={() => setExportFormat("pdf")} disabled={!data.mistakes.length}><FileDown />Export…</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setRoundTripTarget({})} disabled={!data.mistakes.length}><FileUp />Re-import edited JSON…</DropdownMenuItem>
+          <DropdownMenuContent align="end" className="w-auto max-w-[calc(100vw-2rem)]">
+            <DropdownMenuGroup>
+            <DropdownMenuLabel>Import and export</DropdownMenuLabel>
+            <DropdownMenuItem onClick={() => setTool("bulk")}><FileJson />Bulk import from chatbot or JSON</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setTool("exportMistakes")} disabled={!data.mistakes.length}><FileDown />Export mistakes…</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setTool("reimport")} disabled={!data.mistakes.length}><FileUp />Re-import edited JSON…</DropdownMenuItem>
+            </DropdownMenuGroup>
+            {AI_ENABLED ? <><DropdownMenuSeparator /><DropdownMenuGroup>
+            <DropdownMenuLabel>ChatGPT</DropdownMenuLabel>
+            <DropdownMenuItem onClick={() => setTool("autofill")} disabled={!autofillCandidates.length || autofilling}><NotebookPen />Autofill empty fields{autofillCandidates.length ? ` (${autofillCandidates.length})` : ""}</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setTool("bulkEdit")} disabled={!data.mistakes.length}><NotebookPen />Bulk edit with ChatGPT…</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setTool("merge")} disabled={!hasMergeableFields}><Merge />Merge fields{!hasMergeableFields && " · Needs two topics"}</DropdownMenuItem>
+            </DropdownMenuGroup></> : null}
           </DropdownMenuContent>
         </DropdownMenu>
       </PageHeader>
-      <AIOverview area="mistakes" subject={activeSubject} fingerprint={String(visibleMistakes.length)} />
+      {visibleMistakes.length > 0 && <AIOverview area="mistakes" subject={activeSubject} fingerprint={String(visibleMistakes.length)} />}
+      {reason && <Dialog open onOpenChange={() => setTool(null)}><DialogContent>
+        <DialogHeader><DialogTitle>No matching cards</DialogTitle><DialogDescription>{reason}</DialogDescription></DialogHeader>
+        <DialogFooter><Button onClick={() => setTool(null)}>Back to mistakes</Button></DialogFooter>
+      </DialogContent></Dialog>}
+      {tool === "autofill" && <ChatGPTRequestDialog action="Autofill empty fields"
+        description={`Send ${count(autofillCandidates.length, "mistake")} with missing fields and related exam details to ChatGPT, including questions, corrections, marks and examiner notes. Suggestions fill blank fields as they arrive. You can also edit cards by hand.`}
+        onClose={() => setTool(null)} onConfirm={() => void autofillEmptyFields()} />}
       {autofilling && autofillProgress ? <p role="status" aria-live="polite" className="text-sm text-muted-foreground tabular-nums">{formatChatGPTProgress(autofillProgress)}</p> : null}
       <Tabs value={tab} onValueChange={(value) => changeTab(value as PageTab)} className="min-w-0">
-        <TabsList aria-label="Mistake sections" className="max-sm:w-full max-sm:[&>button]:flex-1 max-sm:[&>button]:px-1.5 max-sm:[&>button]:text-xs">
+        <TabsList aria-label="Mistake sections" className="max-md:flex-wrap max-md:overflow-visible max-sm:w-full max-sm:[&>button]:flex-1 max-sm:[&>button]:px-1.5 max-sm:[&>button]:text-xs">
           <TabsTrigger value="browse" className="px-3">Library</TabsTrigger>
-          <TabsTrigger value="study" className="px-3">Review{dueCount ? ` (${dueCount})` : ""}</TabsTrigger>
+          <TabsTrigger value="study" className="px-3">Review{dueCount ? ` ${dueCount} due` : ""}</TabsTrigger>
           <TabsTrigger value="schedule">Schedule</TabsTrigger>
           {AI_ENABLED ? <TabsTrigger value="alternative">Alternatives{alternativeCount ? ` (${alternativeCount})` : ""}</TabsTrigger> : null}
-          <TabsTrigger value="insights">{AI_ENABLED ? "Insights" : "Progress"}</TabsTrigger>
+          <TabsTrigger value="insights">Progress</TabsTrigger>
         </TabsList>
-        {tab !== "study" ? <div className="flex flex-wrap items-end gap-3" role="group" aria-label="Mistake conditions">{conditions}</div> : null}
+        {tab !== "study" && (data.mistakes.length > 0 || activeSubject !== "all") ? <div className="flex flex-wrap items-end gap-3" role="group" aria-label="Mistake conditions">{conditions}</div> : null}
         <TabsContent value="insights" className="mt-4 grid gap-4">
       {data.mistakes.length > 0 ? <StatGrid>
         <StatTile tone={dueCount ? "warning" : "success"} label={dueCount ? "Ready to review" : "You’re caught up"} value={dueCount} hint={<span className="inline-flex items-center gap-1 font-medium text-primary">Review now<ArrowRight aria-hidden className="size-3.5" /></span>} onClick={() => changeTab("study")} className="max-md:col-span-2" />
@@ -713,10 +767,19 @@ export function MistakesPage({ onSaveLearning, initialStatus, skillId, workspace
       </StatGrid> : null}
           {progress ? <Card><CardHeader><CardTitle>Your progress</CardTitle><CardDescription>{progress.matureCards} of {progress.activeCards} active cards have reached a 21+ day interval.</CardDescription></CardHeader><CardContent className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-center lg:gap-8"><Progress value={progress.masteryPercent} aria-label="Mistake mastery" /><div className="grid grid-cols-3 gap-4 lg:gap-6"><div><p className="text-2xl font-semibold tabular-nums">{Math.round(progress.masteryPercent)}%</p><p className="text-xs text-muted-foreground">Mastery</p></div><div><p className="text-2xl font-semibold tabular-nums">{progress.recallRate === null ? "—" : Math.round(progress.recallRate) + "%"}</p><p className="text-xs text-muted-foreground">Recall · last 30 days</p></div><div><p className="text-2xl font-semibold tabular-nums">{progress.reviewsCompleted}</p><p className="text-xs text-muted-foreground">Reviews · last 30 days</p></div></div></CardContent></Card> : null}
           <RecurringPatterns data={{ ...data, mistakes: visibleMistakes }} onSave={onSaveLearning} />
-          {AI_ENABLED ? <MistakeInsights data={data} priorityCategory={topPriority?.category} onSave={onSaveInsights} /> : null}
+          {AI_ENABLED && data.mistakes.length > 0 ? <MistakeInsights data={data} priorityCategory={topPriority?.category} onSave={onSaveInsights} /> : null}
         </TabsContent>
-        <TabsContent value="study">{tab === "study" && <StudyQueue initialCards={reviewCards ?? undefined} onSavePreferences={onSaveReviewPreferences} allMistakes={data.mistakes} preferences={data.mistakeReviewPreferences} mistakes={visibleMistakes} conditions={conditions} attempts={data.attempts} studies={studies} onReview={onReview} onUndoReview={onUndoReview} onEdit={onEdit} onReimport={reimportMistake} onToggleSuspend={onToggleSuspend} onBrowse={() => changeTab("browse")} />}</TabsContent>
+        <TabsContent value="study">{tab === "study" && <StudyQueue scope={scope} setScope={setScope} initialCards={reviewCards ?? undefined} onSavePreferences={onSaveReviewPreferences} allMistakes={data.mistakes} preferences={data.mistakeReviewPreferences} mistakes={visibleMistakes} conditions={conditions} attempts={data.attempts} studies={studies} onReview={(...args) => { onReview(...args); setLastReview(new Date()) }} onUndoReview={onUndoReview} onEdit={onEdit} onReimport={reimportMistake} onToggleSuspend={onToggleSuspend} onBrowse={() => changeTab("browse")} />}</TabsContent>
         <TabsContent value="schedule" className="mt-4 min-w-0">
+          <Button className="mb-3" variant="outline" size="sm" onClick={() => {
+            changeTab("study")
+            requestAnimationFrame(() => {
+              const button = document.getElementById("review-routine")
+              if (button?.getAttribute("aria-expanded") !== "true") button?.click()
+              button?.focus()
+              button?.scrollIntoView({ block: "center" })
+            })
+          }}>Edit weekly routine</Button>
           <ReviewPacing key={data.mistakeReviewPreferences?.updatedAt ?? "default"} data={data} onSave={onSaveReviewPreferences} onReduce={onReduceReviews} />
           {scheduleGroups.length ? (
             <div className="grid min-w-0 gap-6">
@@ -771,12 +834,13 @@ export function MistakesPage({ onSaveLearning, initialStatus, skillId, workspace
         </TabsContent>
         {AI_ENABLED ? <TabsContent value="alternative" className="mt-4"><MistakeAlternativeDeck key={`${activeSubject}:${activeMathsExamFilter}`} mistakes={visibleMistakes} allMistakes={data.mistakes} attempts={data.attempts} deck={data.alternativeMistakeDeck} onSave={onSaveAlternativeDeck} /></TabsContent> : null}
         <TabsContent value="browse">
-          <div className="grid gap-3">
+          <div className="grid min-w-0 grid-cols-1 gap-3">
+            {data.mistakes.length > 0 && <>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
               <div className="relative min-w-0 flex-1"><Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" /><Input type="search" className="pl-8" value={search} onChange={(event) => { setSearch(event.target.value); clearSelection() }} placeholder="Search mistakes" aria-label="Search mistake cards" /></div>
-              <div className="flex gap-2 sm:shrink-0">
+              <div className="flex min-w-0 flex-wrap gap-2 sm:shrink-0">
               <Select items={{ due: "Due date", newest: "Newest first", oldest: "Oldest first", marks: "Most marks lost", question: "Question order" }} value={sort} onValueChange={(value) => { setSort((value ?? "due") as LibrarySort); setPage(0) }}>
-                <SelectTrigger className="min-w-0 flex-1 sm:flex-none" aria-label="Sort mistakes"><span className="text-muted-foreground">Sort:</span><SelectValue /></SelectTrigger>
+                <SelectTrigger className="min-w-0 flex-1 basis-36 sm:flex-none" aria-label="Sort mistakes"><span className="text-muted-foreground">Sort:</span><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="due">Due date</SelectItem><SelectItem value="newest">Newest first</SelectItem><SelectItem value="oldest">Oldest first</SelectItem><SelectItem value="marks">Most marks lost</SelectItem><SelectItem value="question">Question order</SelectItem></SelectContent>
               </Select>
               <Button variant="outline" onClick={() => setShowFilters((open) => !open)} aria-expanded={showFilters} aria-controls="mistake-library-filters"><SlidersHorizontal />Filters{activeFilters.length ? <Badge variant="secondary" className="px-1.5 tabular-nums">{activeFilters.length}</Badge> : null}</Button>
@@ -839,20 +903,23 @@ export function MistakesPage({ onSaveLearning, initialStatus, skillId, workspace
                 </div>
               </fieldset>
             </section> : null}
-            {activeFilters.length ? <div className="flex min-w-0 flex-wrap items-center gap-2" aria-label="Active filters">
+            {activeFilters.length || activeSubject !== "all" ? <div className="flex min-w-0 flex-wrap items-center gap-2" aria-label="Active filters">
               {activeFilters.map((filter) => <Button key={filter.key} size="sm" variant="secondary" className="h-auto min-h-7 max-w-full py-1" onClick={() => { filter.clear(); clearSelection() }} aria-label={`Remove filter: ${filter.label}`}><span className="truncate">{filter.label}</span><X className="size-3" /></Button>)}
               <Button size="sm" variant="ghost" onClick={clearAllFilters}>Clear all</Button>
             </div> : null}
+            </>}
             {data.mistakes.length ? <div className="flex flex-wrap items-center gap-3">
-              <Button size="sm" disabled={!reviewableMistakes.length} aria-describedby="library-review-description" onClick={() => { setReviewCards(reviewableMistakes); setTab("study") }}><BookOpenCheck />Review these ({reviewableMistakes.length})</Button>
-              <p id="library-review-description" className="text-xs text-muted-foreground">{reviewableMistakes.length ? "Includes future cards and updates their review dates." : browsedMistakes.length ? "All matching cards have reviews paused." : "No matching cards to review."}</p>
+              {dueMatches.length > 0 && <Button size="sm" onClick={() => { setReviewCards(dueMatches); setTab("study") }}><BookOpenCheck />Review {dueMatches.length} due</Button>}
+              {worksheetMistakes.length > 0 && <Button size="sm" variant="outline" className="h-auto min-h-9 whitespace-normal" onClick={() => setPractice(worksheetMistakes)}><Play />Practise {worksheetMistakes.length}{selectedMistakes.length ? " selected" : ""} without rescheduling</Button>}
+              {reviewableMistakes.length > dueMatches.length && <Button size="sm" variant="ghost" className="h-auto min-h-9 whitespace-normal" onClick={() => { setReviewCards(reviewableMistakes); setTab("study") }}>Review all {reviewableMistakes.length} and update dates</Button>}
+              {!reviewableMistakes.length && browsedMistakes.length > 0 && <p className="text-xs text-muted-foreground">Reviews are paused for these cards.</p>}
             </div> : null}
             {browsedMistakes.length ? <>
             <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
               <span className="text-muted-foreground tabular-nums" role="status">{browsedMistakes.length} {browsedMistakes.length === 1 ? "mistake" : "mistakes"}{browsedMistakes.length !== visibleMistakes.length ? ` of ${visibleMistakes.length}` : ""}{shownMistakes.length < browsedMistakes.length ? ` · ${currentPage * pageSize + 1}–${currentPage * pageSize + shownMistakes.length}` : ""}</span>
-              <div className="flex flex-wrap items-center gap-3"><Label className="flex items-center gap-2"><Checkbox disabled={!browsedMistakes.length} checked={browsedMistakes.length > 0 && selectedMistakes.length === browsedMistakes.length} indeterminate={selectedMistakes.length > 0 && selectedMistakes.length < browsedMistakes.length} onCheckedChange={(checked) => setSelected(checked ? new Set(browsedMistakes.map((mistake) => mistake.id)) : new Set())} />Select all {count(browsedMistakes.length, "result")}</Label><Button size="sm" variant="outline" disabled={!browsedMistakes.length} onClick={() => setPractice(worksheetMistakes)}><Play />{selectedMistakes.length ? `Practise selected (${selectedMistakes.length})` : "Practise"}</Button></div>
+              <div className="flex flex-wrap items-center gap-3"><Label className="flex items-center gap-2"><Checkbox disabled={!browsedMistakes.length} checked={browsedMistakes.length > 0 && selectedMistakes.length === browsedMistakes.length} indeterminate={selectedMistakes.length > 0 && selectedMistakes.length < browsedMistakes.length} onCheckedChange={(checked) => setSelected(checked ? new Set(browsedMistakes.map((mistake) => mistake.id)) : new Set())} />Select all {count(browsedMistakes.length, "result")}</Label></div>
             </div>
-            {selectedMistakes.length ? <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-muted p-3" aria-label="Selected card actions"><span className="mr-auto text-sm font-medium tabular-nums">{selectedMistakes.length} selected</span><Button size="sm" variant="outline" disabled={selectedMistakes.every((mistake) => mistake.suspended)} onClick={() => { onSetSuspended(selectedMistakes.map((mistake) => mistake.id), true); setSelected(new Set()) }}>Pause reviews</Button><Button size="sm" variant="outline" disabled={selectedMistakes.every((mistake) => !mistake.suspended)} onClick={() => { onSetSuspended(selectedMistakes.map((mistake) => mistake.id), false); setSelected(new Set()) }}>Resume reviews</Button>{AI_ENABLED ? <Button size="sm" variant="outline" onClick={() => setBulkEditOpen(true)}><NotebookPen />Edit with ChatGPT</Button> : null}<Button size="sm" variant="outline" onClick={() => setExportFormat("pdf")}><FileDown />Export selected</Button><Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}><X />Clear selection</Button></div> : null}
+            {selectedMistakes.length ? <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-muted p-3" aria-label="Selected card actions"><span className="mr-auto text-sm font-medium tabular-nums">{selectedMistakes.length} selected</span><Button size="sm" variant="outline" disabled={selectedMistakes.every((mistake) => mistake.suspended)} onClick={() => { onSetSuspended(selectedMistakes.map((mistake) => mistake.id), true); setSelected(new Set()) }}>Pause reviews</Button><Button size="sm" variant="outline" disabled={selectedMistakes.every((mistake) => !mistake.suspended)} onClick={() => { onSetSuspended(selectedMistakes.map((mistake) => mistake.id), false); setSelected(new Set()) }}>Resume reviews</Button>{AI_ENABLED ? <Button size="sm" variant="outline" onClick={() => setTool("bulkEdit")}><NotebookPen />Edit with ChatGPT</Button> : null}<Button size="sm" variant="outline" onClick={() => setExportFormat("pdf")}><FileDown />Export selected</Button><Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}><X />Clear selection</Button></div> : null}
             <WorkspaceSplit id="mistakes" primary={
               <section ref={results} className="grid min-w-0 scroll-mt-16 gap-3" aria-label="Mistake results">
                 <ol className="grid min-w-0 divide-y overflow-hidden rounded-xl border bg-card">
@@ -875,24 +942,24 @@ export function MistakesPage({ onSaveLearning, initialStatus, skillId, workspace
         </TabsContent>
       </Tabs>
       {practice ? <MistakePractice mistakes={practice} onClose={() => setPractice(null)} /> : null}
-      {importOpen ? (
+      {tool === "bulk" ? (
         <MistakeJsonImportDialog
           open
           attempts={data.attempts}
-          onOpenChange={setImportOpen}
+          onOpenChange={() => setTool(null)}
           onSaveMistakes={onImportMistakes}
         />
       ) : null}
-      {exportFormat ? <MistakeExportDialog initialFormat={exportFormat} mistakes={data.mistakes} current={browsedMistakes} selected={selectedMistakes} attempts={data.attempts} onOpenChange={(open) => { if (!open) setExportFormat(null) }} /> : null}
+      {exportFormat ? <MistakeExportDialog initialFormat={exportFormat} mistakes={data.mistakes} current={browsedMistakes} selected={selectedMistakes} attempts={data.attempts} onOpenChange={(open) => { if (!open) { setTool(null); setExportFormat(null) } }} /> : null}
       {roundTripTarget ? <MistakeRoundTripDialog mistakes={roundTripMistakes} singleMistake={roundTripTarget.mistakeId !== undefined} onExport={() => {
         if (roundTripTarget.mistakeId !== undefined) {
           void exportMistakes("json", roundTripMistakes, data.attempts).then((downloaded) => { if (downloaded) toast.success("Export downloaded") }).catch((error) => toast.error(error instanceof Error ? error.message : "Could not export mistake."))
         } else {
-          setRoundTripTarget(null); setExportFormat("json")
+          setTool(null); setRoundTripTarget(null); setExportFormat("json")
         }
-      }} onOpenChange={(open) => { if (!open) setRoundTripTarget(null) }} onApply={(edits) => { onApplyEdits(edits); toast.success(`Updated ${edits.length} ${edits.length === 1 ? "mistake" : "mistakes"}`) }} /> : null}
-      {bulkEditOpen ? <MistakeBulkEditDialog mistakes={data.mistakes} current={browsedMistakes} selected={selectedMistakes} attempts={data.attempts} onOpenChange={setBulkEditOpen} onApply={onApplyEdits} /> : null}
-      {mergeOpen ? <MistakeFieldMergeDialog mistakes={data.mistakes} onOpenChange={setMergeOpen} onApply={onApplyMergePlan} /> : null}
+      }} onOpenChange={(open) => { if (!open) { setTool(null); setRoundTripTarget(null) } }} onApply={(edits) => { onApplyEdits(edits); toast.success(`Updated ${edits.length} ${edits.length === 1 ? "mistake" : "mistakes"}`) }} /> : null}
+      {bulkEditOpen ? <MistakeBulkEditDialog mistakes={data.mistakes} current={browsedMistakes} selected={selectedMistakes} attempts={data.attempts} onOpenChange={() => setTool(null)} onApply={onApplyEdits} /> : null}
+      {tool === "merge" ? <MistakeFieldMergeDialog mistakes={data.mistakes} onOpenChange={() => setTool(null)} onApply={onApplyMergePlan} /> : null}
     </div>
   )
 }
@@ -924,15 +991,15 @@ function ReviewPacing({ data, onSave, onReduce }: { data: AppData; onSave: (pref
     <CardHeader><CardTitle>Review pacing</CardTitle><CardDescription>Due dates are suggestions. Practise any saved question whenever you need to. These controls sync with Folio.</CardDescription></CardHeader>
     <CardContent className="grid gap-5">
       <div className="grid gap-4 sm:grid-cols-3">
-        <Label className="grid gap-2 text-sm">Successful review spacing · {spacing.toFixed(1)}×<Slider min={0.5} max={3} step={0.1} value={spacing} onValueChange={(value) => setSpacing(Number(value))} /></Label>
-        <Label className="grid gap-2 text-sm">Retry after a miss · {retry < 1 ? `${Math.round(retry * 60)} minutes` : count(Math.round(retry), "hour")}<Slider min={1 / 6} max={168} step={1 / 6} value={retry} onValueChange={(value) => setRetry(Number(value))} /></Label>
-        <Label className="grid gap-2 text-sm">Longest interval · {maximum} days<Slider min={7} max={365} step={1} value={maximum} onValueChange={(value) => setMaximum(Number(value))} /></Label>
+        <Label className="grid gap-2 text-sm">Successful review spacing · {spacing.toFixed(1)}×<Slider min={0.5} max={3} step={0.1} aria-label="Successful review spacing" aria-valuetext={`${spacing.toFixed(1)} times`} value={spacing} onValueChange={(value) => setSpacing(Number(value))} /></Label>
+        <Label className="grid gap-2 text-sm">Retry after a miss · {retry < 1 ? `${Math.round(retry * 60)} minutes` : count(Math.round(retry), "hour")}<Slider min={1 / 6} max={168} step={1 / 6} aria-label="Retry after a miss" aria-valuetext={`${Math.round(retry * 60)} minutes`} value={retry} onValueChange={(value) => setRetry(Number(value))} /></Label>
+        <Label className="grid gap-2 text-sm">Longest interval · {maximum} days<Slider min={7} max={365} step={1} aria-label="Longest interval" aria-valuetext={`${maximum} days`} value={maximum} onValueChange={(value) => setMaximum(Number(value))} /></Label>
       </div>
       <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => { setSpacing(1); setRetry(1 / 6); setMaximum(365) }}>Frequent reviews</Button><Button variant="outline" onClick={() => { setSpacing(1.5); setRetry(24); setMaximum(180) }}>Relaxed defaults</Button><Button disabled={spacing === preferences.spacingMultiplier && retry === preferences.retryHours && maximum === preferences.maximumIntervalDays} onClick={() => { onSave({ ...preferences, spacingMultiplier: spacing, retryHours: retry, maximumIntervalDays: maximum, updatedAt: new Date().toISOString() }); toast.success("Review pacing saved") }}>Save pacing</Button></div>
       <div className="grid gap-4 border-t pt-4">
         {preferences.lighterUntil && Date.parse(preferences.lighterUntil) > now ? <div className="flex flex-wrap items-center gap-2"><p className="text-sm">Lighter schedule until {new Date(preferences.lighterUntil).toLocaleDateString("en-AU", { day: "numeric", month: "short" })}</p><Button variant="outline" onClick={() => { onSave({ ...preferences, lighterUntil: undefined, updatedAt: new Date().toISOString() }); toast.success("Lighter period ended") }}>End lighter period</Button></div> : null}
         <h3 className="font-medium">Reduce upcoming reviews</h3>
-        <div className="grid gap-4 sm:grid-cols-2"><Label className="grid gap-2 text-sm">Next {count(days, "day")}<Slider min={1} max={90} step={1} value={days} onValueChange={(value) => setDays(Number(value))} /></Label><Label className="grid gap-2 text-sm">{target === 0 ? "Take a break" : `Up to ${count(target, "scheduled question")} per day`}<Slider min={0} max={50} step={1} value={target} onValueChange={(value) => setTarget(Number(value))} /></Label></div>
+        <div className="grid gap-4 sm:grid-cols-2"><Label className="grid gap-2 text-sm">Next {count(days, "day")}<Slider min={1} max={90} step={1} aria-label="Lighter schedule duration" aria-valuetext={`${days} days`} value={days} onValueChange={(value) => setDays(Number(value))} /></Label><Label className="grid gap-2 text-sm">{target === 0 ? "Take a break" : `Up to ${count(target, "scheduled question")} per day`}<Slider min={0} max={50} step={1} aria-label="Daily review limit" aria-valuetext={target === 0 ? "Take a break" : `${target} questions per day`} value={target} onValueChange={(value) => setTarget(Number(value))} /></Label></div>
         <p className="text-sm text-muted-foreground">{count(changes.size, "question")} will move to later dates. Overflow is spread beyond this period around existing reviews. A break resumes at up to 10 questions a day. Review history stays intact; you can still practise early. New reviews also respect this target during the period.</p>
         <Button className="w-fit" variant="outline" disabled={!changes.size} onClick={() => onReduce(days, target)}>Start lighter period · move {count(changes.size, "date")}</Button>
       </div>

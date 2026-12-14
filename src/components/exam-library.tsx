@@ -20,6 +20,7 @@ import { getExamStart, isUpcoming, type Timetable } from "../lib/timetable"
 import { sameStudySubject } from "../lib/studySubjects"
 import type { CalendarEvent } from "../lib/types"
 import { PaperPlanDialog } from "./paper-plan-dialog"
+import { CommandTermsDialog } from "./command-terms-dialog"
 import {
   findVcaaExamAttempt,
   findVcaaExamReference,
@@ -255,6 +256,7 @@ export function ExamLibrary({
   return (
     <div ref={libraryRef} className="grid gap-5">
       <PageHeader title="Paper library" description="Official VCAA exams and reports">
+        {!selectedPaperId ? <CommandTermsDialog /> : null}
         {!selectedPaperId ? <Button ref={savedFilterRef} variant={savedOnly ? "secondary" : "outline"} aria-pressed={savedOnly} onClick={() => {
           if (!savedOnly) clearFilters()
           setSavedOnly(!savedOnly)

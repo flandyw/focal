@@ -1,6 +1,6 @@
 # AI chat
 
-Sign in and add your Vercel AI Gateway API key under **Settings → AI**, then open **Chat** and pick a model from the searchable selector. The assistant can read your synced exams, mistakes, timetable, goals, and study history, and it uses the same validated tools as the MCP server when you ask it to make changes. You'll see each tool call and result right in the thread. Hitting Stop cancels the reply, though any write already in flight may still finish, so check your records before retrying. Local unsynced edits and historical desktop-only sessions aren't visible to the assistant, and chats live only in memory (they clear when you leave the page or switch accounts).
+The Chat screen has been retired. The server endpoint remains available, and AI overviews still use the Gateway configuration below.
 
 Make sure `supabase/migrations/0032_ai_gateway_vault.sql` is applied before saving keys. Keys are stored encrypted in [Supabase Vault](https://supabase.com/docs/guides/database/vault), separate from the sync feed and exported app data. Signed-in students can check whether a key is saved, replace it, or remove it, but can never read the plaintext key back. Only the chat server's service role can fetch a key, and only after verifying the caller's Supabase session. Deleting an account deletes its Vault secret too. Settings clears the input box as soon as you save and never shows the saved key again. Keys are never kept in browser storage or logged by the chat handler. Use HTTPS in production (localhost HTTP is allowed during local development); chat no longer accepts keys in request headers.
 
@@ -10,4 +10,4 @@ The model picker loads Vercel's public catalog and filters to language models th
 
 Requests allow up to 60 messages (256 KiB), run at most six tool/model steps, and time out after 55 seconds. Rate limiting allows ten requests per user per minute per server instance (add a shared limiter if you need a strict cluster-wide cap). Billing and model access follow the user's own Gateway key and Vercel team settings. See [Gateway setup](https://vercel.com/docs/ai-gateway/getting-started) and the [shadcn chat components](https://ui.shadcn.com/docs/ai-elements/base/chat).
 
-ChatGPT analysis features are desktop-only and run through the local sidecar; Gateway chat works on both web and desktop.
+ChatGPT analysis features are desktop-only and run through the local sidecar.

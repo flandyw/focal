@@ -41,7 +41,7 @@ bunx tauri icon public/apple-touch-icon.svg -o /tmp/m --png 180,192,512 # apple-
 
 ## macOS icon wiring and stale icon caches
 
-`src-tauri/tauri.conf.json` bundles `icons/focal.icns`, and Tauri sets `CFBundleIconFile` in `Contents/Info.plist` to point at it (`WidgetInfo.plist` only adds URL schemes and doesn't touch the icon). Dock, Finder, and Launchpad all read this bundle icon, not the sidebar SVG or root `icon.png`. Using `focal.icns` instead of the old `icon.icns` ensures updates also change the icon reference, so keep the rename step above when regenerating assets.
+`src-tauri/tauri.conf.json` bundles `icons/focal.icns`, and Tauri sets `CFBundleIconFile` in `Contents/Info.plist` to point at it (`WidgetInfo.plist` only adds URL schemes and doesn't touch the icon). Dock, Finder, and Launchpad all read this bundle icon, not the sidebar SVG. Using `focal.icns` instead of the old `icon.icns` ensures updates also change the icon reference, so keep the rename step above when regenerating assets.
 
 `scripts/build-macos-widget.ts` copies the same ICNS into the widget extension's `Contents/Resources` and sets `CFBundleIconFile` before signing. The publisher helper doesn't have its own app bundle, and the widgets use SF Symbols for their illustrations rather than alternate app icons.
 

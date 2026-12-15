@@ -32,7 +32,7 @@
 
 **You can study without an account.** Focal saves your work locally and lets you export a backup. Sign in to sync across devices and pick up a session you started in Folio.
 
-[Study with friends](docs/friend-study-sessions.md) · [Set up phone reminders](docs/notifications.md) · [Configure AI chat](docs/ai-chat.md)
+[Study with friends](docs/friend-study-sessions.md) · [Set up phone reminders](docs/notifications.md)
 
 ## Run locally
 

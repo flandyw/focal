@@ -7,7 +7,7 @@ Pick the guide that fits what you're working on:
 - [Development](development.md): local setup, commands, project layout, and verification.
 - [Deployment](deployment.md): Supabase setup, web hosting, and desktop releases.
 - [Notifications](notifications.md): installing the phone app and turning on reminders and Web Push.
-- [AI chat](ai-chat.md): setting up the optional Vercel AI Gateway integration.
+- [AI chat](ai-chat.md): server endpoint and Vercel AI Gateway configuration.
 - [MCP server](mcp.md): connecting an MCP client to a Focal account.
 - [Sync protocol](sync-protocol.md): how shared study sessions, offline edits, and Folio sync work.
 - [ExamTrack data](examtrack-merge.md): background on the legacy migration and keeping data safe.

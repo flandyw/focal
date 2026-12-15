@@ -463,7 +463,7 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
       event.preventDefault()
       suppressClick.current = true
       setTimeout(() => { suppressClick.current = false }, 100)
-      persist(block, adjust.range, adjust.kind)
+      void persist(block, adjust.range, adjust.kind)
     },
     onPointerCancel: () => setAdjust(null),
   })
@@ -505,7 +505,7 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
     if (!event.altKey) range.end = range.start + block.end - block.start
     if (range.start === block.start && range.end === block.end) return
     reveal(range)
-    persist(block, range, event.altKey ? "end" : "move")
+    void persist(block, range, event.altKey ? "end" : "move")
   }
 
   /** Delete arms the remove confirmation for a focused session block; arrows nudge it. */
@@ -523,7 +523,7 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
   function restart(block: Block) {
     const length = block.end - block.start
     const start = Math.min(DAY - SNAP - length, Math.ceil(now / SNAP) * SNAP)
-    persist(block, { start, end: start + length })
+    void persist(block, { start, end: start + length })
   }
 
   /** A copy of the block's subjects for the same stretch moved by `shift` ms: its last subject and, if it switched, where. */
@@ -747,9 +747,9 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
           {!isToday ? <Button onClick={() => onDateChange(localDate(new Date()))} size="xs" variant="outline">Today</Button> : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div role="group" aria-label="Search or add to timeline" className="flex items-center rounded-md border bg-card p-0.5 shadow-xs">
+          <div role="group" aria-label="Find or log time on the timeline" className="flex items-center rounded-md border bg-card p-0.5 shadow-xs">
             <Button size="sm" variant="ghost" className="gap-2 font-normal text-muted-foreground sm:h-7" aria-haspopup="dialog" aria-expanded={searchOpen} onClick={() => setSearchOpen(true)} disabled={busy || !!adjust}>
-              <Search />Search or add
+              <Search />Find or log time
             </Button>
             <Button size="icon-sm" variant="ghost" className="bg-primary/10 text-primary hover:bg-primary/20 hover:text-primary sm:size-7" title={addLabel} aria-label={addLabel} onClick={() => addStudy("")} disabled={busy || !!adjust}><Plus /></Button>
           </div>
@@ -822,7 +822,7 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
         <div className="flex flex-wrap items-center gap-1.5">
           <div aria-label="Tool" className="flex items-center gap-0.5 rounded-md border p-0.5" role="group">
             <Button aria-pressed={!razor && !selecting} disabled={busy || adjust !== null} onClick={() => selectionMode(false)} size="icon-xs" title="Select (V)" variant={razor || selecting ? "ghost" : "secondary"}><MousePointer2 /><span className="sr-only">Select tool</span></Button>
-            <Button aria-pressed={razor} disabled={busy || adjust !== null} onClick={() => { selectionMode(false); setRazor(true) }} size="icon-xs" title="Split a study block (C)" variant={razor ? "secondary" : "ghost"}><Scissors /><span className="sr-only">Split study block</span></Button>
+            <Button aria-pressed={razor} disabled={busy || adjust !== null} onClick={() => { selectionMode(false); setRazor(true) }} size="xs" title="Split a study block (C)" variant={razor ? "secondary" : "ghost"}><Scissors />Split</Button>
             <Button aria-pressed={selecting} disabled={busy || adjust !== null} onClick={() => selectionMode(!selecting)} size="xs" title="Select sessions to merge" variant={selecting ? "secondary" : "ghost"}><CheckCheck />Merge</Button>
           </div>
           <div aria-label="Zoom" className="flex items-center gap-0.5 rounded-md border p-0.5" role="group">

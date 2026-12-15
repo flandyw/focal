@@ -36,6 +36,8 @@ export type PhoneLink = keyof typeof PHONE_LINKS
 
 export const PANELS = {
   today: { plan: "My plan", review: "Reviews", upcoming: "Coming up", papers: "Recent papers", week: "Last 7 days" },
+  friendPeriod: { friendTime: "Study time", friendShare: "Share of study time", friendConsistency: "Consistency", friendRecords: "Records" },
+  friendHistory: { friendWeeks: "Weekly hours", friendWeekdays: "Weekday rhythm", friendSubjects: "Subject mix", friendScores: "Exam scores" },
   practice: { signals: "Momentum and consistency", outcomes: "Outcomes and lost marks", activity: "Exam activity", context: "Exam conditions", marks: "Mark trend", benchmark: "Subject benchmarks", percentile: "Percentiles", outlook: "Improvement outlook", forecast: "Review forecast", focus: "Focus priorities", revision: "Revision priorities" },
   results: { exams: "Exam results", monthly: "Monthly trends" },
   habits: { coverage: "Study coverage", trend: "Study time", weekday: "Study by weekday", breakdown: "Time by subject", completion: "Completion", hours: "Time of day", efficiency: "Efficiency", highlights: "Highlights", consistency: "Consistency" },

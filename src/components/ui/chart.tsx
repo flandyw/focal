@@ -153,8 +153,7 @@ function ChartTooltipContent({
     }
 
     const [item] = payload
-    const key = `${labelKey ?? item?.dataKey ?? item?.name ?? "value"}`
-    const itemConfig = getPayloadConfigFromPayload(config, item, key)
+    const itemConfig = getPayloadConfigFromPayload(config, item, labelKey ?? item?.dataKey ?? item?.name)
     const value =
       !labelKey && (typeof label === "string" || typeof label === "number")
         ? (config[label]?.label ?? label)
@@ -201,8 +200,7 @@ function ChartTooltipContent({
         {payload
           .filter((item) => item.type !== "none")
           .map((item, index) => {
-            const key = `${nameKey ?? item.name ?? item.dataKey ?? "value"}`
-            const itemConfig = getPayloadConfigFromPayload(config, item, key)
+            const itemConfig = getPayloadConfigFromPayload(config, item, nameKey ?? item.name ?? item.dataKey)
             const indicatorColor = color ?? item.payload?.fill ?? item.color
 
             return (
@@ -300,8 +298,7 @@ function ChartLegendContent({
       {payload
         .filter((item) => item.type !== "none")
         .map((item, index) => {
-          const key = `${nameKey ?? item.dataKey ?? "value"}`
-          const itemConfig = getPayloadConfigFromPayload(config, item, key)
+          const itemConfig = getPayloadConfigFromPayload(config, item, nameKey ?? item.dataKey)
 
           return (
             <div
@@ -331,7 +328,7 @@ function ChartLegendContent({
 function getPayloadConfigFromPayload(
   config: ChartConfig,
   payload: unknown,
-  key: string
+  dataKey: unknown
 ) {
   if (typeof payload !== "object" || payload === null) {
     return undefined
@@ -344,7 +341,8 @@ function getPayloadConfigFromPayload(
       ? payload.payload
       : undefined
 
-  let configLabelKey: string = key
+  const key = typeof dataKey === "string" || typeof dataKey === "number" ? String(dataKey) : "value"
+  let configLabelKey = key
 
   if (
     key in payload &&

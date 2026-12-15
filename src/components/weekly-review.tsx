@@ -31,7 +31,7 @@ export function WeeklyReview({ data, sessions, onPlan }: { data: AppData; sessio
   return <details className="group/week rounded-lg border bg-card">
     <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 text-sm sm:px-5 [&::-webkit-details-marker]:hidden">
       <span className="font-semibold">Weekly review</span>
-      <span className="ml-auto text-right text-xs text-muted-foreground">{offset === -1 ? "Last week" : offset === 0 ? "This week" : review.first} · {duration(review.completed)} · {review.papers} {review.papers === 1 ? "paper" : "papers"}</span>
+      <span className="ml-auto text-right text-xs text-muted-foreground">{offset === -1 ? "Last week" : offset === 0 ? "This week" : review.first} · {review.hasData ? duration(review.completed) : "No activity"}{review.papers > 0 && ` · ${review.papers} ${review.papers === 1 ? "paper" : "papers"}`}</span>
       <ChevronDown aria-hidden className="size-4 shrink-0 group-open/week:rotate-180" />
     </summary>
     <div className="grid gap-5 border-t p-4 sm:p-5">
@@ -39,14 +39,25 @@ export function WeeklyReview({ data, sessions, onPlan }: { data: AppData; sessio
       <p role="status" className="text-sm font-semibold">{new Date(`${review.first}T00:00:00`).toLocaleDateString("en-AU", { day: "numeric", month: "short" })}–{new Date(`${review.last}T00:00:00`).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" })}{offset === 0 ? " · this week so far" : ""}</p>
       <div className="flex gap-1"><Button variant="ghost" size="icon" aria-label="Previous review week" onClick={() => setOffset(offset - 1)}><ChevronLeft /></Button><Button variant="ghost" size="sm" onClick={() => setOffset(-1)}>Last week</Button><Button variant="ghost" size="icon" aria-label="Next review week" disabled={offset >= 0} onClick={() => setOffset(offset + 1)}><ChevronRight /></Button></div>
     </div>
-    <p className="max-w-[75ch] text-sm leading-relaxed">You recorded <strong>{duration(review.completed)}</strong>{delta(review.completed, previous.completed, true)} of completed work out of {duration(review.planned)} currently recorded for this week, finished <strong>{review.done}/{review.taskCount} tasks</strong>{delta(review.done, previous.done)}, and logged <strong>{review.papers} paper{review.papers === 1 ? "" : "s"}</strong>{delta(review.papers, previous.papers)}. {review.reviews ? <><strong>{review.recalled}/{review.reviews} reviews</strong> recalled without help{delta(review.recalled, previous.recalled)}.</> : <>No mistake reviews were recorded{previous.hasData && previous.reviews > 0 ? `, compared with ${previous.recalled}/${previous.reviews} recalled without help the ${offset === 0 ? "full previous week" : "previous week"}` : ""}.</>}</p>
-    <p className="text-xs text-muted-foreground">Totals use your current schedule and exclude moved or deleted plans.</p>
-    <div className="grid gap-5 md:grid-cols-3">
-      <div><h3 className="text-sm font-medium">Recurring mistakes</h3>{review.repeated.length ? <ul className="mt-2 grid gap-2 text-sm text-muted-foreground">{review.repeated.slice(0, 3).map((row) => <li key={`${row.subject}:${row.category}`}>{row.subject}: {row.category.toLowerCase()} · {row.cards} different cards</li>)}</ul> : <p className="mt-2 text-sm text-muted-foreground">No repeated categories in new or difficult cards this week.</p>}</div>
-      <div><h3 className="text-sm font-medium">Topics that improved</h3>{review.improved.length ? <ul className="mt-2 grid gap-2 text-sm text-muted-foreground">{review.improved.map((row) => <li key={`${row.subject}:${row.topic}`}>{row.subject}: {row.topic} · {gain(row.delta)} percentage points ({row.beforeCount} → {row.count} marked items)</li>)}</ul> : <p className="mt-2 text-sm text-muted-foreground">Needs at least two marked items per topic in both this week and the week before.</p>}</div>
-      <div><h3 className="text-sm font-medium">Subjects to revisit</h3><p className="mt-2 text-sm text-muted-foreground">{review.neglected.length ? `${review.neglected.join(", ")}: no completed study or assessment recorded this week.` : "No selected subjects without recorded work."}</p></div>
-    </div>
-    <WeeklyPlan key={`${first}:${review.suggestions.map((task) => task.sourceId).join()}`} suggestions={review.suggestions} onPlan={onPlan} />
+    {review.hasData ? <>
+      <p className="max-w-[75ch] text-sm leading-relaxed">
+        <strong>{duration(review.completed)}</strong> completed{delta(review.completed, previous.completed, true)}{review.planned > 0 && ` of ${duration(review.planned)} scheduled`}.{" "}
+        {review.taskCount ? <><strong>{review.done} of {review.taskCount} tasks</strong> finished{delta(review.done, previous.done)}.</> : "No tasks planned."}{" "}
+        {review.papers > 0 && <><strong>{review.papers} {review.papers === 1 ? "paper" : "papers"}</strong> logged{delta(review.papers, previous.papers)}. </>}
+        {review.reviews > 0 && <><strong>{review.recalled} of {review.reviews} reviews</strong> recalled without help{delta(review.recalled, previous.recalled)}.</>}
+      </p>
+      <p className="text-xs text-muted-foreground">Totals use your current schedule and exclude moved or deleted plans.</p>
+      <div className="grid gap-5 empty:hidden md:grid-cols-3">
+        {review.repeated.length > 0 && <div><h3 className="text-sm font-medium">Recurring mistakes</h3>
+          <ul className="mt-2 grid gap-2 text-sm text-muted-foreground">{review.repeated.slice(0, 3).map((row) => <li key={`${row.subject}:${row.category}`}>{row.subject} · {row.category.toLowerCase()} · {row.cards} different cards</li>)}</ul>
+        </div>}
+        {review.improved.length > 0 && <div><h3 className="text-sm font-medium">Topics that improved</h3>
+          <ul className="mt-2 grid gap-2 text-sm text-muted-foreground">{review.improved.map((row) => <li key={`${row.subject}:${row.topic}`}>{row.subject} · {row.topic} · {gain(row.delta)} percentage points ({row.beforeCount} → {row.count} marked items)</li>)}</ul>
+        </div>}
+        {review.neglected.length > 0 && <div><h3 className="text-sm font-medium">Subjects to revisit</h3><p className="mt-2 text-sm text-muted-foreground">{review.neglected.join(", ")} · No completed study or assessment recorded this week.</p></div>}
+      </div>
+    </> : <p className="text-sm text-muted-foreground">No study recorded for this week. Choose a different week to review.</p>}
+    {review.suggestions.length > 0 && <WeeklyPlan key={`${first}:${review.suggestions.map((task) => task.sourceId).join()}`} suggestions={review.suggestions} onPlan={onPlan} />}
     </div>
   </details>
 }
@@ -55,7 +66,6 @@ function WeeklyPlan({ suggestions, onPlan }: { suggestions: TaskDraft[]; onPlan:
   const [editing, setEditing] = useState(false)
   const [tasks, setTasks] = useState(() => suggestions.map((task) => ({ ...task, selected: true })))
   const selected = tasks.filter((task) => task.selected)
-  if (!suggestions.length) return <p className="text-sm text-muted-foreground">No new follow-up tasks suggested. Tasks already added to Calendar are excluded.</p>
   return <div className="grid gap-3">
     <Button className="w-fit" variant="outline" onClick={() => setEditing(!editing)} aria-expanded={editing}>Plan from this review</Button>
     {editing ? <form className="grid gap-4" onSubmit={(event) => { event.preventDefault(); onPlan(selected.map(({ selected: _selected, ...task }) => task)); setEditing(false) }}>

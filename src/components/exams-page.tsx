@@ -322,7 +322,7 @@ function NextActionNotice({ action }: { action: NextAction | null }) {
   )
 }
 
-function StatRow({ data }: { data: AppData }) {
+function StatRow({ data, onOpenDifficulty }: { data: AppData; onOpenDifficulty: () => void }) {
   const stats = useMemo(() => computeStats(data.attempts, data.examDifficulty), [data.attempts, data.examDifficulty])
   // Count mastery with the shared scheduler, so the exams page agrees with the
   // mistakes page, the calendar and the folio app rather than reading the raw flag.
@@ -338,7 +338,7 @@ function StatRow({ data }: { data: AppData }) {
     <StatGrid className="max-md:[&>.focal-tile]:gap-1.5 max-md:[&>.focal-tile]:p-3 max-md:[&_.focal-tile>svg]:hidden">
       <StatTile label="VCAA-aligned average" value={stats.count === 0 ? "—" : `${stats.average.toFixed(1)}%`}
         delta={stats.count >= 2 && stats.trend !== "flat" ? <span title={stats.trend === "up" ? "Improving vs your earlier half" : "Dropping vs your earlier half"}><Delta value={Number(stats.trendDiff.toFixed(1))} suffix=" pts" /></span> : null}
-        hint={split} className="max-md:order-first" />
+        onClick={onOpenDifficulty} hint={<>{split} · <span className="underline underline-offset-2">Calibrate difficulty</span></>} className="max-md:order-first" />
       <StatTile label="Practice exams" value={stats.count} hint={stats.count === 0 ? "Log your first paper to begin" : `${count(stats.subjects, "subject")}${stats.lastDate ? ` · last ${formatDate(stats.lastDate)}` : ""}`} className="md:order-first" />
       <StatTile tone="success" label="Best mark" value={`${stats.best.toFixed(1)}%`} hint="Highest result" />
       <StatTile tone={due ? "warning" : "default"} label="Mistakes due" value={total === 0 ? "—" : due}
@@ -556,6 +556,7 @@ export type ExamsPageProps = {
   onOpenCalendar: () => void
   onOpenLibrary: () => void
   onOpenTracker: () => void
+  onOpenDifficulty: () => void
   onEditExam: (attempt: ExamAttempt) => void
   onAddMistake: (attemptId: string) => void
   onReviewMissedQuestions: (attempt: ExamAttempt) => void
@@ -711,7 +712,7 @@ export function ExamsPage(props: ExamsPageProps) {
               {/* The next action leads: one card, full width, above the numbers and the
                   deadlines it competes with. */}
               <NextActionNotice action={nextAction} />
-              <StatRow data={data} />
+              <StatRow data={data} onOpenDifficulty={props.onOpenDifficulty} />
               <div className="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-5">
                 <div className="min-w-0 lg:col-span-3">
                   <RecentExams data={data} references={references} comparisonYear={comparisonYear} onLogExam={onLogExam} />

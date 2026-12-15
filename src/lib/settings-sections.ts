@@ -43,6 +43,7 @@ export const COMMANDS = [
   { id: "tabs", label: "Edit tabs", keywords: ["pin tab", "phone navigation", "phone tabs", "mobile tabs"], icon: Smartphone, tab: "sidebar", control: "Phone navigation" },
   { id: "links", label: "Pin to sidebar", keywords: ["navigation links", "hide pages", "reorder links"], icon: PanelLeft, tab: "sidebar", control: "Navigation links" },
   { id: "views", label: "Saved views and presets", keywords: ["open on launch", "startup", "launch view", "favourite views", "timer defaults"], icon: PanelLeft, tab: "layout", control: "Saved views" },
+  { id: "reviewEffects", label: "Review effects", keywords: ["subtle effects", "confetti", "quiet sound effects"], icon: SlidersHorizontal, tab: "layout", control: "Review effects" },
   { id: "layouts", label: "Saved layouts", keywords: ["layout", "arrange panels", "reset layout"], icon: PanelLeft, tab: "layout", control: "Saved layouts" },
   { id: "text", label: "Text size", keywords: ["font size", "larger type"], icon: SlidersHorizontal, tab: "type", control: "Text size" },
   { id: "spacing", label: "Reading line spacing", keywords: ["line height", "readability"], icon: SlidersHorizontal, tab: "type", control: "Reading line spacing" },

@@ -694,7 +694,7 @@ function Highlight({ label, value, detail }: { label: string; value: string; det
  return (
  <div className="px-3 py-2.5">
  <p className="text-caption text-muted-foreground">{label}</p>
- <p className="mt-1 truncate text-sm font-medium" title={value}>{value}</p>
+ <p className="mt-1 text-sm font-medium wrap-anywhere" title={value}>{value}</p>
  {detail ? <p className="text-caption tabular-nums text-muted-foreground">{detail}</p> : null}
  </div>
  )

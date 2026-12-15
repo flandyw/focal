@@ -1,5 +1,5 @@
 import { VCE_SUBJECTS, type Project, type StudySession } from "./types.js"
-import { mergedStudyMilliseconds } from "./utils.js"
+import { formatStudyMinutes, mergedStudyMilliseconds } from "./utils.js"
 export { cn } from "./utils.js"
 import { studySubjectId } from "./studySubjects.js"
 import { isDeleted, studySessionSubjectSpans, type CanonicalStudySession } from "./sync/sessionContract.js"
@@ -41,8 +41,7 @@ export function getSubjectById(id?: string) {
 
 export const subjectLabel = (id: string | null) => getSubjectById(id ?? undefined)?.name ?? "General study"
 
-/** Whole minutes, e.g. "45m" or "3h 5m". */
-export const formatDuration = (ms: number) => ms < 60_000 ? "0m" : ms < 3_600_000 ? `${Math.floor(ms / 60_000)}m` : `${Math.floor(ms / 3_600_000)}h ${Math.floor(ms / 60_000) % 60}m`
+export const formatDuration = (ms: number) => formatStudyMinutes(ms / 60_000)
 
 export function getSessionSubjectIds(session: StudySession, project?: Project): string[] {
   const ids = session.subjectIds.length > 0 ? session.subjectIds : project?.subjectId ? [project.subjectId] : []

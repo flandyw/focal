@@ -46,6 +46,7 @@ export function AIOverviewSettings({ userId }: { userId: string }) {
       <label className="flex items-center justify-between gap-6 border-b py-4">
         <span className="min-w-0">
           <span className="block text-sm font-medium">Show AI overviews</span>
+          <span role="status" className="block py-1 text-sm">{error ? "Gateway status unavailable" : !catalog ? "Checking Gateway…" : !catalog.hasKey ? "No Gateway key · Overviews paused" : settings.enabled ? "Gateway key saved · Overviews on" : "Gateway key saved · Overviews off"}</span>
           <span className="block text-sm text-muted-foreground">Send study data for Today, Mistakes, Practice, Progress and subjects to your chosen model about once a day. Requires a saved Gateway key.</span>
         </span>
         <Switch disabled={!settings.enabled && !catalog?.hasKey} checked={settings.enabled} onCheckedChange={(enabled) => update({ enabled })} />

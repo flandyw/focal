@@ -1,6 +1,6 @@
 import { useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { count } from "../lib/utils"
-import { BarChart3, Bookmark, CalendarPlus, Check, CircleCheck, ExternalLink, FileCheck2, Library, Play, Search, X } from "lucide-react"
+import { ArrowUp, BarChart3, Bookmark, CalendarPlus, Check, CircleCheck, ExternalLink, FileCheck2, Library, Play, Search, X } from "lucide-react"
 import { toast } from "sonner"
 import { Badge } from "./ui/badge"
 import { Button } from "./ui/button"
@@ -119,6 +119,7 @@ export function ExamLibrary({
   })
   const [savedOnly, setSavedOnly] = useState(saved?.savedOnly ?? false)
   const savedFilterRef = useRef<HTMLButtonElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
   const libraryRef = useRef<HTMLDivElement>(null)
   const emptyActionRef = useRef<HTMLButtonElement>(null)
   const removedBookmarkIndex = useRef<number | null>(null)
@@ -230,7 +231,7 @@ export function ExamLibrary({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
         {companion.reports.map((report) => <a key={report.url} className="font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" href={report.url} target="_blank" rel="noreferrer">{resourceLabel(report)}</a>)}
         {companion.specification ? <a className="font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" href={companion.specification.url} target="_blank" rel="noreferrer">Specifications</a> : null}
-        {reference ? <a className="font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" href={reference.sourceUrl} target="_blank" rel="noreferrer">Grade distribution</a> : <span className="text-muted-foreground">No official distribution</span>}
+        {reference ? <a className="font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" href={reference.sourceUrl} target="_blank" rel="noreferrer">Grade distribution</a> : <span className="text-muted-foreground max-sm:sr-only">No official distribution</span>}
         {selectedPaperId === exam.url && analysis ? <span className="text-muted-foreground">{analysis.grade ? `Est. ${analysis.grade}${analysis.percentile !== null ? ` · ${formatOrdinal(analysis.percentile)} percentile` : ""}` : "No grade-band comparison"}</span> : null}
       </div>
     </div>
@@ -279,7 +280,7 @@ export function ExamLibrary({
       {savedOnly && !selectedPaperId ? <p className="text-sm text-muted-foreground">Saved on this device</p> : null}
       {!selectedPaperId ? <div className="flex min-w-0 flex-wrap gap-3 rounded-xl border bg-card p-4 [&>*]:max-w-full">
         <SubjectCombobox subjects={subjects} preferredSubjects={preferredSubjects} value={subject} onValueChange={(value) => setSubject(value || "all")} includeAll className="w-full sm:w-72" placeholder="Search subjects" />
-        <Input type="search" className="order-first min-w-0 w-full sm:flex-1 sm:basis-64" value={query} onChange={(event) => { setQuery(event.target.value); resetPaging() }} placeholder="Search by subject, year or paper" aria-label="Search exam library" />
+        <Input ref={searchRef} type="search" className="order-first min-w-0 w-full sm:flex-1 sm:basis-64" value={query} onChange={(event) => { setQuery(event.target.value); resetPaging() }} placeholder="Search by subject, year or paper" aria-label="Search exam library" />
         <Select value={completion} onValueChange={(value) => { setCompletion((value ?? "all") as CompletionFilter); resetPaging() }}>
           <SelectTrigger className="min-w-0 flex-1 basis-36" aria-label="Filter by completion"><SelectValue>{completion === "todo" ? "Not completed" : completion === "completed" ? "Completed" : "All papers"}</SelectValue></SelectTrigger>
           <SelectContent><SelectItem value="all">All papers</SelectItem><SelectItem value="todo">Not completed</SelectItem><SelectItem value="completed">Completed</SelectItem></SelectContent>
@@ -340,7 +341,13 @@ export function ExamLibrary({
       ) : null}
 
       {planning && focusSubject ? <PaperPlanDialog subject={focusSubject} events={events} papers={plannablePapers} plannedCount={unfinishedFocus.length - plannablePapers.length} examDate={focusExamDate} onOpenChange={setPlanning} onPlan={onPlanPapers} /> : null}
-      <div className="grid gap-4 lg:grid-cols-2">
+      {!selectedPaperId && filtered.length > 3 && (
+        <div className="sticky top-[env(safe-area-inset-top)] z-10 flex min-w-0 items-center justify-between gap-2 border-b bg-background py-1 text-xs text-muted-foreground sm:hidden">
+          <span className="truncate">{count(filtered.length, "paper")}{subject !== "all" ? ` · ${subject}` : ""}</span>
+          <Button size="sm" variant="ghost" className="text-foreground" onClick={() => { searchRef.current?.scrollIntoView({ block: "start" }); searchRef.current?.focus({ preventScroll: true }) }}><ArrowUp />Filters</Button>
+        </div>
+      )}
+      <div className="grid gap-3 sm:gap-4 lg:grid-cols-2">
         {pending.slice(0, visibleCount).map((exam) => {
           const study = studies.find((item) => item.pageUrl === exam.pageUrl) ?? resourcesByStudy.get(normaliseComparisonName(exam.studyName))
           const reference = findVcaaExamReference(exam, references)
@@ -348,28 +355,28 @@ export function ExamLibrary({
           const preset = timerPreset(exam, reference)
           const provider = getVcaaExamProvider(exam)
           return (
-          <Card key={exam.url} className={`${selectedPaperId === exam.url ? "ring-2 ring-primary" : ""} focal-tile min-w-0 gap-4 hover:border-primary/40 [contain-intrinsic-size:auto_14rem] [content-visibility:auto]`}>
+          <Card key={exam.url} className={`${selectedPaperId === exam.url ? "ring-2 ring-primary" : ""} focal-tile min-w-0 gap-2 hover:border-primary/40 max-sm:[--card-spacing:--spacing(3)] sm:gap-4 [contain-intrinsic-size:auto_14rem] [content-visibility:auto]`}>
             <CardHeader>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-xs font-medium text-muted-foreground tabular-nums">{exam.year ?? "Unknown year"}{provider === "VCAA NHT" ? " · Northern Hemisphere" : ""}</p>
                   <CardTitle className="mt-0.5 text-pretty"><Button data-paper-link="pending" variant="link" className="h-auto p-0 text-base text-inherit" onClick={() => onSelectPaper(exam.url)}>{getVcaaExamPaper(exam)}</Button></CardTitle>
-                  <CardDescription className="truncate">{exam.studyName}</CardDescription>
+                  <CardDescription className="wrap-anywhere">{exam.studyName}</CardDescription>
                 </div>
                 {bookmarkButton(exam)}
               </div>
             </CardHeader>
-            <CardContent className="grid gap-4">
-              <div className="flex flex-wrap items-center gap-2 max-sm:[&>*]:flex-auto max-sm:[&>*]:px-3">
+            <CardContent className="grid gap-2 sm:gap-4">
+              <div className="flex flex-wrap items-center gap-2 max-sm:*:flex-auto max-sm:*:gap-1 max-sm:*:px-2 max-sm:*:text-xs">
                 {preset ? <Button onClick={() => onStart(preset)}><Play />Start timed</Button> : null}
                 <Button nativeButton={false} variant="outline" render={<a href={exam.url} target="_blank" rel="noreferrer" />}><ExternalLink />Open paper</Button>
-                <Button variant="ghost" className="sm:ml-auto" aria-label={`Mark done: ${exam.studyName} ${exam.year ?? ""} ${getVcaaExamPaper(exam)}`} onClick={() => onToggleCompleted(exam.url)}><Check />Mark done</Button>
               </div>
               {/* Supporting documents are secondary: quiet links, so the paper and the timer stay the obvious next step. */}
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t pt-3 text-xs">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t pt-1 text-xs">
+                <Button variant="ghost" size="xs" className="-ml-1.5" aria-label={`Mark done: ${exam.studyName} ${exam.year ?? ""} ${getVcaaExamPaper(exam)}`} onClick={() => onToggleCompleted(exam.url)}><Check />Mark done</Button>
                 {companion.reports.map((report) => <a key={report.url} className="inline-flex items-center gap-1 font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" href={report.url} target="_blank" rel="noreferrer"><FileCheck2 aria-hidden className="size-3.5" />{resourceLabel(report)}</a>)}
                 {companion.specification ? <a className="inline-flex items-center gap-1 font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" href={companion.specification.url} target="_blank" rel="noreferrer"><ExternalLink aria-hidden className="size-3.5" />Specifications</a> : null}
-                {reference ? <a className="inline-flex items-center gap-1 font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" href={reference.sourceUrl} target="_blank" rel="noreferrer"><BarChart3 aria-hidden className="size-3.5" />Grade distribution</a> : <span className="text-muted-foreground">No official distribution</span>}
+                {reference ? <a className="inline-flex items-center gap-1 font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" href={reference.sourceUrl} target="_blank" rel="noreferrer"><BarChart3 aria-hidden className="size-3.5" />Grade distribution</a> : <span className="text-muted-foreground max-sm:sr-only">No official distribution</span>}
               </div>
             </CardContent>
           </Card>

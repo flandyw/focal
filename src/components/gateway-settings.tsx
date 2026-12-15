@@ -4,7 +4,7 @@ import { Button } from "./ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "./ui/field"
 import { Input } from "./ui/input"
 
-export function GatewaySettings({ userId }: { userId: string }) {
+export function GatewaySettings({ userId, onKeyChange }: { userId: string; onKeyChange: () => void }) {
   const [hasKey, setHasKey] = useState<boolean | null>(null)
   const [key, setKey] = useState("")
   const [busy, setBusy] = useState(false)
@@ -44,6 +44,7 @@ export function GatewaySettings({ userId }: { userId: string }) {
       setKey("")
       setKeyError("")
       setHasKey(!remove)
+      onKeyChange()
       setMessage(remove ? "Gateway key removed." : "Gateway key saved securely.")
     } catch { setError(remove ? "Couldn’t remove your key. Give it another try." : "Couldn’t save your key. Give it another try.") }
     finally { setBusy(false); setRemoving(false) }

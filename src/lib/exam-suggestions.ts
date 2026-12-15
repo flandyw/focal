@@ -173,7 +173,7 @@ export function buildCompanyExamSuggestions(
   const latest = findLatestAttempt(attempts)
   const subject = latest?.subject || preferredSubjects.find((preferred) => references.some((reference) =>
     normaliseComparisonName(reference.studyName) === normaliseComparisonName(preferred),
-  )) || references[0]?.studyName
+  ))
   if (!subject) return []
 
   const examYear = latest?.examYear ?? new Date().getFullYear()

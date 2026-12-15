@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react"
 import { shrinkPhoto } from "../lib/mobile"
 import { count } from "../lib/utils"
+import { canonicalNow } from "../lib/study-session-sync"
 import { useChatGPT } from "../lib/chatgpt-client"
 import { AI_ENABLED } from "../lib/host"
 import { ChatGPTConnection } from "./chatgpt-connection"
@@ -111,12 +112,13 @@ function draftFromFields({
 
 function validateMistakeDraft(draft: MistakeDraft, imageCount = 0): string | null {
   const missing = [
-    !draft.question.trim() && "a question number",
+    !draft.question.trim() && "a question number or name",
     !draft.questionText.trim() && !imageCount && "the prompt (text or an image)",
     !draft.explanation.trim() && "what went wrong",
     !draft.correction.trim() && "the improved response",
   ].filter(Boolean)
   if (missing.length) return `Add ${missing.join(", ")}.`
+  if (Number.isNaN(draft.totalMarks) && Number.isNaN(draft.marksLost)) return null
   return validateMistakeMarks(draft.totalMarks, draft.marksLost)
 }
 
@@ -136,8 +138,8 @@ function createMistake(draft: MistakeDraft, timestamp: string, initialMistake?: 
     areaOfStudy: draft.areaOfStudy.trim() || undefined,
     itemIds: itemIds.length ? itemIds : undefined,
     itemsBy: itemIds.length ? unchanged && initialMistake?.itemsBy || "user" : undefined,
-    totalMarks: draft.totalMarks,
-    marksLost: draft.marksLost,
+    totalMarks: Number.isFinite(draft.totalMarks) ? draft.totalMarks : undefined,
+    marksLost: Number.isFinite(draft.marksLost) ? draft.marksLost : undefined,
     dueAt: initialMistake?.dueAt ?? timestamp,
     reviewHistory: initialMistake?.reviewHistory,
     reviewState: initialMistake?.reviewState,
@@ -176,8 +178,8 @@ export function MistakeSheet({
   const [correction, setCorrection] = useState(initialMistake?.correction ?? "")
   const [areaOfStudy, setAreaOfStudy] = useState(initialMistake?.areaOfStudy ?? "")
   const [itemIds, setItemIds] = useState(initialMistake?.itemIds ?? [])
-  const [totalMarks, setTotalMarks] = useState(initialMistake?.totalMarks ?? 0)
-  const [marksLost, setMarksLost] = useState(initialMistake?.marksLost ?? 0)
+  const [totalMarks, setTotalMarks] = useState(initialMistake?.totalMarks ?? Number.NaN)
+  const [marksLost, setMarksLost] = useState(initialMistake?.marksLost ?? Number.NaN)
   const [questionImages, setQuestionImages] = useState<File[]>([])
   const [images, setImages] = useState<File[]>([])
   const [savedAttachments, setSavedAttachments] = useState(initialMistake?.attachments ?? [])
@@ -215,7 +217,7 @@ export function MistakeSheet({
     label: `${attempt.title} · ${attempt.paper}`,
   }))]
   const selectedAttemptOption = attemptOptions.find((attempt) => attempt.value === selectedAttempt) ?? null
-  const marksError = Number.isNaN(totalMarks) || Number.isNaN(marksLost) || (totalMarks === 0 && marksLost === 0) ? null : validateMistakeMarks(totalMarks, marksLost)
+  const marksError = Number.isNaN(totalMarks) || Number.isNaN(marksLost) ? null : validateMistakeMarks(totalMarks, marksLost)
   const isBatchReview = importMode === "batch" && batchDrafts.length > 0
   const isEditingBatchDraft = isBatchReview && activeBatchIndex !== null
 
@@ -229,8 +231,8 @@ export function MistakeSheet({
     setCorrection("")
     setAreaOfStudy("")
     setItemIds([])
-    setTotalMarks(0)
-    setMarksLost(0)
+    setTotalMarks(Number.NaN)
+    setMarksLost(Number.NaN)
     setImages([])
     setQuestionImages([])
     setSavedAttachments([])
@@ -338,7 +340,7 @@ export function MistakeSheet({
     setError(null)
     const uploadedPaths: string[] = []
     try {
-      const timestamp = new Date().toISOString()
+      const timestamp = canonicalNow().toISOString()
       const mistakes: Mistake[] = []
       for (const [index, draft] of reviewedDrafts.entries()) {
         const mistake = createMistake(draft, timestamp)
@@ -392,7 +394,7 @@ export function MistakeSheet({
 
     setSaving(true)
     setError(null)
-    const mistake = createMistake(draft, new Date().toISOString(), initialMistake, itemIds)
+    const mistake = createMistake(draft, canonicalNow().toISOString(), initialMistake, itemIds)
     let uploadedAttachments: Mistake["attachments"] = []
     try {
       if (filesToSave.length && storageUserId) uploadedAttachments = await uploadMistakeAttachments(storageUserId, mistake.id, filesToSave)
@@ -451,7 +453,7 @@ export function MistakeSheet({
                     <div className="flex flex-wrap gap-1.5">
                       <Badge variant="secondary">{draft.category}</Badge>
                       {draft.difficulty !== undefined ? <Badge variant="outline">Difficulty {draft.difficulty}/5</Badge> : null}
-                      <Badge variant="outline">{draft.marksLost}/{draft.totalMarks} marks lost</Badge>
+                      <Badge variant="outline">{Number.isFinite(draft.totalMarks) ? `${draft.marksLost}/${draft.totalMarks} marks lost` : "Unscored"}</Badge>
                       {draft.areaOfStudy ? <Badge variant="outline">{draft.areaOfStudy}</Badge> : null}
                     </div>
                     <p className="line-clamp-3 text-sm text-muted-foreground">{draft.explanation || "No mistake explanation generated"}</p>
@@ -598,18 +600,21 @@ export function MistakeSheet({
                 </Field>
               </details>}
 
-              <div className="grid gap-5 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-                <Field data-invalid={Boolean(marksError) || undefined}>
-                  <FieldLabel htmlFor="mistake-total-marks">Total marks</FieldLabel>
-                  <Input id="mistake-total-marks" type="number" inputMode="decimal" min="0.5" step="any" value={totalMarks || ""} aria-invalid={Boolean(marksError)} aria-describedby={marksError ? "mistake-marks-error" : undefined} onChange={(event) => setTotalMarks(event.target.valueAsNumber)} required />
-                </Field>
-                <Field data-invalid={Boolean(marksError) || undefined}>
-                  <FieldLabel htmlFor="mistake-marks-lost">Marks lost</FieldLabel>
-                  <Input id="mistake-marks-lost" type="number" inputMode="decimal" min="0" step="any" value={Number.isFinite(marksLost) ? marksLost : ""} aria-invalid={Boolean(marksError)} aria-describedby={marksError ? "mistake-marks-error" : undefined} onChange={(event) => setMarksLost(event.target.valueAsNumber)} required />
-                </Field>
-                <Button type="button" variant="outline" disabled={!(totalMarks > 0)} onClick={() => setMarksLost(totalMarks)}>All marks</Button>
-                {marksError ? <FieldError id="mistake-marks-error" className="sm:col-span-3">{marksError}</FieldError> : null}
-              </div>
+              <details open={isEditingBatchDraft || Number.isFinite(totalMarks) || Number.isFinite(marksLost)}>
+                <summary className="cursor-pointer font-medium">Marks (optional)</summary>
+                <div className="mt-3 grid gap-5 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                  <Field data-invalid={Boolean(marksError) || undefined}>
+                    <FieldLabel htmlFor="mistake-total-marks">Total marks</FieldLabel>
+                    <Input id="mistake-total-marks" type="number" inputMode="decimal" min="0.5" step="any" value={Number.isFinite(totalMarks) ? totalMarks : ""} aria-invalid={Boolean(marksError)} aria-describedby={marksError ? "mistake-marks-error" : undefined} onChange={(event) => setTotalMarks(event.target.valueAsNumber)} required={Number.isFinite(marksLost)} />
+                  </Field>
+                  <Field data-invalid={Boolean(marksError) || undefined}>
+                    <FieldLabel htmlFor="mistake-marks-lost">Marks lost</FieldLabel>
+                    <Input id="mistake-marks-lost" type="number" inputMode="decimal" min="0" step="any" value={Number.isFinite(marksLost) ? marksLost : ""} aria-invalid={Boolean(marksError)} aria-describedby={marksError ? "mistake-marks-error" : undefined} onChange={(event) => setMarksLost(event.target.valueAsNumber)} required={Number.isFinite(totalMarks)} />
+                  </Field>
+                  <Button type="button" variant="outline" disabled={!(totalMarks > 0)} onClick={() => setMarksLost(totalMarks)}>All marks</Button>
+                  {marksError ? <FieldError id="mistake-marks-error" className="sm:col-span-3">{marksError}</FieldError> : null}
+                </div>
+              </details>
 
               <div className="border-t pt-5"><h3 className="focal-section-title">02 · The takeaway</h3><p className="mt-1 text-sm text-muted-foreground">Write the lesson you want to remember next time.</p></div>
               <MarkdownField id="explanation" label="What went wrong?" required rows={3} value={explanation} onChange={setExplanation} placeholder="Describe the gap: what was misunderstood, omitted, unsupported, unclear, or done inaccurately?" hint="Describe the error precisely enough to recognise it next time." />
@@ -617,48 +622,48 @@ export function MistakeSheet({
               <MarkdownField id="correction" label="Improved response or method" required rows={3} value={correction} onChange={setCorrection} placeholder="Write the correct idea, evidence, structure, process, or answer you should use next time." />
 
               <details open={Boolean(initialMistake || isEditingBatchDraft)} className="border-t pt-4">
-                <summary className="cursor-pointer font-medium">Category, topic and difficulty · {category}</summary>
+                <summary className="cursor-pointer font-medium">Category, topic, skills and difficulty · {category}</summary>
                 <div className="mt-4 grid gap-5">
-              <Field>
-                <FieldLabel htmlFor="mistake-category">Category</FieldLabel>
-                <Select value={category} onValueChange={(value) => setCategory(value as MistakeCategory)}>
-                  <SelectTrigger id="mistake-category" className="w-full"><SelectValue>{category}</SelectValue></SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      <SelectLabel>All subjects</SelectLabel>
-                      {GENERAL_MISTAKE_CATEGORIES.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}
-                    </SelectGroup>
-                    <SelectGroup>
-                      <SelectLabel>Mathematics-specific</SelectLabel>
-                      {MATHEMATICS_MISTAKE_CATEGORIES.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </Field>
+                  <Field>
+                    <FieldLabel htmlFor="mistake-category">Category</FieldLabel>
+                    <Select value={category} onValueChange={(value) => setCategory(value as MistakeCategory)}>
+                      <SelectTrigger id="mistake-category" className="w-full"><SelectValue>{category}</SelectValue></SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          <SelectLabel>All subjects</SelectLabel>
+                          {GENERAL_MISTAKE_CATEGORIES.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}
+                        </SelectGroup>
+                        <SelectGroup>
+                          <SelectLabel>Mathematics-specific</SelectLabel>
+                          {MATHEMATICS_MISTAKE_CATEGORIES.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </Field>
 
-              <div className="grid gap-5 sm:grid-cols-2">
-                <Field>
-                  <FieldLabel htmlFor="mistake-area">Topic, skill, or Area of Study <span className="text-muted-foreground">(optional)</span></FieldLabel>
-                  <Input id="mistake-area" value={areaOfStudy} onChange={(event) => setAreaOfStudy(event.target.value)} placeholder="e.g. Cellular respiration, argument analysis, or a key process" />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="mistake-items">Stoplight items <span className="text-muted-foreground">(optional)</span></FieldLabel>
-                  <StoplightItemPicker id="mistake-items" items={items} subject={attempts.find((attempt) => attempt.id === selectedAttempt)?.subject ?? subject} value={itemIds} onChange={setItemIds} />
-                  <FieldDescription>Pick related skills to see this mistake when you revise them.</FieldDescription>
-                </Field>
-              </div>
+                  <div className="grid gap-5 sm:grid-cols-2">
+                    <Field>
+                      <FieldLabel htmlFor="mistake-area">Topic, skill, or Area of Study <span className="text-muted-foreground">(optional)</span></FieldLabel>
+                      <Input id="mistake-area" value={areaOfStudy} onChange={(event) => setAreaOfStudy(event.target.value)} placeholder="e.g. Cellular respiration, argument analysis, or a key process" />
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor="mistake-items">Linked skills <span className="text-muted-foreground">(optional)</span></FieldLabel>
+                      <StoplightItemPicker id="mistake-items" items={items} subject={attempts.find((attempt) => attempt.id === selectedAttempt)?.subject ?? subject} value={itemIds} onChange={setItemIds} />
+                      <FieldDescription>Pick related skills to see this mistake when you revise them.</FieldDescription>
+                    </Field>
+                  </div>
 
-              <Field>
-                <FieldLabel htmlFor="mistake-difficulty">Difficulty (optional)</FieldLabel>
-                <Select value={difficulty === undefined ? "unrated" : String(difficulty)} onValueChange={(value) => setDifficulty(MISTAKE_DIFFICULTIES.find((rating) => String(rating) === value))}>
-                  <SelectTrigger id="mistake-difficulty" className="w-full"><SelectValue>{difficulty === undefined ? "Unrated" : `${difficulty}/5`}</SelectValue></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="unrated">Unrated</SelectItem>
-                    {MISTAKE_DIFFICULTIES.map((rating) => <SelectItem key={rating} value={String(rating)}>{rating}/5{rating === 1 ? " · Easy" : rating === 5 ? " · Very hard" : ""}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-                <FieldDescription>How difficult this question feels: 1 is easy, 5 is very hard. Separate from your recall rating during reviews.</FieldDescription>
-              </Field>
+                  <Field>
+                    <FieldLabel htmlFor="mistake-difficulty">Difficulty (optional)</FieldLabel>
+                    <Select value={difficulty === undefined ? "unrated" : String(difficulty)} onValueChange={(value) => setDifficulty(MISTAKE_DIFFICULTIES.find((rating) => String(rating) === value))}>
+                      <SelectTrigger id="mistake-difficulty" className="w-full"><SelectValue>{difficulty === undefined ? "Unrated" : `${difficulty}/5`}</SelectValue></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="unrated">Unrated</SelectItem>
+                        {MISTAKE_DIFFICULTIES.map((rating) => <SelectItem key={rating} value={String(rating)}>{rating}/5{rating === 1 ? " · Easy" : rating === 5 ? " · Very hard" : ""}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                    <FieldDescription>How difficult this question feels: 1 is easy, 5 is very hard. Separate from your recall rating during reviews.</FieldDescription>
+                  </Field>
                 </div>
               </details>
             </FieldGroup>

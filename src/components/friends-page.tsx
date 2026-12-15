@@ -15,6 +15,7 @@ import { Delta, Panel, StatGrid, StatTile, WorkspacePage } from "./workspace-lay
 import { useTickingNow } from "../hooks/use-ticking-now"
 import { getHeatColor, getSubjectColor, heatLevel } from "../lib/progress-chart-theme"
 import { formatDuration as duration, subjectLabel as subjectName } from "../lib/progress-utils"
+import { workspaceKey } from "../lib/workspace"
 import { supabase } from "../lib/supabase"
 import { cn } from "../lib/utils"
 import { Avatar, AvatarBadge, AvatarFallback } from "./ui/avatar"
@@ -79,12 +80,12 @@ function activity(person: Person, now: Date, fetchedAt: number, dates: ReturnTyp
     return (person.daily?.[key] ?? 0) + extra
   })
   const sum = (days: number) => daily.slice(0, days).reduce((a, b) => a + b, 0)
-  let streak = daily[0] >= 60_000 ? 1 : 0
-  for (let offset = 1; offset < daily.length && daily[offset] >= 60_000; offset++) streak++
+  let streak = daily[0] > 0 ? 1 : 0
+  for (let offset = 1; offset < daily.length && daily[offset] > 0; offset++) streak++
   return {
     daily, day: (offset: number) => daily[offset] ?? 0, streak,
     period: { today: daily[0], week: sum(7), month: sum(30), quarter: sum(84) } as Record<Period, number>,
-    activeDays: (days: number) => daily.slice(0, days).filter((ms) => ms >= 60_000).length,
+    activeDays: (days: number) => daily.slice(0, days).filter((ms) => ms > 0).length,
     total: person.total_ms + live,
     session: person.studying_since ? Math.max(0, now.getTime() - new Date(person.studying_since).getTime()) : 0,
   }
@@ -214,6 +215,10 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
   const [fetchedAt, setFetchedAt] = useState(cache.fetchedAt)
   const [friendUsername, setFriendUsername] = useState(() => (new URLSearchParams(location.search).get("add") ?? "").replace(/^@/, "").toLowerCase().slice(0, 24))
   const [period, setPeriod] = useState<Period>("today")
+  const comparisonsKey = workspaceKey("focal:friend-comparisons:v1")
+  const [compare, setCompare] = useState(() => {
+    try { return localStorage.getItem(comparisonsKey) !== "hide" } catch { return true }
+  })
   const [cheers, setCheers] = useState(cache.cheers ?? [])
   const [blocked, setBlocked] = useState<BlockedPerson[]>([])
   const [groups, setGroups] = useState<Group[]>([])
@@ -425,7 +430,7 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
   const exams = countdowns.filter((entry) => people.some((person) => person.user_id === entry.user_id)).slice(0, 8)
   const standing = !me || board.length < 2 ? ""
     : nextRival ? `${duration((nextRival.score - me.score) * 60_000)} behind ${personName(nextRival.person)}`
-    : board[0].score === 0 ? "no study logged yet"
+    : board[0].score === 0 ? "ranked by whole minutes"
     : board[1].score === me.score ? "you’re tied for the lead"
     : `you lead by ${duration((me.score - board[1].score) * 60_000)}`
 
@@ -441,6 +446,10 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
   return (
     <WorkspacePage>
       <PageHeader title="Friends">
+        {friends.length > 0 && <Button variant="ghost" onClick={() => {
+          try { localStorage.setItem(comparisonsKey, compare ? "hide" : "show") } catch { /* This visit only. */ }
+          setCompare(!compare)
+        }}>{compare ? "Hide comparisons" : "Show comparisons"}</Button>}
         <Button variant="outline" onClick={() => setDialog("profile")}><Settings2 />Profile & sharing</Button>
         <Button onClick={() => setDialog("add")}><UserPlus />Add friend</Button>
       </PageHeader>
@@ -449,6 +458,14 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
         <p>{fetchedAt ? "Could not refresh friends. Showing the last available activity." : "Could not load friends. Check your connection and try again."}</p>
         <Button variant="outline" size="sm" onClick={() => void load()}>Try again</Button>
       </div> : null}
+
+      {!!fetchedAt && !friends.length && !incoming && <Panel title="Find a study partner">
+        <div className="grid gap-2 text-sm">
+          <p>Start in Profile & sharing to choose your name and what friends can see. Then add a friend by username or share your link.</p>
+          {profile && <p className="font-medium wrap-anywhere">Your username · @{profile.username}</p>}
+          <p className="text-muted-foreground">{sharingSummary}</p>
+        </div>
+      </Panel>}
 
       {requests.length ? <Panel flush id="friend-requests" title={`Requests${incoming ? ` · ${incoming} to answer` : ""}`}>
         {incoming > 0 && <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3 text-sm sm:px-5">
@@ -471,16 +488,16 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
       </Panel> : null}
 
       {userId ? <FriendStudySessions userId={userId} sharingSummary={sharingSummary} sessions={sessions} friends={friends.map((person) => ({ id: person.user_id, name: personName(person), studying: !!person.studying_since }))} onOpenTimer={onJoin} /> : null}
-      <div className="grid min-w-0 gap-4">
+      {friends.length > 0 && compare && <div className="grid min-w-0 gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="focal-section-title">Overview</h2>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
           {groups.length ? <Select value={group?.id ?? "all"} onValueChange={(value) => { if (value) setGroupId(value) }}>
             <SelectTrigger aria-label="Filter by group"><SelectValue>{group?.name ?? "Everyone"}</SelectValue></SelectTrigger>
             <SelectContent><SelectItem value="all">Everyone</SelectItem>{groups.map((entry) => <SelectItem key={entry.id} value={entry.id}>{entry.name}</SelectItem>)}</SelectContent>
           </Select> : null}
-          <Tabs value={period} onValueChange={(value) => setPeriod(value as Period)}>
-            <TabsList aria-label="Period">{(Object.keys(PERIOD_LABEL) as Period[]).map((key) => <TabsTrigger key={key} value={key}>{PERIOD_LABEL[key]}</TabsTrigger>)}</TabsList>
+          <Tabs className="min-w-0" value={period} onValueChange={(value) => setPeriod(value as Period)}>
+            <TabsList aria-label="Period" className="max-sm:gap-0 max-sm:*:px-2">{(Object.keys(PERIOD_LABEL) as Period[]).map((key) => <TabsTrigger key={key} value={key}>{PERIOD_LABEL[key]}</TabsTrigger>)}</TabsList>
           </Tabs>
           </div>
         </div>
@@ -490,17 +507,21 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
           <StatTile label="Your study time" value={duration(mine)} delta={period !== "today" && previous >= 60_000 ? <Delta value={Math.round((mine - previous) / previous * 100)} suffix="%" /> : undefined}
             hint={period === "today" ? `Yesterday: ${duration(previous)}` : period === "quarter" ? `${duration(mine / days)} a day on average` : `Before that: ${duration(previous)}`}
             onClick={() => setSelectedId(me.person.user_id)} />
-          <StatTile label="Friends’ average" value={others.length ? duration(friendsAverage) : "—"} hint={!others.length ? "Add a friend to compare" : Math.abs(mine - friendsAverage) < 60_000 ? "You’re level with it" : `You’re ${duration(Math.abs(mine - friendsAverage))} ${mine > friendsAverage ? "ahead" : "behind"}`} />
+          <StatTile label="Friends’ average" value={others.length ? duration(friendsAverage) : "—"} hint={!others.length ? "Add a friend to compare" : duration(mine) === duration(friendsAverage) ? "You’re level with it" : `You’re ${duration(Math.abs(mine - friendsAverage))} ${mine > friendsAverage ? "ahead" : "behind"}`} />
           <StatTile tone={me.stats.streak ? "warning" : "default"} label="Your streak" value={`${me.stats.streak}d`} hint={!topStreak.stats.streak ? "Study today to start one" : me.stats.streak >= topStreak.stats.streak ? "Longest on the list" : `${personName(topStreak.person)} leads with ${topStreak.stats.streak}d`} />
-          <StatTile label="Combined time" value={duration(combined)} hint={`${board.filter(({ score }) => score > 0).length} of ${board.length} studied`}
+          <StatTile label="Combined time" value={duration(combined)} hint={`${board.filter(({ stats }) => stats.period[period] > 0).length} of ${board.length} studied`}
             />
         </StatGrid> : null}
-      </div>
+      </div>}
 
-
-
-      <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <Panel flush id="friends-board" title="Leaderboard" description={period === "today" ? "Study time today" : `Study time over the last ${PERIOD_LABEL[period]}`} className="self-start">
+      {(friends.length > 0 || groups.length > 0) && <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        {!compare || !friends.length ? <Panel title="Your friends">
+          <ul className="divide-y">{friends.map((person) => <li key={person.user_id}>
+            <Button variant="ghost" className="h-auto min-h-11 w-full justify-start whitespace-normal" onClick={() => { setGroupId("all"); setSelectedId(person.user_id) }}>
+              <PersonAvatar person={person} /><span className="min-w-0 text-left wrap-anywhere">{personName(person)}</span>
+            </Button>
+          </li>)}</ul>
+        </Panel> : <Panel flush id="friends-board" title="Leaderboard" description={`${period === "today" ? "Today" : `Last ${PERIOD_LABEL[period]}`} · Ranked by whole minutes`} className="self-start">
           {loading ? <div role="status" className="grid gap-2 p-4"><span className="sr-only">Loading friends</span>{[0, 1, 2].map((index) => <Skeleton key={index} className="h-14 motion-reduce:animate-none" />)}</div> : null}
           {board.length ? <ol className="min-w-0 divide-y">
             {board.map(({ person, stats, rank }) => {
@@ -531,8 +552,7 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
           {period === "today" && board.length ? <div className="hidden items-center gap-4 border-t px-3 py-2 text-xs text-muted-foreground md:flex" aria-hidden>
             <span className="flex-1" /><span className="flex w-44 justify-between 2xl:w-72"><span>12am</span><span>12pm</span><span>12am</span></span><span className="w-16" /><span className="w-9" />
           </div> : null}
-          {fetchedAt && !friends.length ? <div className="grid justify-items-start gap-2 p-4 sm:px-5"><p className="text-sm text-muted-foreground">It’s just you so far. Add a friend to see who’s studying and compare your time.</p><Button variant="outline" size="sm" onClick={() => setDialog("add")}><UserPlus />Add friend</Button></div> : null}
-        </Panel>
+        </Panel>}
 
         <aside className="grid min-w-0 content-start gap-4 md:grid-cols-2 xl:grid-cols-1">
           <Panel id="friends-cheers" title="Cheers" action={
@@ -586,15 +606,19 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
             </div>
           </Panel> : null}
         </aside>
-      </div>
+      </div>}
 
-      {insightRows.length ? <FriendsInsights rows={insightRows} days={days} at={minute * 60_000} scope={group?.name ?? "Everyone"} /> : null}
+      {compare && insightRows.length > 1 ? <FriendsInsights rows={insightRows} days={days} at={minute * 60_000} scope={group?.name ?? "Everyone"} /> : null}
 
       {selected ? <FriendSheet key={selected.person.user_id} person={selected.person} stats={selected.stats} me={me} period={period} onPeriodChange={setPeriod} now={now} cheered={cheered(selected.person.user_id)} pending={pending} onSaveNickname={(nickname) => call("friends_set_nickname", { p_user_id: selected.person.user_id, p_nickname: nickname }, "Could not save this nickname.")} cheerDisabled={cheerOff} onCheer={() => void cheerFriend(selected.person)} onClose={() => { setSelectedId(null); setRemoving(false) }} onRemove={() => setRemoving(true)} /> : null}
 
       <Dialog open={dialog === "add"} onOpenChange={(open) => { if (!pending && !open) { setDialog(null); setManualCopy(null) } }}>
         <DialogContent>
           <DialogHeader><DialogTitle>Add a friend</DialogTitle><DialogDescription>Add someone by @username. Your study activity stays private until you’re both friends.</DialogDescription></DialogHeader>
+          <div className="grid justify-items-start gap-1 rounded-md bg-muted/50 p-3 text-sm">
+            <p>{sharingSummary}</p>
+            <Button variant="link" size="sm" className="px-0" disabled={!!pending} onClick={() => setDialog("profile")}>Change sharing</Button>
+          </div>
           <form className="grid gap-2" onSubmit={(event) => {
             event.preventDefault()
             const username = friendUsername.trim().replace(/^@/, "").toLowerCase()
@@ -642,6 +666,7 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
               <Button type="submit" variant="outline" className="justify-self-start" disabled={!profile || !draft.username.trim() || (draft.username.trim().replace(/^@/, "").toLowerCase() === profile.username && draft.name.trim() === profile.display_name && draft.status.trim() === profile.status_message)}>{pending === "friends_update_profile" ? "Saving…" : "Save profile"}</Button>
             </form>
             <div className="grid gap-3 border-t pt-4">
+              <p className="text-sm text-muted-foreground">Sharing changes save immediately.</p>
               {([["share_subjects", "Share live subjects and subject study totals", true], ["share_exams", "Share recent exam scores, paper titles and upcoming exam dates", false], ["require_requests", "Require my approval when someone adds me", false]] as const).map(([key, label, fallback]) => <Label key={key} className="flex items-start gap-2 text-sm">
                 <Checkbox checked={profile?.[key] ?? fallback} onCheckedChange={(checked) => { if (profile) void saveProfile({ ...profile, [key]: checked }) }} />{label}
               </Label>)}
@@ -662,7 +687,7 @@ export function FriendsPage({ signedIn, userId, sessions, onSignIn, onJoin }: {
 
       <Dialog open={!!editing} onOpenChange={(open) => { if (!pending && !open) setEditing(null) }}>
         <DialogContent>
-          <DialogHeader><DialogTitle>{editing?.id ? "Edit group" : "New group"}</DialogTitle><DialogDescription>Pick friends and, optionally, a weekly goal for the whole group.</DialogDescription></DialogHeader>
+          <DialogHeader><DialogTitle>{editing?.id ? "Edit group" : "New group"}</DialogTitle><DialogDescription>Everyone you select can see the group name, its members and the shared weekly goal. Only the person who creates the group can edit it.</DialogDescription></DialogHeader>
           {editing ? <form id="group-form" onSubmit={(event) => { event.preventDefault(); void saveGroup() }}><fieldset disabled={!!pending} className="grid min-w-0 gap-3">
             <Label className="grid gap-2 text-sm font-medium">Name<Input value={editing.name} maxLength={40} onChange={(event) => setEditing({ ...editing, name: event.target.value })} placeholder="e.g. Methods squad" /></Label>
             <Label className="grid gap-2 text-sm font-medium">Weekly goal in hours (optional)<Input type="number" min={0} max={168} step="any" value={editing.hours} onChange={(event) => setEditing({ ...editing, hours: event.target.value })} placeholder="e.g. 20" /></Label>

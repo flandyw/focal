@@ -116,7 +116,7 @@ export function StudyTimeTrendChart({ data, days }: StudyTimeTrendChartProps) {
               color: "var(--popover-foreground)",
             }}
             labelStyle={{ color: "var(--muted-foreground)", fontSize: 11 }}
-            labelFormatter={(date) => new Date(`${date}T00:00:00`).toLocaleDateString("en-AU", { weekday: "short", month: "short", day: "numeric", year: "numeric" })}
+            labelFormatter={(date) => typeof date !== "string" ? "" : new Date(`${date}T00:00:00`).toLocaleDateString("en-AU", { weekday: "short", month: "short", day: "numeric", year: "numeric" })}
             formatter={(value: unknown, name: unknown) => {
               const sid = String(name)
               if (sid === "average") return [formatStudyMinutes(Number(value)), "7-day average"]

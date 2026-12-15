@@ -324,6 +324,7 @@ export function ExamTimerMode({ onOpenLibrary, progression, activeSubject, onPro
       timing: {
         plannedReadingMinutes: session.readingMinutes,
         plannedWritingMinutes: session.writingMinutes,
+        actualSeconds: clock.elapsedMs / 1000,
         actualWritingSeconds: clock.writingElapsedSeconds,
         overtimeSeconds: clock.overtimeSeconds,
         pausedSeconds: Math.round(session.pausedSeconds ?? 0),
@@ -408,7 +409,7 @@ export function ExamTimerMode({ onOpenLibrary, progression, activeSubject, onPro
               <CardDescription>
                 {latestAttempt
                   ? `After ${latestAttempt.examYear} ${latestAttempt.subject} · ${latestAttempt.paper}.`
-                  : "From your subjects and the VCAA papers available."}
+                  : preferredSubjects.length ? "From your subjects and the VCAA papers available." : "From the available VCAA papers."}
                 {" "}Choose one to fill the form.
               </CardDescription>
             </CardHeader>

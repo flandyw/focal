@@ -240,15 +240,13 @@ export function CalendarPage({
   const weekGrid = weeks.some((week) => week.minutes) ? WEEK_GRID_TOTALS : WEEK_GRID
   const grid = weekView ? WEEK_GRID : weekGrid
   const nowTime = selected === localDate(now) ? now.toTimeString().slice(0, 5) : selected < localDate(now) ? "24:00" : ""
-  const summary = useMemo(() => {
-    const visibleDays = selectedWeek?.days ?? days.filter((day) => day.inMonth)
-    return {
-      minutes: visibleDays.reduce((total, day) => total + day.minutes, 0),
-      studyDays: visibleDays.filter((day) => day.minutes > 0).length,
-      // A multi-day exam is listed on every day it spans; count it once.
-      assessments: new Set(visibleDays.flatMap((day) => day.items).filter((item) => item.kind === "sac" || item.kind === "exam").map(itemKey)).size,
-    }
-  }, [days, selectedWeek])
+  const visibleDays = selectedWeek?.days ?? days.filter((day) => day.inMonth)
+  const summary = {
+    minutes: visibleDays.reduce((total, day) => total + day.minutes, 0),
+    studyDays: visibleDays.filter((day) => day.minutes > 0).length,
+    // A multi-day exam is listed on every day it spans; count it once.
+    assessments: new Set(visibleDays.flatMap((day) => day.items).filter((item) => item.kind === "sac" || item.kind === "exam").map(itemKey)).size,
+  }
 
   function commit(update: (current: LearningWorkspace) => LearningWorkspace) {
     onChange((current) => ({ ...update(current), updatedAt: new Date().toISOString() }))

@@ -105,6 +105,8 @@ export type QuestionResult = {
 type ExamTiming = {
   plannedReadingMinutes: number
   plannedWritingMinutes: number
+  /** Active time including reading and overtime. Older attempts only recorded writing and overtime. */
+  actualSeconds?: number
   actualWritingSeconds: number
   overtimeSeconds: number
   pausedSeconds: number
@@ -299,7 +301,7 @@ export function normalizeMistakeReviewPreferences(value?: Partial<MistakeReviewP
     maximumIntervalDays: Math.round(clamp(value?.maximumIntervalDays, 180, 7, 365)),
     lighterUntil: typeof value?.lighterUntil === "string" && Number.isFinite(Date.parse(value.lighterUntil)) ? value.lighterUntil : undefined,
     lighterDailyTarget: Math.round(clamp(value?.lighterDailyTarget, 5, 0, 100)),
-    practiceDays: Array.isArray(value?.practiceDays) ? [...new Set(value.practiceDays.filter((day) => Number.isInteger(day) && day >= 1 && day <= 7))].sort() : [1, 2, 3, 4, 5],
+    practiceDays: Array.isArray(value?.practiceDays) ? [...new Set(value.practiceDays.filter((day) => Number.isInteger(day) && day >= 1 && day <= 7))].sort((a, b) => a - b) : [1, 2, 3, 4, 5],
     practiceTime: typeof value?.practiceTime === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value.practiceTime) ? value.practiceTime : "17:00",
     practiceTarget: Math.round(clamp(value?.practiceTarget, 5, 1, 20)),
     practiceSnoozedUntil: typeof value?.practiceSnoozedUntil === "string" && Number.isFinite(Date.parse(value.practiceSnoozedUntil)) ? value.practiceSnoozedUntil : undefined,
@@ -1199,7 +1201,7 @@ function isQuestionResult(value: unknown): value is QuestionResult {
   if (!isRecord(value)) return false
   return typeof value.id === "string" && typeof value.label === "string" &&
     typeof value.marksAwarded === "number" && typeof value.maxMarks === "number" &&
-    ["low", "medium", "high"].includes(String(value.confidence)) &&
+    typeof value.confidence === "string" && ["low", "medium", "high"].includes(value.confidence) &&
     (value.areaOfStudy === undefined || typeof value.areaOfStudy === "string") &&
     (value.topic === undefined || typeof value.topic === "string") &&
     isItemLink(value) &&
@@ -1209,6 +1211,7 @@ function isQuestionResult(value: unknown): value is QuestionResult {
 
 function isExamTiming(value: unknown): value is ExamTiming {
   if (!isRecord(value)) return false
+  if (value.actualSeconds !== undefined && (typeof value.actualSeconds !== "number" || !Number.isFinite(value.actualSeconds) || value.actualSeconds < 0)) return false
   return ["plannedReadingMinutes", "plannedWritingMinutes", "actualWritingSeconds", "overtimeSeconds", "pausedSeconds"]
     .every((key) => typeof value[key] === "number" && Number.isFinite(value[key]) && Number(value[key]) >= 0)
 }
@@ -1216,7 +1219,7 @@ function isExamTiming(value: unknown): value is ExamTiming {
 function isMistakeReview(value: unknown): value is MistakeReview {
   if (!isRecord(value)) return false
   return typeof value.id === "string" && typeof value.completedAt === "string" &&
-    (value.confidence === undefined || ["low", "medium", "high"].includes(String(value.confidence))) &&
+    (value.confidence === undefined || typeof value.confidence === "string" && ["low", "medium", "high"].includes(value.confidence)) &&
     (value.challengeWeek === undefined || typeof value.challengeWeek === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.challengeWeek)) &&
     (value.challengeSize === undefined || typeof value.challengeSize === "number" && Number.isInteger(value.challengeSize) && value.challengeSize >= 1 && value.challengeSize <= 5) &&
     ["incorrect", "assisted", "correct", "again", "hard", "good", "easy"].includes(String(value.result)) &&

@@ -1,4 +1,5 @@
 import { createChatGPTProvider, useChatGPT } from "../lib/chatgpt-client"
+import { ChatGPTConnection } from "./chatgpt-connection"
 import { useEffect, useState } from "react"
 import { CalendarPlus } from "lucide-react"
 import { toast } from "sonner"
@@ -138,7 +139,10 @@ export function StudyPlanCard({
         </div>
 
         {!auth.isAuthenticated ? (
-          <p className="text-sm text-muted-foreground">Connect ChatGPT in Settings → AI, or use Plan study to schedule a session by hand.</p>
+          <div className="grid gap-3">
+            <p className="text-sm text-muted-foreground">Connect here to keep your draft open. Use Plan study to schedule by hand.</p>
+            <ChatGPTConnection />
+          </div>
         ) : null}
         {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
 

@@ -1,24 +1,42 @@
-![A quiet study desk with a notebook and calendar](docs/banner.png)
+<h1 align="center">Focal</h1>
 
-# Focal
+<p align="center">
+  <strong>A study planner for VCE students, on the web and desktop.</strong><br>
+  Plan around your timetable, sit timed papers and turn lost marks into revision.
+</p>
 
-[![Release](https://img.shields.io/github/v/release/flandyw/focal)](https://github.com/flandyw/focal/releases/latest)
-[![Build](https://github.com/flandyw/focal/actions/workflows/release.yml/badge.svg)](https://github.com/flandyw/focal/actions/workflows/release.yml)
-[![Last commit](https://img.shields.io/github/last-commit/flandyw/focal)](https://github.com/flandyw/focal/commits/main)
+<p align="center">
+  <a href="https://github.com/flandyw/focal/releases/latest"><strong>Download for desktop</strong></a>
+  &nbsp; · &nbsp;
+  <a href="docs/study.md">Study guide</a>
+  &nbsp; · &nbsp;
+  <a href="#run-locally">Run locally</a>
+  &nbsp; · &nbsp;
+  <a href="docs/README.md">All docs</a>
+</p>
 
-Focal is a study app built for VCE students. Use it to map out your week, time study sessions and practice exams, and turn past mistakes into revision that sticks. It works in your browser and as a desktop app built with Tauri.
+<p align="center">
+  <img src="docs/screenshots/desktop-today.webp" width="73%" alt="Today on desktop with a study plan, daily goal, recent papers and upcoming assessments">
+  <img src="docs/screenshots/mobile-subjects.webp" width="23.3%" alt="Subjects on mobile with practice marks, study time and skills to revisit">
+</p>
 
-## What's inside
+## From your next SAC to your next study session
 
-- Plan study around your school timetable, SACs, and events, then track your time with the built-in study timer.
-- Log practice papers and mistakes, follow how your marks are tracking, and look up official VCAA and VTAC reference data.
-- Check your study habits and subject breakdowns, and export a backup whenever you want one.
-- Sync your data across devices (and with Folio) using a Focal account.
-- Turn on optional extras like AI study chat, reminders, and studying alongside friends.
+| In Focal        | What you can do                                                                                                        |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| **Calendar**    | Add your classes, SACs and exams. Auto-plan fits the next two weeks of revision into your free periods and study days. |
+| **Study timer** | Start a block straight from your calendar. Pauses don’t count, and you can keep going past your goal.                  |
+| **Practice**    | Sit a timed paper, then enter marks question by question or paste them from a spreadsheet.                             |
+| **Mistakes**    | Turn a dropped mark into a revision card. Record what went wrong and how you’ll fix it next time.                      |
+| **Progress**    | Review the week by subject. See which topics improved, which mistakes keep coming up and what you missed.              |
 
-## Getting started
+**You can study without an account.** Focal saves your work locally and lets you export a backup. Sign in to sync across devices and pick up a session you started in Folio.
 
-Grab a desktop installer from [GitHub Releases](https://github.com/flandyw/focal/releases), or run the web app locally with Node.js (see `.node-version`) and Bun. Development, builds, checks, and tests run through [Vite+](https://viteplus.dev/):
+[Study with friends](docs/friend-study-sessions.md) · [Set up phone reminders](docs/notifications.md) · [Configure AI chat](docs/ai-chat.md)
+
+## Run locally
+
+Install Git, [Node.js](.node-version) and [Bun](https://bun.sh/), then run these commands from a terminal.
 
 ```sh
 git clone https://github.com/flandyw/focal.git
@@ -27,20 +45,34 @@ bun install
 bun run dev
 ```
 
-Head to `http://localhost:5173`. If you want account sync locally, copy `.env.example` to `.env.local` and fill in your Supabase URL and publishable key. You'll find full local setup and desktop build steps in the [development guide](docs/development.md).
+Open [localhost:5173](http://localhost:5173). To try account sync, copy [`.env.example`](.env.example) to `.env.local` and add your Supabase URL and publishable key.
 
-For optional product analytics on web and desktop, follow the [PostHog setup guide](docs/posthog.md).
+<details>
+<summary><strong>Desktop development and deployment</strong></summary>
 
-## Guides and docs
+Web and desktop share one React frontend. Follow the [development guide](docs/development.md) to install the native prerequisites, then run `bun run tauri dev` to launch the desktop app.
 
-- [Documentation index](docs/README.md): all guides and technical notes in one place
-- [Planning and tracking study](docs/study.md): study plans, timers, marking, and backups
-- [Development](docs/development.md): setup, scripts, project layout, and checks
-- [Deployment](docs/deployment.md): Supabase, web hosting, and desktop releases
-- [Notifications](docs/notifications.md): installing on your phone and setting up push reminders
-- [AI chat](docs/ai-chat.md) and [MCP server](docs/mcp.md): optional integrations
-- [Sync protocol](docs/sync-protocol.md): how shared data and study sessions stay in sync
+- [Deploy the web app, configure Supabase and publish desktop releases](docs/deployment.md)
+- [Explore the sync protocol](docs/sync-protocol.md)
+- [Connect an MCP client](docs/mcp.md)
+- [Configure optional PostHog analytics](docs/posthog.md)
+
+</details>
 
 ## Contributing
 
-Pull requests are always welcome. Before you open one, run `bun run check`, `bun run build`, and `bun run build:desktop`. Please leave historical `examtrack` storage and sync identifiers as they are, since existing student data and Folio rely on them.
+Pull requests are welcome. Before opening one, run the checks and both frontend builds.
+
+```sh
+bun run check
+bun run test
+bun run build
+bun run build:desktop
+```
+
+Keep the historical `examtrack` storage keys and sync identifiers intact. [Existing student data](docs/examtrack-merge.md) and Folio depend on them.
+
+<p align="center">
+  <a href="https://github.com/flandyw/focal/releases/latest"><img src="https://img.shields.io/github/v/release/flandyw/focal?color=284bc2" alt="Latest release"></a>
+  <a href="https://github.com/flandyw/focal/actions/workflows/check.yml"><img src="https://github.com/flandyw/focal/actions/workflows/check.yml/badge.svg" alt="Project checks"></a>
+</p>

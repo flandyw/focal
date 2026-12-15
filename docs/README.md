@@ -1,17 +1,30 @@
-# Focal documentation
+# Focal Documentation
 
-Pick the guide that fits what you're working on:
+Start with the [main README](../README.md) for a quick overview and initial local setup. Use the guides below for detailed workflows, architecture, and operations.
 
-- [Planning and tracking study](study.md): study plans, timers, faster marking, and backups.
-- [Studying with friends](friend-study-sessions.md): open desks, focus rounds, and scheduled group sessions.
-- [Development](development.md): local setup, commands, project layout, and verification.
-- [Deployment](deployment.md): Supabase setup, web hosting, and desktop releases.
-- [Notifications](notifications.md): installing the phone app and turning on reminders and Web Push.
-- [AI chat](ai-chat.md): server endpoint and Vercel AI Gateway configuration.
-- [MCP server](mcp.md): connecting an MCP client to a Focal account.
-- [Sync protocol](sync-protocol.md): how shared study sessions, offline edits, and Folio sync work.
-- [ExamTrack data](examtrack-merge.md): background on the legacy migration and keeping data safe.
-- [Design](web-DESIGN.md), [product context](web-PRODUCT.md), and [typography](TYPOGRAPHY.md): UI and writing notes.
-- [App audit](app-audit.md): historical audit notes and fixes from October 2026.
+## User Guides
 
-For a quick overview and local setup, start with the [main README](../README.md).
+- [Planning and tracking study](study.md): practice paper prompts, study plans, timers, marking, adaptive planning, saved routines, weekly review, and backups.
+- [Studying with friends](friend-study-sessions.md): open desks, shared focus rounds, scheduled group sessions, and privacy controls.
+- [Mobile installation and notifications](notifications.md): installing the web app on phones, reminder preferences, desktop alerts, and Web Push setup.
+
+## Development and Operations
+
+- [Development](development.md): prerequisites, Vite+ and Bun scripts, repository layout, and verification rules.
+- [Deployment](deployment.md): Supabase setup, web hosting on Vercel or Bun, legal pages, PDF relay, and desktop releases.
+- [PostHog analytics](posthog.md): optional product analytics configuration, measured events, and privacy defaults.
+
+## Integrations and Architecture
+
+- [AI chat](ai-chat.md): server endpoint, Vercel AI Gateway configuration for AI overviews, and Supabase Vault key storage.
+- [MCP server](mcp.md): connecting MCP clients, configuration, VPS hosting, topic analytics, and tool coverage.
+- [Sync protocol](sync-protocol.md): canonical study sessions, offline timing, cursor feed, local IndexedDB outbox, and fragment cleanup.
+- [Desktop scrolling](desktop-scrolling.md): fixed-viewport shell, `overscroll-behavior: none`, per-page scroll regions, and macOS checks.
+- [Legacy ExamTrack merge](examtrack-merge.md): historical background on merging ExamTrack into Focal and preserving student data.
+
+## Design and History
+
+- [Interface design](web-DESIGN.md), [typography](TYPOGRAPHY.md), and [product context](web-PRODUCT.md): shared UI tokens, fonts, and accessibility standards.
+- [App audit](app-audit.md): historical snapshot of the 22 October 2026 code audit and fixes.
+- [Interaction improvements](ux-improvements.md): historical list of 50 UI interaction fixes across search, editors, and imports.
+- [Mobile improvements](mobile-improvements.md): summary of mobile performance, notification, keyboard, touch, and layout work.

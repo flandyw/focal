@@ -1,5 +1,10 @@
 # Typography
 
-The shared UI defaults to Instrument Sans for both body text and headings, keeping headings compact and semibold (`.focal-page-title`, `.focal-section-title`, `.focal-stat-value` in `src/index.css`). Newsreader is also available as an optional heading font. Fonts and theme variables live in `src/index.css`, and students can pick other body and heading fonts in Appearance settings (`src/lib/appearance.ts`).
+Focal defaults to **Instrument Sans** for both body copy and headings, with compact semibold heading styles (`.focal-page-title`, `.focal-section-title`, and `.focal-stat-value` in `src/index.css`). **Newsreader** is available as an optional heading font, and students can select other body and heading fonts in Appearance settings (`src/lib/appearance.ts`).
 
-Stick to the existing Tailwind text sizes and nearby component patterns so pages feel consistent. Keep labels and body copy comfortable to read, use tabular numerals wherever numbers line up, and check both light and dark themes. Don't hide important instructions or status inside tiny text.
+## Guidelines
+
+- Follow existing Tailwind text sizes and adjacent component patterns for consistency across views.
+- Use tabular numerals (`tabular-nums`) wherever numbers align in tables, timers, or statistics.
+- Verify legibility and contrast in both light and dark themes.
+- Avoid putting essential instructions or status cues in undersized text.

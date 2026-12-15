@@ -16,7 +16,7 @@ Start with the [main README](../README.md) for a quick overview and initial loca
 
 ## Integrations and Architecture
 
-- [AI chat](ai-chat.md): Vercel AI Gateway backend, Supabase Vault key storage, current UI status, and desktop sidecar distinction.
+- [AI chat](ai-chat.md): server endpoint, Vercel AI Gateway configuration for AI overviews, and Supabase Vault key storage.
 - [MCP server](mcp.md): connecting MCP clients, configuration, VPS hosting, topic analytics, and tool coverage.
 - [Sync protocol](sync-protocol.md): canonical study sessions, offline timing, cursor feed, local IndexedDB outbox, and fragment cleanup.
 - [Desktop scrolling](desktop-scrolling.md): fixed-viewport shell, `overscroll-behavior: none`, per-page scroll regions, and macOS checks.

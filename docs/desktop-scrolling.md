@@ -1,37 +1,35 @@
-# Desktop scrolling
+# Desktop Scrolling
 
-The desktop entry adds `html[data-desktop]` so the document, body, and app root stay fixed to the window height and don't scroll on their own. Instead, the flex shell hands the available height to `#main-content`. The sidebar keeps its own independent scroll area, shared page headers and Calendar's header stick cleanly inside the main pane, and Chat passes the height straight through to its message list so the header and composer stay pinned.
+The Tauri desktop entry sets `html[data-desktop]` so the document, body, and app root lock to the window height instead of scrolling as a page. The flex shell allocates the remaining height to `#main-content`, the sidebar scrolls independently, shared page headers and Calendar's month header stick inside the main pane, and any full-height split view passes height directly to its inner scroll list.
 
-Every descendant on desktop (including portaled dialogs, sheets, popovers, menus, command results, textareas, and wide tables) uses `overscroll-behavior: none`. Unlike `contain`, this stops both local rubber-band bounce and scroll chaining. We don't cancel wheel, touch, or keyboard events, so trackpad momentum, keyboard navigation, focus scrolling, anchors, and `scrollIntoView` keep working natively. Route scroll restoration and tapping the active mobile tab target `#main-content` on desktop, while browser and embedded views keep ordinary window scrolling.
+## Overscroll Behaviour
 
-This needs no native overrides or extra packages: modern WKWebView supports CSS overscroll control and the root document has no scroll range. Tauri's `preventOverflow` window setting only affects window sizing, not scroll bounce. Older WebKit versions without CSS overscroll support would need testing on macOS hardware before assuming bounce is gone (see [WebKit's Safari 16 release notes](https://webkit.org/blog/13152/webkit-features-in-safari-16-0/)).
+Every descendant on desktop (including portaled dialogs, sheets, popovers, menus, command palettes, textareas, and wide tables) sets `overscroll-behavior: none`. Unlike `contain`, `none` prevents both local rubber-band bounce and scroll chaining to parent containers. Wheel, touch, and keyboard events are never intercepted, preserving native trackpad momentum, keyboard scrolling, focus scrolling, anchor links, and `scrollIntoView`.
 
-## Scroll regions by page
+Route scroll restoration and re-tapping an active mobile tab target `#main-content` on desktop, while browser and embedded views retain standard window scrolling. Modern WKWebView supports CSS `overscroll-behavior` without native overrides or extra packages (see [WebKit's Safari 16 release notes](https://webkit.org/blog/13152/webkit-features-in-safari-16-0/)). Tauri's `preventOverflow` window option affects window placement, not scroll bounce.
 
-| Pages | Scroll owner and nested regions |
+## Scroll Regions by Page
+
+| Pages | Scroll Owner and Nested Regions |
 | --- | --- |
-| Today, Subjects | Main pane with shared sticky page header |
-| Calendar | Main pane with sticky month header; split day panel scrolls on its own |
-| Timetable | Main pane; wide timetable keeps horizontal scroll |
-| Practice, Papers | Main pane; tables, paper details, and editors keep their own scroll areas |
+| Today, Subjects | Main pane with sticky page header |
+| Calendar | Main pane with sticky month header; split day panel scrolls independently |
+| Timetable | Main pane; wide timetable retains horizontal scroll |
+| Practice, Papers | Main pane; tables, paper details, and editors scroll independently |
 | Mistakes | Main pane; review history, import previews, bulk editors, and dialogs scroll independently |
 | Study timer | Main pane; workspace and marking dialogs scroll independently |
-| Progress | Main pane; analytics tables and charts keep horizontal scroll |
-| ATAR, Benchmarks (VCAA data / predictor) | Main pane with sticky headers and tables |
+| Progress | Main pane; analytics tables and charts retain horizontal scroll |
+| ATAR, Benchmarks, Predictor | Main pane with sticky headers and tables |
 | Friends | Main pane; member pickers and detail sheets scroll independently |
-| Chat | Message list and chat-history list; no outer main-pane scrollbar |
-| Settings | Main pane; previews and dialogs keep their own scroll areas |
+| Settings | Main pane; previews and dialogs scroll independently |
 | Onboarding | Height-bounded dialog; root stays locked behind it |
 
-## Checking on macOS
+## Manual macOS Verification
 
-Run `bun run tauri dev` on a Mac and test at both minimum window size and maximised, in light and dark themes:
+Linux builds cannot exercise WKWebView or macOS trackpad inertia. On a Mac, run `bun run tauri dev` and test at both minimum and maximised window sizes in light and dark themes:
 
-1. Open each page above with enough items to scroll. Fling vertically and horizontally past both edges. The window background should stay put with no blank rubber-band gap, while the sidebar and page header stay visible and content scrolls smoothly.
-2. Scroll the sidebar and an open modal, list, or popover to its edges and keep scrolling; neither the inner pane nor the page behind it should bounce or chain. Check wide tables and Calendar's split day panel too.
-3. In Chat, scroll history and messages independently. The composer and conversation header should stay fixed with no second outer scrollbar.
-4. Jump to the main region with the skip link, then try arrow keys, Space, Page Up/Down, and Home/End. Tab down to fields near the bottom of dialogs and follow in-page links to confirm focused elements stay visible. Switch pages and come back to confirm scroll position is restored.
-5. Reopen onboarding from Settings in a short window and make sure every button stays reachable.
-6. Run `bun run dev` to confirm normal browser scrolling, mobile tabs, and the embedded exam view still feel right.
-
-These checks have to be done manually on a Mac, since Linux builds can't verify WKWebView or real trackpad scrolling.
+1. Open scrollable pages and fling vertically and horizontally past both edges. The window background should stay fixed with no rubber-band gap while the sidebar and header remain pinned.
+2. Scroll the sidebar, modals, popovers, wide tables, and Calendar's split day panel past their edges; confirm no bounce or scroll chaining into the main pane.
+3. Use the skip link to jump to `#main-content`, then test arrow keys, Space, Page Up/Down, Home/End, and Tabbing into lower dialog fields. Navigate away and back to confirm scroll restoration.
+4. Reopen onboarding from Settings in a short window and verify all buttons remain reachable.
+5. Run `bun run dev` in a browser to confirm standard window scrolling, mobile tabs, and embedded exam views remain unaffected.

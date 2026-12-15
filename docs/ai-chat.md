@@ -1,13 +1,46 @@
-# AI chat
+# AI Chat
 
-Sign in and add your Vercel AI Gateway API key under **Settings → AI**, then open **Chat** and pick a model from the searchable selector. The assistant can read your synced exams, mistakes, timetable, goals, and study history, and it uses the same validated tools as the MCP server when you ask it to make changes. You'll see each tool call and result right in the thread. Hitting Stop cancels the reply, though any write already in flight may still finish, so check your records before retrying. Local unsynced edits and historical desktop-only sessions aren't visible to the assistant, and chats live only in memory (they clear when you leave the page or switch accounts).
+> **Current UI status:** The in-app **Chat** view is currently hidden from navigation for all users (commit `291075a`). The `/api/chat` backend, Supabase Vault key storage, and shared tool layer remain in the repository.
 
-Make sure `supabase/migrations/0032_ai_gateway_vault.sql` is applied before saving keys. Keys are stored encrypted in [Supabase Vault](https://supabase.com/docs/guides/database/vault), separate from the sync feed and exported app data. Signed-in students can check whether a key is saved, replace it, or remove it, but can never read the plaintext key back. Only the chat server's service role can fetch a key, and only after verifying the caller's Supabase session. Deleting an account deletes its Vault secret too. Settings clears the input box as soon as you save and never shows the saved key again. Keys are never kept in browser storage or logged by the chat handler. Use HTTPS in production (localhost HTTP is allowed during local development); chat no longer accepts keys in request headers.
+## Overview
 
-The model picker loads Vercel's public catalog and filters to language models that support tool use, and the server checks every selection against that list. `AI_GATEWAY_MODEL` sets the default model (`openai/gpt-6-luna`), while anything you pick applies to your current chat session. The server needs `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` to read from Vault. Study-data tools still run under the student's own session and row-level security. Keep the service-role key strictly on the server, and never put it or a Gateway key into a `VITE_` variable. Focal doesn't use a shared host Gateway key or OIDC fallback.
+When enabled in the UI, signed-in students save their own Vercel AI Gateway API key in **Settings -> AI** and select a model from the searchable catalog. The assistant reads synced exams, mistakes, timetable, goals, and study history, and executes writes through the same validated tool registry used by the MCP server. Tool calls and results render inline in the conversation.
 
-`bun run dev` and `bun run dev:desktop` serve `/api/chat` locally. Production web uses the Vercel function in `api/chat.ts`, or the same handler via `bun run start`. Packaged desktop builds need `VITE_CHAT_API_URL=https://your-focal-host/api/chat` at build time. The hosted endpoint allows Tauri origins and authenticates every request. Deploy from the repository root so the function has access to the `public` reference datasets.
+Stopping a response cancels generation, though any write already in flight may still complete. Unsynced local edits and historical desktop-only SQLite sessions are not visible to the assistant. Conversations live only in memory and clear on page leave or account switch.
 
-Requests allow up to 60 messages (256 KiB), run at most six tool/model steps, and time out after 55 seconds. Rate limiting allows ten requests per user per minute per server instance (add a shared limiter if you need a strict cluster-wide cap). Billing and model access follow the user's own Gateway key and Vercel team settings. See [Gateway setup](https://vercel.com/docs/ai-gateway/getting-started) and the [shadcn chat components](https://ui.shadcn.com/docs/ai-elements/base/chat).
+## Key Storage and Security
 
-ChatGPT analysis features are desktop-only and run through the local sidecar; Gateway chat works on both web and desktop.
+Apply `supabase/migrations/0032_ai_gateway_vault.sql` before saving keys.
+
+- Keys are encrypted in [Supabase Vault](https://supabase.com/docs/guides/database/vault), outside the sync feed and exported app backups.
+- Signed-in users can check whether a key exists, replace it, or delete it, but cannot read the plaintext back.
+- Only the chat backend's service role can retrieve a key, and only after validating the caller's Supabase JWT.
+- Deleting an account removes its Vault secret as well.
+- The settings input clears immediately on save, keys are never stored in browser storage or logged, and request-header keys are no longer accepted. Use HTTPS in production (localhost HTTP is allowed in development).
+
+## Models and Environment
+
+The model picker loads Vercel's public catalog filtered to tool-capable language models, and the server validates every requested model against that catalog. Optional `ARTIFICIAL_ANALYSIS_API_KEY` (server-side only) enables Artificial Analysis intelligence and speed sorting.
+
+| Variable | Scope | Purpose |
+| --- | --- | --- |
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` | Frontend + server | Supabase project connection |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server only | Reading encrypted keys from Vault (study tools still execute under the user's session and RLS) |
+| `AI_GATEWAY_MODEL` | Server | Default model (defaults to `openai/gpt-6-luna`) |
+| `ARTIFICIAL_ANALYSIS_API_KEY` | Server only (optional) | Model catalog intelligence and speed sorting |
+| `VITE_CHAT_API_URL` | Desktop build only | Hosted `/api/chat` URL for packaged desktop builds |
+
+Never place `SUPABASE_SERVICE_ROLE_KEY` or any Gateway API key in a `VITE_` variable. Focal does not use a shared host Gateway key or OIDC fallback.
+
+## Hosting and Limits
+
+- `bun run dev` and `bun run dev:desktop` serve `/api/chat` locally.
+- Production web deploys `api/chat.ts` on Vercel (configured from the repository root so `public/**/*.json` reference datasets are bundled) or serves the same handler via `bun run start`.
+- Packaged desktop builds call `VITE_CHAT_API_URL`; the hosted handler allows Tauri origins and authenticates every request.
+- Requests are capped at 60 messages (256 KiB), at most six model/tool steps, and a 55-second timeout.
+- Per-instance rate limiting allows 10 requests per user per minute (add a shared store if a strict cluster-wide cap is required).
+- Billing and model access follow each user's own Gateway key and Vercel team configuration.
+
+## Desktop Sidecar vs. Gateway Chat
+
+Desktop-only ChatGPT analysis runs through the local sidecar (`server/local.ts` on `127.0.0.1:41731`), whereas Vercel AI Gateway chat is built to work across both web and desktop. See [Vercel AI Gateway](https://vercel.com/docs/ai-gateway/getting-started) and [shadcn AI chat components](https://ui.shadcn.com/docs/ai-elements/base/chat).

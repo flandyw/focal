@@ -1,7 +1,12 @@
-# Product context
+# Product Context
 
-Focal helps VCE students plan their study, log practice exams, review mistakes, and see how their work adds up over time. The same web and desktop interface works great on its own, with optional account sync, friends, reminders, and AI tools if you want them.
+Focal helps VCE students plan weekly study, sit and log practice exams, review mistakes, and track progress over time. The shared web and desktop interface works completely locally without an account, with optional Supabase sync, friends, reminders, and AI integrations.
 
-Make the next step obvious, keep estimates clearly separate from official VCAA/VTAC data, and make logging quick enough to do right after finishing a paper or study block. Keep local data safe and easy to export. Support keyboard and touch navigation, keep focus states visible, and always pair colour cues with clear text.
+## Priorities
 
-See [interface design](web-DESIGN.md) and the repository's [product context](../PRODUCT.md).
+- Make the next study action obvious and keep logging fast enough to finish immediately after a paper or study block.
+- Keep user estimates and predictions clearly distinct from official VCAA and VTAC reference data.
+- Keep local student data safe, recoverable, and easy to export.
+- Support both keyboard and touch navigation, visible focus states, and text labels alongside colour cues.
+
+See [Interface design](web-DESIGN.md) and the repository's [Product overview](../PRODUCT.md).

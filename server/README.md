@@ -1,34 +1,34 @@
-# Focal backend
+# Focal Backend
 
-## Entry points
+## Entry Points
 
-| Runtime | Start here | Responsibilities |
+| Runtime | Entry Point | Responsibilities |
 | --- | --- | --- |
-| Bun web server | `../server.ts` | Route API requests and fall back to the built app via `static.ts` |
-| Vercel | `../api/` | Expose the same chat, push and worksheet handlers |
-| Desktop sidecar | `local.ts` | Bind to loopback, enforce desktop origins and manage the ChatGPT service lifetime |
-| MCP | `mcp/http.ts` or `mcp/stdio.ts` | Authenticate a personal access token and expose the shared tool registry |
+| Bun web server | `../server.ts` | Route `/api/chat`, `/api/mistakes-pdf`, `/api/push`, and `/api/mcp`, falling back to built assets via `static.ts`. |
+| Vercel | `../api/` | Expose the chat, push, and worksheet PDF handlers as serverless functions. |
+| Desktop sidecar | `local.ts` | Bind to loopback (`127.0.0.1:41731`), enforce desktop origins, and run the local ChatGPT service. |
+| MCP server | `mcp/http.ts`, `mcp/stdio.ts` | Authenticate personal access tokens and serve the shared 107-tool registry. |
 
-## Following a request
+## Request Flow
 
-- **Chat** starts in `chat.ts`. After authentication, GET loads the model catalog. POST validates a conversation or an overview against `ai/contracts.ts`. Conversation tools run in the caller's Supabase session. Overviews only register read tools.
-- **Reminders** start in `push.ts`. Scheduled delivery verifies the cron secret before claiming jobs in `push/delivery.ts`. Device operations verify the signed-in user before calling `push/subscriptions.ts`.
-- **Worksheets** start in `mistakes-pdf.ts`. The handler checks the request size and worksheet format before contacting the compiler.
-- **Desktop ChatGPT** runs in `chatgpt.ts`. Its OS credential storage and origin checks are specific to the desktop app.
+- **Chat (`chat.ts`):** authenticates the caller; `GET` returns the filtered model catalog, and `POST` validates conversations or overviews against `ai/contracts.ts`. Conversation tools execute under the user's Supabase session; overviews register read-only tools.
+- **Push notifications (`push.ts`):** dispatch requests verify `CRON_SECRET` before claiming jobs in `push/delivery.ts`. Subscription management authenticates the signed-in user before calling `push/subscriptions.ts`.
+- **Worksheet PDFs (`mistakes-pdf.ts`):** validates request size and payload before relaying LaTeX to the compiler.
+- **Desktop ChatGPT (`chatgpt.ts`):** handles OS credential-store encryption (`keystore.ts`) and loopback origin checks specific to desktop builds.
 
-## Adding a study tool
+## Adding a Study Tool
 
-Find the closest feature in `mcp/records.ts`, `mcp/study.ts` or `mcp/insights.ts`. Register the operation there or in the corresponding feature module with its Zod input shape and access level. The registry in `mcp/tools.ts` supplies MCP, chat and capability discovery. Reuse the calculations in `../src/lib/` so the tools and app agree.
+Place new operations in the closest feature module under `mcp/` (`records.ts`, `study.ts`, `insights.ts`, `app.ts`, `attachments.ts`, `friends.ts`, and their domain helpers) with a Zod input schema and access hint (`read`, `write`, `delete`). `mcp/tools.ts` exposes the registry to MCP, chat, and `get_capabilities`. Reuse domain logic from `../src/lib/` so server tools and the UI stay consistent.
 
-## Writing account data
+## Reading and Writing Account Data
 
-Use the functions exported by `mcp/store.ts`. The implementations live in `data/`.
+Call the helpers exported by `mcp/store.ts` (implemented in `data/`):
 
-1. `identity.ts` binds the authenticated account to the request. Account RPCs run with a user-scoped client.
-2. `snapshot.ts` shares short-lived reads per account. A mutation invalidates the snapshot even when the reply is lost.
-3. `changes.ts` validates edits and writes rows with the sequence number observed at read time. Allocate new IDs before calling `updateApp` and keep its callback pure because a conflict can cause it to run again.
-4. `session-commands.ts` sends timer and merge operations through their own atomic RPCs. Authentication retries reuse the mutation ID. Preserve the historical `examtrack` identifier.
+1. `data/identity.ts`: binds the authenticated account to each request and creates a user-scoped Supabase client.
+2. `data/snapshot.ts`: shares short-lived per-account read snapshots, invalidated on any mutation attempt.
+3. `data/changes.ts`: validates edits and writes rows with the read-time `expected_seq`. Allocate new IDs before calling `updateApp` and keep its callback pure because conflict retries may invoke it again.
+4. `data/session-commands.ts`: executes timer and merge operations via atomic session RPCs, reusing the `mutation_id` on auth retries. Preserve historical `examtrack` identifiers.
 
-## Local checks
+## Local Verification
 
-Run `bun run check`, `bun run test`, `bun run build` and `bun run build:desktop`. To serve the web app locally, run `bun run build` immediately before `bun server.ts` because both builds write to `dist/`. See [deployment](../docs/deployment.md) for service configuration.
+Run `bun run check`, `bun run test`, `bun run build`, and `bun run build:desktop`. Both frontend builds output to `dist/`, so run `bun run build` immediately before `bun run start` when serving the web app locally. See [Deployment](../docs/deployment.md) for hosting configuration.

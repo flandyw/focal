@@ -1,33 +1,37 @@
-# Focal branding
+# Focal Branding
 
-## The mark: Study Grid
+## The Mark: Study Grid
 
-Four rounded tiles: three filled study blocks and one ticked off, showing planned work getting done, which is what Focal is all about.
+Four rounded tiles (three filled study blocks and one checked off) represent planned study getting completed.
 
-- `focal-icon.svg`: the blue tile, used as the main app icon (desktop, PWA, Apple touch, and notifications).
-- `focal-mark-light.svg`: the pale blue tile, meant for light backgrounds outside the app.
+- `focal-icon.svg`: blue tile used as the primary app icon (desktop, PWA, Apple touch, and notifications).
+- `focal-mark-light.svg`: pale blue tile for light external backgrounds.
 
-Inside the app, `src/components/focal-mark.tsx` draws the mark with `currentColor` and `--card`, so it automatically matches your accent colour, sidebar tint, and light/dark theme.
+Inside the app, `src/components/focal-mark.tsx` renders the mark using `currentColor` and `--card`, automatically adapting to the active accent colour, sidebar tint, and light/dark theme.
 
-`public/focal-icon.svg` mirrors the main app icon. `public/favicon.svg` bundles both variants and switches with `prefers-color-scheme`. `public/apple-touch-icon.svg` is the full-bleed version for iOS and maskable PWA icons.
+In `public/`:
+
+- `public/focal-icon.svg` mirrors the main app icon.
+- `public/favicon.svg` bundles both variants and switches via `prefers-color-scheme`.
+- `public/apple-touch-icon.svg` is the full-bleed variant for iOS and maskable PWA icons.
 
 ## Palette
 
-| Role | Hex | Where it's used |
+| Role | Hex | Usage |
 | --- | --- | --- |
 | Blue | `#2A5FC4` | Default accent (light `--primary`) and app icon tile |
-| Deep blue | `#173A85` | Bottom of the icon tile gradient (icon only) |
+| Deep blue | `#173A85` | Bottom of the app icon tile gradient (icon only) |
 | Sky | `#AFC6EE` | Secondary tiles |
 | Mist | `#E1E9F8` | Light icon tile |
-| White | `#FFFFFF` | Tiles and the tick on blue |
+| White | `#FFFFFF` | Tiles and check mark on blue |
 
-The app UI itself stays flat; only the icon tile uses a gradient.
+The app interface itself stays flat; only the app icon tile uses a gradient.
 
 ## Wordmark
 
-Lowercase `focal` in the heading font (`font-heading`, semibold), paired with the mark on the left (see `app-navigation.tsx`).
+Lowercase `focal` set in the heading font (`font-heading`, semibold), paired with the Study Grid mark on the left (see `src/components/app-navigation.tsx`).
 
-## Regenerating icons
+## Regenerating Icons
 
 ```sh
 bun run tauri icon branding/focal-icon.svg -o src-tauri/icons
@@ -37,17 +41,15 @@ bunx tauri icon public/focal-icon.svg -o /tmp/a --png 192,512          # public/
 bunx tauri icon public/apple-touch-icon.svg -o /tmp/m --png 180,192,512 # apple-touch-icon.png, icon-maskable-*.png
 ```
 
-`public/badge-96.png` is a white grid on a transparent background because Android reads only the alpha channel for notification badges. If you regenerate PWA icons, bump `CACHE` in `public/sw.js`.
+`public/badge-96.png` is a white grid on a transparent background because Android reads only the alpha channel for notification badges. Bump `CACHE` in `public/sw.js` after regenerating PWA icons.
 
-## macOS icon wiring and stale icon caches
+## macOS Icon Wiring and Cache Reset
 
-`src-tauri/tauri.conf.json` bundles `icons/focal.icns`, and Tauri sets `CFBundleIconFile` in `Contents/Info.plist` to point at it (`WidgetInfo.plist` only adds URL schemes and doesn't touch the icon). Dock, Finder, and Launchpad all read this bundle icon, not the sidebar SVG. Using `focal.icns` instead of the old `icon.icns` ensures updates also change the icon reference, so keep the rename step above when regenerating assets.
+`src-tauri/tauri.conf.json` bundles `icons/focal.icns`, and Tauri sets `CFBundleIconFile` in `Contents/Info.plist` to point at it (`WidgetInfo.plist` only adds URL schemes). Dock, Finder, and Launchpad read this bundle icon rather than the sidebar SVG. Naming the file `focal.icns` ensures icon updates change the plist reference, so keep the rename step above.
 
-`scripts/build-macos-widget.ts` copies the same ICNS into the widget extension's `Contents/Resources` and sets `CFBundleIconFile` before signing. The publisher helper doesn't have its own app bundle, and the widgets use SF Symbols for their illustrations rather than alternate app icons.
+`scripts/build-macos-widget.ts` copies `focal.icns` into the widget extension's `Contents/Resources` and sets `CFBundleIconFile` before signing. The publisher helper has no app bundle, and widgets use SF Symbols for illustrations.
 
-There's no Electron config, Xcode project, `Assets.xcassets`, `AppIcon.appiconset`, `CFBundleIconName`, or Icon Composer `.icon` here. macOS Tahoe reads the bundled ICNS directly, which includes 16 through 1024 px sizes (including Retina). If an old icon still shows up after updating, it's almost always an older installed copy or a stale macOS icon cache, so check the installed app before rebuilding.
-
-After installing a new build, quit Focal, eject the DMG, and inspect the bundle (adjust `/Applications` if you installed it somewhere else):
+There is no Xcode project or `Assets.xcassets`; macOS reads the bundled ICNS (16 to 1024 px including Retina) directly. If an old icon persists after installing an update, verify the installed bundle first:
 
 ```sh
 /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' /Applications/Focal.app/Contents/Info.plist
@@ -55,7 +57,7 @@ After installing a new build, quit Focal, eject the DMG, and inspect the bundle 
 open /Applications/Focal.app/Contents/Resources/focal.icns
 ```
 
-You should see the blue Study Grid. If it's right there but macOS is still showing the old icon, refresh LaunchServices, Dock, and Finder:
+If `focal.icns` is correct, refresh LaunchServices, Dock, and Finder:
 
 ```sh
 touch /Applications/Focal.app
@@ -64,7 +66,7 @@ killall Dock
 killall Finder
 ```
 
-If macOS still hangs onto the old icon, clear the IconServices caches, re-register, and restart your Mac (this clears cached icons for other apps too, which macOS rebuilds automatically; it won't touch Dock preferences or Launchpad layout):
+If macOS still displays a cached icon, clear IconServices caches, re-register, and restart your Mac (Dock preferences and Launchpad layout are preserved):
 
 ```sh
 sudo rm -rf /Library/Caches/com.apple.iconservices.store
@@ -77,4 +79,4 @@ killall Dock
 killall Finder
 ```
 
-If the Dock still launches an older copy, remove that Dock icon, open `/Applications/Focal.app` directly, and pin it back to the Dock.
+If the Dock still launches an older copy, remove that Dock item, open `/Applications/Focal.app` directly, and re-pin it.

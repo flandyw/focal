@@ -2,22 +2,46 @@
 
 ## Supabase
 
-Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for the frontend, and apply the migrations in `supabase/migrations/` in order to your project. Never put `SUPABASE_SERVICE_ROLE_KEY` in a `VITE_` variable or commit credentials. The service-role key is strictly for server-side features like AI chat and MCP.
+1. Configure `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for the frontend.
+2. Apply all SQL files in `supabase/migrations/` in numeric order (for example with `supabase db push` from the repository root).
+3. Keep `SUPABASE_SERVICE_ROLE_KEY` strictly on the server (used by AI chat, Web Push, and MCP). Never place it in a `VITE_` variable or commit credentials.
 
-For password resets to work, point Supabase Authentication's Site URL at your hosted frontend and allow each deployment's `/?reset-password=1` redirect (including `http://localhost:5173/?reset-password=1` for local dev). Keep Supabase's confirmation link in the reset email template.
+### Authentication Redirects
 
-Friends features rely on their migrations, including `0031_friends_competition.sql`, `0037_friend_usernames.sql`, and `0043_friend_study_sessions.sql` for open desks, focus rounds, and scheduled sessions. `0044_friend_blocks.sql` adds blocking and turns on friend requests by default for new profiles while keeping existing friendships and sharing settings intact. Read [sync protocol](sync-protocol.md) before changing shared records or session lifecycles.
+For password resets, set Supabase Authentication's **Site URL** to your hosted frontend origin and add `/?reset-password=1` for each deployment to the allowed redirect URLs (including `http://localhost:5173/?reset-password=1` for local development). Keep Supabase's confirmation link in the password-reset email template.
 
-## Web
+### Feature Migrations
 
-Deploy from the repository root. `vercel.json` builds with `bun run build`, serves `dist/`, and sets up the API functions and cache headers. Add your frontend and server environment variables in your hosting project. [AI chat](ai-chat.md) and [notifications](notifications.md) have extra setup if you want them, though the core app works fine without either.
+- **Friends:** requires `0029_friends.sql` through `0044_friend_blocks.sql`, including `0031_friends_competition.sql`, `0037_friend_usernames.sql`, `0043_friend_study_sessions.sql` (open desks, focus rounds, scheduled sessions), and `0044_friend_blocks.sql` (blocking and default friend-request opt-in for new profiles without changing existing accounts).
+- **Sync performance:** `0045_sync_log_lamport.sql` indexes `(user_id, lamport)` on `sync_log`.
+- Read [Sync protocol](sync-protocol.md) before modifying shared tables or session lifecycles.
 
-On a Bun server, build first and run `bun run start`. Always put public deployments behind HTTPS and double-check your API and secret settings before opening the server up.
+## Web Hosting
 
-Worksheet PDF exports send the worksheet's LaTeX (including mistake text) to the public compiler at texlive.net via `/api/mistakes-pdf`, which is rate-limited per IP. If you need worksheet content to stay in-house, point `COMPILER_URL` in `server/mistakes-pdf.ts` at your own LaTeX compiler.
+### Vercel
 
-## Desktop
+Configure the hosting project to build from the repository root. `vercel.json` sets:
 
-`bun run tauri build` bundles the shared frontend together with the native shell and sidecar. Make sure your frontend Supabase variables are set at build time. Packaged desktop builds that use Gateway chat also need `VITE_CHAT_API_URL` pointing to your hosted `/api/chat` endpoint. The release workflow in `.github/workflows/release.yml` builds installers for each platform and uploads them to GitHub Releases.
+- Build command: `bun run build`
+- Output directory: `dist`
+- Security headers (`Content-Security-Policy: frame-ancestors 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`)
+- Cache headers for hashed assets, fonts, VCAA/VTAC JSON datasets, and uncached `index.html` / `sw.js`
+- Serverless functions for `api/chat.ts`, `api/mistakes-pdf.ts`, and `api/push.ts`
 
-Desktop Supabase sessions are encrypted in SQLite with a key stored in the OS credential store, so both the sidecar and an accessible credential store are needed to save or restore a login. Older database copies or backups from before migration may still hold plaintext sessions, so handle them with care.
+Static legal pages live in `public/legal/privacy.html` and `public/legal/terms.html` and are excluded from the service-worker app shell. Optional integrations ([Notifications](notifications.md), [AI chat](ai-chat.md), and [PostHog](posthog.md)) have their own environment variables; the core app runs without them.
+
+### Self-Hosted Bun Server
+
+Build the web frontend first (`bun run build`), then run `bun run start` (`NODE_ENV=production bun server.ts`). `server.ts` serves `dist/` along with `/api/chat`, `/api/mistakes-pdf`, `/api/push`, and `/api/mcp`. Place public deployments behind HTTPS and verify all environment secrets before exposing the port.
+
+### Worksheet PDF Relay
+
+`/api/mistakes-pdf` compiles mistake worksheets by sending the generated LaTeX (including question text) to the public compiler at `texlive.net`, rate-limited per IP. If worksheet content must stay on your own infrastructure, point `COMPILER_URL` in `server/mistakes-pdf.ts` at a private LaTeX compiler.
+
+## Desktop Releases
+
+`bun run tauri build` packages the shared desktop-mode frontend (`dist/`), the Rust shell, the compiled ChatGPT sidecar, and (on macOS) the WidgetKit extension. Supply the frontend `VITE_` variables at build time. Packaged desktop builds that call hosted Gateway chat also need `VITE_CHAT_API_URL` pointing to your hosted `/api/chat` endpoint.
+
+`.github/workflows/release.yml` builds platform installers and publishes them to GitHub Releases.
+
+Desktop Supabase sessions are encrypted in SQLite using a key stored in the OS credential store, so both the local sidecar and an accessible credential store are required to save or restore a login. Older database copies or backups created before encryption migration may still contain plaintext tokens and should be handled accordingly.

@@ -427,7 +427,7 @@ function FocusBlocks({ settingsOpen, setSettingsOpen, subjects, preferredSubject
   const continueLabel = offerContinue
     ? `Continue ${offerContinue.title || studySessionSubjects(offerContinue).map(subjectNameFor).join(" · ") || "focus block"} · ${formatFocusTime(offerContinue.accumulated_active_ms / 1000)}`
     : ""
-  const recordCount = todaysRecord?.length ?? blocksToday
+  const completedCount = todaysRecord?.filter((item) => !item.live).length ?? blocksToday
   const recordSeconds = todaysRecord
     ? todaysRecord.reduce((total, item) => total + item.minutes, 0) * 60
     : focusSecondsToday
@@ -650,16 +650,16 @@ function FocusBlocks({ settingsOpen, setSettingsOpen, subjects, preferredSubject
                   <dd className="focal-stat-value mt-1.5">{formatFocusTime(recordSeconds)}</dd>
                 </div>
                 <div>
-                  <dt className="flex items-center gap-1.5 text-xs text-muted-foreground"><ListChecks className="size-4" />{isFreeStudy ? "Sessions" : "Blocks"}</dt>
-                  <dd className="focal-stat-value mt-1.5">{recordCount}
+                  <dt className="flex items-center gap-1.5 text-xs text-muted-foreground"><ListChecks className="size-4 shrink-0" />{isFreeStudy ? "Completed sessions" : "Completed blocks"}</dt>
+                  <dd className="focal-stat-value mt-1.5">{completedCount}
                     {!isFreeStudy && settings.dailyGoal > 0 && <span className="text-base font-normal text-muted-foreground"> / {settings.dailyGoal}</span>}
                   </dd>
                 </div>
               </dl>
               {!isFreeStudy && settings.dailyGoal > 0 && (
-                <div className="mt-4 flex gap-1" role="progressbar" aria-label="Daily goal" aria-valuemax={settings.dailyGoal} aria-valuenow={Math.min(settings.dailyGoal, recordCount)}>
+                <div className="mt-4 flex gap-1" role="progressbar" aria-label="Daily goal" aria-valuemax={settings.dailyGoal} aria-valuenow={Math.min(settings.dailyGoal, completedCount)}>
                   {Array.from({ length: settings.dailyGoal }, (_, i) => (
-                    <span key={i} className={cn("h-1.5 flex-1 rounded-full", i < recordCount ? "bg-primary" : "bg-primary/15")} />
+                    <span key={i} className={cn("h-1.5 flex-1 rounded-full", i < completedCount ? "bg-primary" : "bg-primary/15")} />
                   ))}
                 </div>
               )}

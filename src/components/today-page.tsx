@@ -94,6 +94,7 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
   subjects: string[]
   onReview: () => void
 }) {
+  const [taskBudget, setTaskBudget] = useState("all")
   const localTimer = loadFocusSession()
   const today = localDate(new Date(now))
   const holiday = holidaysOn(today, data.classTimetable?.holidays).map((item) => item.name).join(", ")
@@ -113,6 +114,8 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
   const finished = (item: typeof items[number]) => isDayItemDone(item) && !(item.kind === "session" && item.live)
   items.sort((a, b) => Number(finished(a)) - Number(finished(b)))
   const done = items.filter(finished).length
+  const unfinishedTasks = items.filter((item) => item.kind === "task" && !finished(item))
+  const visibleItems = taskBudget === "all" ? items : unfinishedTasks.filter((item) => item.minutes <= Number(taskBudget))
 
   // Past days only change when the data does, so they skip the per-tick `now`.
   const { week, streak } = useMemo(() => {
@@ -171,7 +174,15 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
           <h2 id="today-plan" className="focal-section-title">My plan {items.length > 0 && <span className="ml-1 text-xs font-medium tracking-normal text-muted-foreground">{done} of {items.length} done</span>}</h2>
           {items.length > 0 && <Button data-tour="task" className={link} size="sm" variant="ghost" onClick={() => setAdding(true)}><Plus />Add task</Button>}
         </header>
-        {items.length ? <ul className="divide-y divide-border/75 px-4 pb-1 sm:px-6">{items.map((item) => {
+        {(unfinishedTasks.length > 0 || taskBudget !== "all") && (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6">
+            <span id="today-task-budget" className="text-xs font-medium text-muted-foreground">Find a task that fits</span>
+            <ToggleGroup size="sm" variant="outline" spacing={0} aria-labelledby="today-task-budget" value={[taskBudget]} onValueChange={([value]) => setTaskBudget(value ?? "all")}>
+              {["all", "15", "30", "60"].map((value) => <ToggleGroupItem key={value} value={value} className="aria-pressed:bg-primary aria-pressed:text-primary-foreground hover:aria-pressed:bg-primary/90"><span>{value === "all" ? "All" : `${value} min`}</span></ToggleGroupItem>)}
+            </ToggleGroup>
+          </div>
+        )}
+        {visibleItems.length ? <ul className="divide-y divide-border/75 px-4 pb-1 sm:px-6">{visibleItems.map((item) => {
           const complete = finished(item)
           const detail = item.kind === "task" ? item.subject || item.detail : item.detail
           const start = item.kind === "task" && !complete ? () => onStartFocus(item.subject, item.title)
@@ -194,7 +205,9 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
                 : <Button variant="ghost" size="icon-sm" className="size-8" aria-label={`Open ${item.title}`} onClick={() => item.kind === "sac" ? onOpenSac(item.id) : item.kind === "logged-exam" ? onOpenAttempt(item.id) : onNavigate("calendar")}><ChevronRight /></Button>}
             </li>
           )
-        })}</ul> : <EmptyState icon={ListChecks} title="What will you work on?" description="Add a task, then press play beside it to start studying." action={<Button data-tour="task" size="sm" onClick={() => setAdding(true)}><Plus />Add task</Button>} />}
+        })}</ul> : taskBudget !== "all" ? (
+          <p role="status" className="px-4 py-4 text-sm text-muted-foreground sm:px-6">No unfinished tasks fit in {taskBudget} minutes.</p>
+        ) : <EmptyState icon={ListChecks} title="What will you work on?" description="Add a task, then press play beside it to start studying." action={<Button data-tour="task" size="sm" onClick={() => setAdding(true)}><Plus />Add task</Button>} />}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2 sm:px-6">
           <span className="text-xs text-muted-foreground">{plan.plannedMinutes ? `${hours(plan.plannedMinutes)} planned` : ""}</span>
           <Button className={link} size="sm" variant="ghost" onClick={() => onNavigate("calendar")}>Calendar<ArrowRight /></Button>

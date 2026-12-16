@@ -6,7 +6,7 @@ import type { LearningWorkspace, StudyTask, StudyTaskStatus } from "./learning-w
 import { localDate } from "./local-date.js"
 import { canContinue, isDeleted, isPaused, isPlanned, isRunning, studySessionSubjects, type CanonicalStudySession } from "./sync/sessionContract.js"
 import { subjectNameFor } from "./class-timetable.js"
-import { VCE_SUBJECTS, type CalendarEvent } from "./types.js"
+import { VCE_SUBJECTS, type CalendarEvent, type TimetableConfig } from "./types.js"
 import { mergedStudyMilliseconds } from "./utils.js"
 
 /** The day plan reads the records the app already keeps. It never stores a
@@ -431,9 +431,12 @@ export function overdueTasks(tasks: StudyTask[], before: string): StudyTask[] {
 
 const icsTime = (time: number) => new Date(time).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "")
 
-/** Everything still ahead -- planned tasks and study, SACs, events and tracked exams --
- *  as one .ics file a phone or school calendar can import. */
-export function buildPlanCalendar(data: DayPlanSource, timetable: Timetable | null, now = new Date()): { calendar: string; count: number } {
+/** Upcoming study plans, assessments, events and school holidays as one .ics file. */
+export function buildPlanCalendar(
+  data: DayPlanSource & { classTimetable?: Pick<TimetableConfig, "holidays"> | null },
+  timetable: Timetable | null,
+  now = new Date(),
+): { calendar: string; count: number } {
   const today = localDate(now)
   const from = new Date(`${today}T00:00:00`).getTime()
   const stamp = icsTime(now.getTime())
@@ -446,8 +449,8 @@ export function buildPlanCalendar(data: DayPlanSource, timetable: Timetable | nu
     "END:VEVENT",
   ])
   // Past or unreadable dates are left out rather than written as broken entries.
-  const allDay = (date: string) => Number.isFinite(Date.parse(`${date}T00:00:00Z`))
-    ? [`DTSTART;VALUE=DATE:${calendarDate(date)}`, `DTEND;VALUE=DATE:${nextCalendarDate(date)}`] : null
+  const allDay = (start: string, end = start) => start <= end && [start, end].every((date) => Number.isFinite(Date.parse(`${date}T00:00:00Z`)))
+    ? [`DTSTART;VALUE=DATE:${calendarDate(start)}`, `DTEND;VALUE=DATE:${nextCalendarDate(end)}`] : null
   // An instant (no end) carries DTSTART alone; iCalendar requires DTEND to be after DTSTART.
   const timed = (start: number, end: number) => Number.isFinite(start) && Number.isFinite(end) && end >= from
     ? [`DTSTART:${icsTime(start)}`, ...(end > start ? [`DTEND:${icsTime(end)}`] : [])] : null
@@ -470,6 +473,11 @@ export function buildPlanCalendar(data: DayPlanSource, timetable: Timetable | nu
     const dates = timed(start, event.endTime ? Date.parse(event.endTime) : start)
     if (dates) add(`event-${event.id}`, dates, event.title,
       [[eventTypeLabel(event.eventType), subjectNameFor(event.subjectId)].filter(Boolean).join(" · "), event.description].filter(Boolean).join("\n"), event.location)
+  }
+  for (const { name, startDate, endDate } of data.classTimetable?.holidays ?? []) {
+    if (endDate < today) continue
+    const dates = allDay(startDate, endDate)
+    if (dates) add(`holiday-${startDate}-${endDate}-${name}`, dates, name)
   }
   for (const session of data.sessions ?? []) {
     if (!isPlanned(session)) continue

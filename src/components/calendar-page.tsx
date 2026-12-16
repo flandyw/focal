@@ -429,7 +429,7 @@ export function CalendarPage({
             <DropdownMenuContent align="end" className="w-56">
               <DropdownMenuItem onClick={() => editHoliday(null)}><Sun />Add holiday</DropdownMenuItem>
               <DropdownMenuItem onClick={() => setTool("importEvents")} title="Import from a calendar (.ics) file or chatbot reply"><ClipboardPaste />Import events</DropdownMenuItem>
-              <DropdownMenuItem onClick={onExport} title="Download upcoming tasks, study, SACs, events and tracked exams as an .ics file for your phone or school calendar"><Download />Export as .ics</DropdownMenuItem>
+              <DropdownMenuItem onClick={onExport} title="Download upcoming tasks, study, SACs, events, tracked exams and school holidays as an .ics file for your phone or school calendar"><Download />Export as .ics</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

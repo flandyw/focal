@@ -204,7 +204,7 @@ export function StudyScorePredictor({
 
   return (
     <div className="grid gap-5">
-      <PageHeader title="Study score" description="Based on practice papers and SACs">
+      <PageHeader title="Study score" description="Estimate your raw and scaled scores from practice exams and SACs.">
         {subjects.length > 0 && <div className="min-w-0 sm:w-72"><Field>
                   <FieldLabel className="sr-only" htmlFor="predictor-subject">Subject</FieldLabel>
                   <SubjectCombobox subjects={subjects} preferredSubjects={data.subjects} value={subject} onValueChange={setSubject} id="predictor-subject" className="w-full" />
@@ -222,11 +222,28 @@ export function StudyScorePredictor({
         </Empty>
       ) : (
         <div className="grid min-w-0 grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted p-4 xl:hidden">
-            <span className="font-medium">{subject}</span>
-            {prediction ? <span className="font-heading text-lg font-semibold tabular-nums">{prediction.studyScore} raw · range {prediction.low}–{prediction.high}{scaledPrediction ? " · " + scaledPrediction.scaledScore.toFixed(1) + " scaled" : ""}</span> : null}
-            <a className="text-sm font-semibold text-primary underline underline-offset-4" href="#score-results">See results</a>
-          </div>
+          {prediction ? (
+            <section aria-label="Score preview" className="grid gap-2 rounded-xl border bg-card px-4 py-3 xl:hidden">
+              <div className="flex flex-wrap items-center justify-between gap-x-3">
+                <p className="font-heading text-sm font-semibold">Score preview</p>
+                <a className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline underline-offset-4" href="#score-results">See results</a>
+              </div>
+              <dl className={scaledPrediction ? "grid grid-cols-2 divide-x border-t pt-3" : "border-t pt-3"}>
+                <div className="min-w-0 pr-3">
+                  <dt className="text-xs text-muted-foreground">Raw estimate</dt>
+                  <dd className="font-heading text-2xl font-semibold text-primary tabular-nums">{prediction.studyScore}</dd>
+                  <dd className="text-xs text-muted-foreground">Range {prediction.low}–{prediction.high}</dd>
+                </div>
+                {scaledPrediction ? (
+                  <div className="min-w-0 pl-3">
+                    <dt className="text-xs text-muted-foreground">Scaled estimate</dt>
+                    <dd className="font-heading text-2xl font-semibold tabular-nums">{scaledPrediction.scaledScore.toFixed(1)}</dd>
+                    <dd className="text-xs text-muted-foreground">After VTAC scaling</dd>
+                  </div>
+                ) : null}
+              </dl>
+            </section>
+          ) : null}
           <Card className="min-w-0 xl:col-start-2 xl:row-start-1">
             <CardHeader>
               <CardTitle>Prediction inputs</CardTitle>
@@ -296,7 +313,7 @@ export function StudyScorePredictor({
                         max="45"
                         step="1"
                         inputMode="numeric"
-                        placeholder="School median study score (optional, 30 is average)"
+                        placeholder="School median (optional)"
                         value={schoolMedian}
                         aria-invalid={schoolMedianInvalid || undefined}
                         aria-describedby="sac-rank-description"
@@ -310,7 +327,7 @@ export function StudyScorePredictor({
                           : parsedSac !== null
                           ? `About the ${formatOrdinal(parsedSac)} percentile statewide after moderation.`
                           : sacRankInvalid ? "Enter whole numbers with rank between 1 and the number of students."
-                          : "Your SAC rank in this subject at your school, e.g. 3 out of 40. Pick your school, or type its median study score. Leave blank to assume SACs match your exam percentile."}
+                          : "Enter your rank in this subject, e.g. 3 out of 40. Pick your school or enter its median study score if you know it (default: 30). Without a rank, SACs are assumed to match your exam percentile."}
                       </FieldDescription>
                     </>
                   ) : (
@@ -380,7 +397,7 @@ export function StudyScorePredictor({
             </CardContent>
           </Card>
 
-          <div id="score-results" className="grid min-w-0 scroll-mt-16 grid-cols-1 gap-5 xl:col-start-1 xl:row-start-1">
+          <div id="score-results" tabIndex={-1} className="grid min-w-0 scroll-mt-16 grid-cols-1 gap-5 xl:col-start-1 xl:row-start-1">
             {prediction ? (
               <>
                 <Card className="min-w-0 border-border bg-card">
@@ -396,16 +413,14 @@ export function StudyScorePredictor({
                   <CardContent className="grid gap-5">
                     <div className="grid gap-5 sm:grid-cols-2">
                       <div>
-                        <p className="text-xs font-medium text-muted-foreground">Raw</p>
-                        <div className="mt-1 flex flex-wrap items-end gap-x-4 gap-y-1">
-                          <span className="text-6xl font-semibold tracking-tight text-primary tabular-nums">{prediction.studyScore}</span>
-                          <span className="pb-1.5 text-base text-muted-foreground tabular-nums">estimated range {prediction.low}–{prediction.high}</span>
-                        </div>
+                        <p className="text-xs font-medium text-muted-foreground">Raw estimate</p>
+                        <p className="mt-1 font-heading text-6xl font-semibold tracking-tight text-primary tabular-nums">{prediction.studyScore}</p>
+                        <p className="mt-1 text-sm text-muted-foreground tabular-nums">Estimated range: {prediction.low}–{prediction.high}</p>
                       </div>
                       {scaledPrediction ? (
                         <div className="border-t pt-4 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="text-xs font-medium text-muted-foreground">Scaled estimate</p>
+                            <p className="text-xs font-medium text-muted-foreground">After VTAC scaling</p>
                             <Select value={scalingYear} onValueChange={(value) => setSavedInputs({ ...inputs, scalingYear: value ?? "combined" })}>
                               <SelectTrigger aria-label="Scaling report year" size="sm" className="w-auto min-w-32">
                                 <SelectValue>{scalingYear === "combined" ? `Combined (${Math.min(...scalingYears)}–${Math.max(...scalingYears)})` : scalingYear}</SelectValue>
@@ -416,10 +431,8 @@ export function StudyScorePredictor({
                               </SelectContent>
                             </Select>
                           </div>
-                          <div className="mt-1 flex flex-wrap items-end gap-x-4 gap-y-1">
-                            <span className="text-6xl font-semibold tracking-tight tabular-nums">{scaledPrediction.scaledScore.toFixed(1)}</span>
-                            {scaledPrediction.yearEstimates.length > 1 ? <span className="pb-1.5 text-sm text-muted-foreground tabular-nums">historical range {scaledPrediction.minimum.toFixed(1)}–{scaledPrediction.maximum.toFixed(1)}</span> : null}
-                          </div>
+                          <p className="mt-1 font-heading text-6xl font-semibold tracking-tight tabular-nums">{scaledPrediction.scaledScore.toFixed(1)}</p>
+                          {scaledPrediction.yearEstimates.length > 1 ? <p className="mt-1 text-sm text-muted-foreground tabular-nums">Across report years: {scaledPrediction.minimum.toFixed(1)}–{scaledPrediction.maximum.toFixed(1)}</p> : null}
                           <p className="mt-2 text-xs text-muted-foreground">
                             {scaledPrediction.yearEstimates.length > 1
                               ? `Average of ${scaledPrediction.yearEstimates.length} VTAC scaling reports (${scaledPrediction.yearEstimates[0]?.year}–${scaledPrediction.yearEstimates.at(-1)?.year}).`

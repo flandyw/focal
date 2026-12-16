@@ -68,13 +68,15 @@ function timerPreset(exam: VcaaExamResource, reference?: AssessmentReference): E
   }
 }
 
-function paperDraft(preset: ExamTimerPreset): ExamPaperDraft {
+function paperDraft(exam: VcaaExamResource): ExamPaperDraft | null {
+  if (exam.year === null) return null
+  const paper = getVcaaExamPaper(exam)
   return {
-    subject: preset.subject,
-    provider: preset.provider,
-    examYear: preset.examYear,
-    paper: preset.paper,
-    rawMax: preset.marks,
+    subject: exam.studyName,
+    provider: getVcaaExamProvider(exam),
+    examYear: exam.year,
+    paper,
+    rawMax: getKnownExamConditions(exam.studyName, paper)?.marks,
   }
 }
 
@@ -237,13 +239,14 @@ export function ExamLibrary({
     const attempt = findVcaaExamAttempt(exam, attempts)
     const analysis = attempt ? analyseAttempt(attempt, reference) : null
     const preset = timerPreset(exam, reference)
+    const draft = paperDraft(exam)
     return <div key={exam.url} className={`flex min-w-0 flex-wrap items-center gap-2 px-4 py-2 ${selectedPaperId === exam.url ? "bg-primary/5 ring-2 ring-inset ring-primary" : ""}`}>
       <Button data-paper-link="completed" variant="link" className="h-auto min-w-0 flex-1 basis-full justify-start p-0 text-sm text-inherit sm:basis-auto" onClick={() => onSelectPaper(exam.url)}><span className="truncate">{exam.year ?? "Unknown year"} · {getVcaaExamPaper(exam)} · {exam.studyName}{getVcaaExamProvider(exam) === "VCAA NHT" ? " · NHT" : ""}</span></Button>
       <Badge variant={attempt ? "success" : "secondary"}>{analysis ? `Logged ${analysis.percentage.toFixed(1)}%` : "Done"}</Badge>
       <div className="flex flex-wrap items-center gap-1">
         {bookmarkButton(exam)}
         {preset ? <Button size="sm" variant="ghost" onClick={() => onStart(preset)}>{attempt ? "Sit again" : "Start timed"}</Button> : null}
-        {preset ? <Button size="sm" variant="ghost" onClick={() => onLogMark(paperDraft(preset))}>{attempt ? "Log retake" : "Log mark"}</Button> : null}
+        {draft ? <Button size="sm" variant="ghost" onClick={() => onLogMark(draft)}>{attempt ? "Log retake" : "Log mark"}</Button> : null}
         <Button size="sm" nativeButton={false} variant="ghost" render={<a href={exam.url} target="_blank" rel="noreferrer" />}>Open paper</Button>
         {attempt && reference ? <Button size="sm" variant="ghost" onClick={() => onCompare(attempt)}>Compare</Button> : null}
         {!attempt && completedExamIds.includes(exam.url) ? <Button size="sm" variant="ghost" aria-label={`Mark not done: ${exam.studyName} ${exam.year ?? ""} ${getVcaaExamPaper(exam)}`} onClick={() => onToggleCompleted(exam.url)}>Mark not done</Button> : null}
@@ -266,6 +269,7 @@ export function ExamLibrary({
     .toSorted((first, second) => (second.year ?? 0) - (first.year ?? 0) || paperOrder(first) - paperOrder(second))[0]
   const nextReference = nextExam ? findVcaaExamReference(nextExam, references) : undefined
   const nextPreset = nextExam ? timerPreset(nextExam, nextReference) : null
+  const nextDraft = nextExam ? paperDraft(nextExam) : null
   const [today] = useState(() => localDate(new Date()))
   const plannedUrls = new Set(events.flatMap((event) => event.source?.type === "vcaa" && !event.isFinished && !event.deleted_at ? [event.source.url] : []))
   const upcomingPlannedByUrl = useMemo(() => {
@@ -356,7 +360,7 @@ export function ExamLibrary({
                   <p className="mt-1 text-sm text-muted-foreground">Uses the official paper title, VCAA-aligned marks, and known reading and writing times.</p>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <Button size="sm" onClick={() => onStart(nextPreset)}><Play />Start timed</Button>
-                    <Button size="sm" variant="outline" onClick={() => onLogMark(paperDraft(nextPreset))}><NotebookPen />Log mark</Button>
+                    {nextDraft ? <Button size="sm" variant="outline" onClick={() => onLogMark(nextDraft)}><NotebookPen />Log mark</Button> : null}
                     <Button nativeButton={false} size="sm" variant="outline" render={<a href={nextExam.url} target="_blank" rel="noreferrer" />}><ExternalLink />Open paper</Button>
                   </div>
                 </div>
@@ -387,6 +391,7 @@ export function ExamLibrary({
           const reference = findVcaaExamReference(exam, references)
           const companion = getVcaaExamCompanions(exam, study)
           const preset = timerPreset(exam, reference)
+          const draft = paperDraft(exam)
           const provider = getVcaaExamProvider(exam)
           const plannedStart = upcomingPlannedByUrl.get(exam.url)?.startTime
           const plannedDate = plannedStart ? formatPlannedDate(plannedStart) : null
@@ -408,7 +413,7 @@ export function ExamLibrary({
             <CardContent className="grid gap-2 sm:gap-4">
               <div className="flex flex-wrap items-center gap-2 max-sm:*:flex-auto max-sm:*:gap-1 max-sm:*:px-2 max-sm:*:text-xs">
                 {preset ? <Button onClick={() => onStart(preset)}><Play />Start timed</Button> : null}
-                {preset ? <Button variant="outline" onClick={() => onLogMark(paperDraft(preset))}><NotebookPen />Log mark</Button> : null}
+                {draft ? <Button variant="outline" onClick={() => onLogMark(draft)}><NotebookPen />Log mark</Button> : null}
                 <Button nativeButton={false} variant="outline" render={<a href={exam.url} target="_blank" rel="noreferrer" />}><ExternalLink />Open paper</Button>
               </div>
               {/* Supporting documents are secondary: quiet links, so the paper and the timer stay the obvious next step. */}

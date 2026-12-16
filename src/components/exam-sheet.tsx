@@ -70,8 +70,8 @@ export function ExamSheet({ attempts, references, preferredSubjects, comparisonY
   const [completedAt, setCompletedAt] = useState(initialAttempt?.completedAt ?? today)
   // Blank, not 0: a stray save must not log a real-looking 0%.
   const [rawScore, setRawScore] = useState(initialAttempt?.rawScore ?? Number.NaN)
-  const [rawMax, setRawMax] = useState(initialAttempt?.rawMax ?? initialPaper?.rawMax ?? defaultRawMax)
-  const autofilledMax = useRef<number | null>(initialAttempt || initialPaper?.rawMax ? null : getKnownExamMarks(defaultSubject, ""))
+  const [rawMax, setRawMax] = useState(initialAttempt?.rawMax ?? (initialPaper ? initialPaper.rawMax ?? Number.NaN : defaultRawMax))
+  const autofilledMax = useRef<number | null>(initialAttempt || initialPaper ? null : getKnownExamMarks(defaultSubject, ""))
   const [comment, setComment] = useState(initialAttempt?.comment ?? "")
   const [performanceContext, setPerformanceContext] = useState<PerformanceContext>(initialAttempt?.performanceContext ?? {})
   const [questionResults, setQuestionResults] = useState<QuestionResult[]>(initialAttempt?.questionResults ?? [])

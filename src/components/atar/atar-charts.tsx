@@ -77,9 +77,9 @@ export function ConversionChart({ year, aggregate, atar, target }: {
   const last = points.at(-1)!
   const curve = aggregate !== undefined && aggregate > last.aggregate ? [...points, { aggregate, atar: last.atar }] : points
   return (
-    <figure className="min-w-0 @xl/atar:col-span-2 @[54rem]/atar:col-span-1">
+    <figure className="min-w-0 rounded-md bg-muted/40 p-3 @xl/atar:col-span-2 @[54rem]/atar:col-span-1 @[54rem]/atar:col-start-2 @[54rem]/atar:row-start-1">
       <figcaption className="flex flex-wrap items-baseline justify-between gap-1 text-xs text-muted-foreground">
-        <span>ATAR</span>
+        <span className="font-medium text-foreground">ATAR conversion</span>
         <a className="inline-flex items-center gap-1 hover:underline" href={reference.fullTableUrl} target="_blank" rel="noreferrer">{year} VTAC table <ExternalLink className="size-3" /></a>
       </figcaption>
       <ChartContainer className="h-32 w-full min-w-0 aspect-auto" config={{}} role="img" aria-label={`ATAR by aggregate, ${year} VTAC. The first published aggregate is ${points[0].aggregate} for ATAR 30. The maximum ATAR starts at ${last.aggregate}.`}>
@@ -99,7 +99,7 @@ export function ConversionChart({ year, aggregate, atar, target }: {
           }} />
         </AreaChart>
       </ChartContainer>
-      <p className="text-center text-xs text-muted-foreground">Aggregate</p>
+      <p className="text-center text-xs text-muted-foreground">Aggregate points</p>
     </figure>
   )
 }

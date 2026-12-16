@@ -94,7 +94,7 @@ export function ExamSheet({ attempts, references, preferredSubjects, comparisonY
     onOpenChange(next)
   }
   const paperOptions = useMemo(() => subjectPaperOptions(subject, references), [references, subject])
-  const showPaper = shouldShowPaper(subject, paperOptions)
+  const showPaper = shouldShowPaper(subject, paperOptions) || (initialPaper?.subject === subject && /\d/.test(initialPaper.paper))
   const effectivePaper = showPaper ? paper : (initialAttempt?.subject === subject ? initialAttempt.paper : "Exam")
   const reference = findAttemptReferenceForYear({ subject, paper: effectivePaper }, references, comparisonYear)
   const scaled = reference && rawMax > 0 && Number.isFinite(rawScore) ? analyseAttempt({ rawScore, rawMax }, reference) : null

@@ -5,7 +5,7 @@ import { workspaceUser } from "./workspace"
 import { isAppView } from "./app-view"
 import { routePath } from "./routes"
 import type { AppData } from "./exam-data"
-import { passwordRecoveryRequested, supabase } from "./supabase"
+import { passwordRecoveryRequested, requiresSignIn, supabase } from "./supabase"
 import { onAnnounce } from "./outbox"
 import { appSyncHealth, diffAppData, pushAppChanges, syncAppData } from "./app-sync"
 
@@ -23,9 +23,11 @@ function changeWorkspace(next: User | null) {
 export type SyncStatus = "unconfigured" | "restoring" | "reconnecting" | "sign-in-required" | "signed-out" | "syncing" | "synced" | "pending" | "error"
 
 export function useSupabaseSync(data: AppData, setData: Dispatch<SetStateAction<AppData>>) {
-  const [user, setUser] = useState<User | null>(workspaceUser)
-  const [status, setStatus] = useState<SyncStatus>(supabase ? "restoring" : "unconfigured")
-  const [accountStatus, setAccountStatus] = useState<"restoring" | "connected" | "reconnecting" | "sign-in-required" | "signed-out">("restoring")
+  const [user, setUser] = useState<User | null>(workspaceUser ?? null)
+  const [status, setStatus] = useState<SyncStatus>(supabase ? "syncing" : "unconfigured")
+  const [accountStatus, setAccountStatus] = useState<"restoring" | "connected" | "reconnecting" | "sign-in-required" | "signed-out">(
+    workspaceUser === undefined ? "reconnecting" : workspaceUser ? "connected" : "signed-out",
+  )
   const [pendingCount, setPendingCount] = useState(0)
   const [passwordRecovery, setPasswordRecovery] = useState<"checking" | "ready" | "invalid" | null>(passwordRecoveryRequested ? "checking" : null)
   const previous = useRef(data)
@@ -61,7 +63,7 @@ export function useSupabaseSync(data: AppData, setData: Dispatch<SetStateAction<
       document.removeEventListener("visibilitychange", refreshSync)
       window.clearInterval(interval)
     }
-  }, [user])
+  }, [])
 
   useEffect(() => {
     queueTask.current = queueTask.current.catch(() => {}).then(async () => {
@@ -123,7 +125,8 @@ export function useSupabaseSync(data: AppData, setData: Dispatch<SetStateAction<
     if (!supabase) return
     const client = supabase
     let accountEpoch = 0
-    let connected = false
+    let connected = Boolean(activeAccount)
+    let restoring = false
     let disposed = false
     if (passwordRecoveryRequested) {
       void (async () => {
@@ -147,36 +150,45 @@ export function useSupabaseSync(data: AppData, setData: Dispatch<SetStateAction<
       setRefresh((value) => value + 1)
     }
     const restore = async () => {
-      if (connected || signingOut.current || disposed) return
+      if (restoring || connected || signingOut.current || registering.current || disposed) return
+      restoring = true
       const epoch = accountEpoch
       try {
         const { data: { session }, error } = await client.auth.getSession()
         if (disposed || epoch !== accountEpoch) return
-        if (error) { setAccountStatus([400, 401, 422].includes(error.status ?? 0) ? "sign-in-required" : "reconnecting"); return }
-        if (session) acceptUser(session.user)
-        else acceptUser(null)
+        if (error) { setAccountStatus(requiresSignIn(error) ? "sign-in-required" : "reconnecting"); return }
+        acceptUser(session?.user ?? null)
       } catch {
         if (!disposed && epoch === accountEpoch) setAccountStatus("reconnecting")
+      } finally {
+        restoring = false
       }
     }
     recoverAuth.current = restore
-    const reconnecting = () => { connected = false; setAccountStatus("reconnecting") }
-    const required = () => { connected = false; setAccountStatus("sign-in-required") }
+    const reconnecting = () => { ++accountEpoch; connected = false; setAccountStatus("reconnecting") }
+    const required = () => { ++accountEpoch; connected = false; setAccountStatus("sign-in-required") }
     window.addEventListener("focal:auth-reconnecting", reconnecting)
     window.addEventListener("focal:auth-required", required)
     const { data: { subscription } } = client.auth.onAuthStateChange((event, session) => {
-      // No network-based getUser race: INITIAL_SESSION and token events own restoration.
-      // Keep callbacks synchronous; recovery runs after the SDK's notification finishes.
+      // Keep callbacks synchronous. The workspace already has the startup session.
       if (disposed) return
       if (event === "PASSWORD_RECOVERY") setPasswordRecovery("ready")
-      // Supabase emits SIGNED_IN on refocus even for the already connected
-      // user. The focus listener has already requested a feed refresh.
-      if (event === "SIGNED_IN" && connected && session?.user.id === activeAccount) return
+      // Refocus already wakes sync. A token rotation can be part of a running
+      // RPC retry, so starting another pass here can loop on repeated 401s.
+      if (connected && session?.user.id === activeAccount &&
+          (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "INITIAL_SESSION")) return
       if (session) { acceptUser(session.user); return }
-      if (event === "INITIAL_SESSION") { void Promise.resolve().then(restore); return }
+      if (event === "INITIAL_SESSION") {
+        // The SDK also emits null on error. Only a confirmed guest can skip rechecking.
+        if (workspaceUser !== null) {
+          connected = false
+          if (workspaceUser) setAccountStatus("restoring")
+          void Promise.resolve().then(restore)
+        }
+        return
+      }
       if (event === "SIGNED_OUT") {
         setPasswordRecovery((current) => current ? "invalid" : null)
-        ++accountEpoch
         connected = false
         acceptUser(null)
       }

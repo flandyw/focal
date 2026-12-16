@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js"
+import { createClient, type AuthError, type Session, type SupabaseClient, type SupportedStorage } from "@supabase/supabase-js"
 import { IS_PREVIEW } from "./host"
 
 export function isSecureEndpoint(value: string | undefined): boolean {
@@ -16,51 +16,91 @@ export function isSecureEndpoint(value: string | undefined): boolean {
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined
 
-/** Shared by the browser client and the desktop client; null when unset or insecure. */
-export const supabaseConfig = !IS_PREVIEW && isSecureEndpoint(url) && key ? { url: url!, key } : null
-
 // Capture recovery intent before the SDK consumes the callback URL.
 const authHash = new URLSearchParams(typeof window === "undefined" ? "" : window.location.hash.slice(1))
 export const passwordRecoveryRequested = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search).has("reset-password")
   || authHash.get("type") === "recovery" || authHash.has("error")
 
-export let supabase = !import.meta.env.VITE_DESKTOP && supabaseConfig ? createClient(supabaseConfig.url, supabaseConfig.key) : null
+export let supabase: SupabaseClient | null = null
 
-/** The desktop host supplies its client with secure session storage. */
-export function setSupabaseClient(client: SupabaseClient | null) {
-  supabase = client
+/** Desktop calls this once its encrypted storage adapter is available. */
+export function configureSupabase(storage?: SupportedStorage) {
+  if (IS_PREVIEW || !url || !key || !isSecureEndpoint(url)) return
+  const authPrefix = new URL("auth/v1/", url.replace(/\/+$/, "") + "/").href
+  if (typeof document !== "undefined") {
+    document.head.append(Object.assign(document.createElement("link"), { rel: "preconnect", href: url, crossOrigin: "anonymous" }))
+  }
+  supabase = createClient(url, key, {
+    auth: { storage },
+    global: {
+      fetch(input, init) {
+        // Bound each auth attempt. The SDK owns refresh backoff and token rotation.
+        if (typeof input !== "string" || !input.startsWith(authPrefix)) return fetch(input, init)
+        const timeout = AbortSignal.timeout(12_000)
+        const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout
+        return fetch(input, { ...init, signal })
+      },
+    },
+  })
 }
 
+if (!import.meta.env.VITE_DESKTOP) configureSupabase()
+
+export function requiresSignIn(error: AuthError) {
+  return [400, 401, 422].includes(error.status ?? 0)
+}
+
+async function accountSession(accountId: string, pending: Promise<{ data: { session: Session | null }; error: AuthError | null }>) {
+  const { data: { session }, error } = await pending.catch((cause: unknown) => {
+    // Desktop credential storage can reject before the SDK returns an auth result.
+    window.dispatchEvent(new Event("focal:auth-reconnecting"))
+    throw Object.assign(new Error("Focal login is reconnecting."), { code: "28000", cause })
+  })
+  if (error || !session) {
+    window.dispatchEvent(new Event(!error || requiresSignIn(error) ? "focal:auth-required" : "focal:auth-reconnecting"))
+    throw Object.assign(new Error("Focal login needs attention."), { code: "28000", cause: error })
+  }
+  if (session.user.id !== accountId) {
+    throw Object.assign(new Error("Sign in to the account that owns these changes."), { code: "28000" })
+  }
+  return session
+}
+
+type SyncResult = { status: number; error: { code?: string } | null }
+
+function unauthorized(result: SyncResult) {
+  return result.status === 401 || ["PGRST301", "PGRST303"].includes(result.error?.code ?? "")
+}
+
+// Both queues can wake each other. A rejected RPC after a successful refresh
+// warrants a pause, but only Auth can tell us the session has ended.
+let refreshAfter = 0
+
 /** Both outboxes retain their owner and their writes while Auth reconnects. */
-export async function withSupabaseSession<T extends { status: number; error: { code?: string } | null }>(
+export async function withSupabaseSession<T extends SyncResult>(
   accountId: string, request: () => PromiseLike<T>,
 ): Promise<T> {
   if (!supabase) throw new Error("Cloud sync is not configured.")
   const auth = supabase.auth
-  const session = await auth.getSession()
-  if (session.error) {
-    window.dispatchEvent(new Event([400, 401, 422].includes(session.error.status ?? 0) ? "focal:auth-required" : "focal:auth-reconnecting"))
-    throw Object.assign(new Error("Focal login is reconnecting."), { code: "28000", cause: session.error })
-  }
-  if (session.data.session?.user.id !== accountId) {
-    // A different current account is not an expired login. The server also pins the RPC owner.
-    if (!session.data.session) window.dispatchEvent(new Event("focal:auth-required"))
-    throw Object.assign(new Error("Sign in to the account that owns these changes."), { code: "28000" })
-  }
+  const session = await accountSession(accountId, auth.getSession())
   const result = await request()
-  if (result.status !== 401 && !["PGRST301", "PGRST303"].includes(result.error?.code ?? "")) return result
+  if (!unauthorized(result)) return result
   // The SDK deduplicates exchanges. Reuse a token another lane has already refreshed.
-  const current = await auth.getSession()
-  const refreshed = current.data.session && current.data.session.access_token !== session.data.session.access_token && !current.error
-    ? current : await auth.refreshSession()
-  if (refreshed.error || !refreshed.data.session) {
-    window.dispatchEvent(new Event(refreshed.error && refreshed.error.status !== 400 && refreshed.error.status !== 401 && refreshed.error.status !== 422
-      ? "focal:auth-reconnecting" : "focal:auth-required"))
-    throw Object.assign(new Error("Focal login needs attention."), { code: "28000", cause: refreshed.error })
+  const current = await accountSession(accountId, auth.getSession())
+  if (current.access_token === session.access_token) {
+    if (Date.now() < refreshAfter) {
+      window.dispatchEvent(new Event("focal:auth-reconnecting"))
+      return result
+    }
+    await accountSession(accountId, auth.refreshSession())
   }
-  if (refreshed.data.session.user.id !== accountId) throw Object.assign(new Error("The Focal account changed."), { code: "28000" })
   // A 401 did not apply the request. Keep its original mutation ID for the retry.
-  return request()
+  const retry = await request()
+  if (unauthorized(retry)) {
+    refreshAfter = Date.now() + 15_000
+    window.dispatchEvent(new Event("focal:auth-reconnecting"))
+  }
+  return retry
 }
 
 // Both sync lanes tail the same feed. Share only a live request for the same

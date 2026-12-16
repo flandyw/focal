@@ -16,7 +16,7 @@ import { IS_PREVIEW } from './lib/host.ts'
 
 if (import.meta.env.VITE_DESKTOP) document.documentElement.dataset.desktop = ''
 
-async function showHomepage() {
+function homepageRoute(): boolean | "check-session" {
   if (location.pathname !== '/' || location.search || !navigator.onLine) return false
   // Explicit site links are still shareable. Other hashes belong to the app or auth callbacks.
   if (location.hash) return ['#top', '#preview', '#features', '#results', '#faq', '#download'].includes(location.hash)
@@ -31,15 +31,23 @@ async function showHomepage() {
   try {
     if (Object.keys(localStorage).some(key => key.startsWith('examtrack:'))) return false
   } catch { /* Browser storage may be disabled. */ }
-  if (!supabase) return true
+  return supabase ? "check-session" : true
+}
+
+async function startupUser() {
+  if (!supabase) return null
   const { data, error } = await supabase.auth.getSession()
-  return !data.session && !error
+  if (error) throw error
+  return data.session?.user ?? null
 }
 
 async function start() {
+  const homepage = !import.meta.env.VITE_DESKTOP && !IS_PREVIEW && homepageRoute()
+  // Share the root route's lookup with workspace selection. A failed read still opens the app for recovery.
+  const rootUser = homepage === "check-session" ? startupUser() : undefined
   let Website: ComponentType<{ entry: string }> | undefined
   try {
-    if (!import.meta.env.VITE_DESKTOP && !IS_PREVIEW && await showHomepage()) {
+    if (homepage === true || (rootUser && !await rootUser)) {
       Website = (await import('./components/landing-page')).default
     }
   } catch {
@@ -61,21 +69,16 @@ async function start() {
 
   if (!Website && !IS_PREVIEW) {
     // Resolve identity before any component can read a snapshot, restore a timer or autosave.
-    const [session, owner] = await Promise.all([
-      supabase?.auth.getSession().then(({ data }) => data.session).catch(() => null),
+    const [user, owner] = await Promise.all([
+      (rootUser ?? startupUser()).catch(() => undefined),
       legacyAppOwner().catch(() => "unknown"),
     ])
-    openWorkspace(session?.user ?? null, owner)
+    openWorkspace(user, owner)
     // A page frozen in browser history may have missed an account change in another tab.
     if (supabase) {
       window.addEventListener("pagehide", (event) => { if (event.persisted) document.body.hidden = true })
       window.addEventListener("pageshow", (event) => { if (event.persisted) location.reload() })
     }
-  }
-
-  // Reach the database a round trip sooner on the first sync after launch.
-  if (!Website && !IS_PREVIEW && import.meta.env.VITE_SUPABASE_URL) {
-    document.head.append(Object.assign(document.createElement('link'), { rel: 'preconnect', href: import.meta.env.VITE_SUPABASE_URL, crossOrigin: 'anonymous' }))
   }
 
   // Match the phone's status bar to the current surface and light/dark theme.

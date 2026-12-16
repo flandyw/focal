@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Progress } from "./ui/progress"
 import type { Mistake } from "../lib/exam-data"
 
-export function MistakePractice({ mistakes, onClose }: { mistakes: Mistake[]; onClose: () => void }) {
+export function MistakePractice({ mistakes, onClose, returnLabel = "Back to library" }: { mistakes: Mistake[]; onClose: () => void; returnLabel?: string }) {
   const [cards, setCards] = useState(mistakes)
   const [index, setIndex] = useState(0)
   const [revealed, setRevealed] = useState(false)
@@ -36,7 +36,7 @@ export function MistakePractice({ mistakes, onClose }: { mistakes: Mistake[]; on
       {finished ? <div className="grid justify-items-center gap-5 py-10 text-center">
         <p className="font-heading text-xl">{count(cards.length, "card")} explored</p>
         <p className="text-muted-foreground">Come back to these whenever you need a refresher.</p>
-        <div className="flex gap-2"><Button variant="outline" onClick={() => { go(0); setFinished(false) }}><RotateCcw />Start again</Button><Button onClick={onClose}>Back to library</Button></div>
+        <div className="flex flex-wrap justify-center gap-2"><Button variant="outline" onClick={() => { go(0); setFinished(false) }}><RotateCcw />Start again</Button><Button onClick={onClose}>{returnLabel}</Button></div>
       </div> : card ? <div className="grid gap-5">
         <div className="flex items-center justify-between"><span className="text-sm text-muted-foreground tabular-nums" aria-live="polite">Card {index + 1} of {cards.length}</span>{cards.length > 1 ? <Button variant="ghost" size="sm" onClick={() => {
           const shuffled = [...cards]
@@ -59,7 +59,7 @@ export function MistakePractice({ mistakes, onClose }: { mistakes: Mistake[]; on
           <section><h4 className="mb-2 font-semibold">A better approach</h4><MarkdownPreview>{card.correction}</MarkdownPreview></section>
         </div> : null}
         <div className="flex justify-between gap-2"><Button variant="outline" disabled={index === 0} aria-keyshortcuts="ArrowLeft" onClick={() => go(index - 1)}><ArrowLeft />Previous</Button><Button aria-keyshortcuts="ArrowRight" onClick={() => index === cards.length - 1 ? setFinished(true) : go(index + 1)}>{index === cards.length - 1 ? "Finish practice" : "Next card"}<ArrowRight /></Button></div>
-      </div> : <Button onClick={onClose}>Back to library</Button>}
+      </div> : <Button onClick={onClose}>{returnLabel}</Button>}
     </DialogContent>
   </Dialog>
 }

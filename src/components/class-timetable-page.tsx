@@ -43,8 +43,15 @@ import { Label } from "./ui/label"
 const byStart = (a: TimetablePeriod, b: TimetablePeriod) => a.startTime.localeCompare(b.startTime)
 const dayPeriods = (config: TimetableConfig, day: number) => config.entries.filter((entry) => entry.dayLabel === day).flatMap((entry) => entry.periods).toSorted(byStart)
 const minutes = (time: string) => { const [hours, mins] = time.split(":").map(Number); return hours * 60 + mins }
-const timeLabel = (time: string) => new Date(2000, 0, 1, ...time.split(":").map(Number)).toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit" })
+const timeLabel = (time: string) => {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time)
+  if (!match) return time
+  return new Date(2000, 0, 1, Number(match[1]), Number(match[2]))
+    .toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit" })
+    .replace(/\s+/g, "\u00a0")
+}
 const dateLabel = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" })
+const holidayDateLabel = (start: string, end: string) => start === end ? dateLabel(start) : `${dateLabel(start)} – ${dateLabel(end)}`
 const isBreak = (period: TimetablePeriod) => isTimetableBreakLabel(period.subject) || isTimetableBreakLabel(period.period)
 const classCount = (value: number) => `${value} ${value === 1 ? "class" : "classes"}`
 const hourLabel = (hour: number) => new Date(2000, 0, 1, Math.floor(hour / 60) % 24).toLocaleTimeString("en-AU", { hour: "numeric" })
@@ -227,7 +234,7 @@ export function ClassTimetablePage({ config, subjects, activeSubject, onChange }
             <div className="grid grid-cols-5 gap-1.5 text-center text-xs">
               {["Mon","Tue","Wed","Thu","Fri"].map((day,index) => <div className="grid gap-2" key={day}><strong>{day}</strong>{["Chem","Maths","Eng","Study","PE"].map((_,row) => {
                 const slot=(row+index*2)%5
-                return <span key={row} className={"grid h-10 place-items-center rounded-md text-[0.6875rem] font-medium "+["bg-primary/15 text-primary","bg-success/15 text-success","bg-warning/15 text-foreground","border border-dashed text-muted-foreground","bg-primary/5 text-primary"][slot]}>{["Chem","Maths","Eng","Study","PE"][slot]}</span>
+                return <span key={row} className={"grid h-10 place-items-center rounded-md text-[0.6875rem] font-medium "+["bg-primary/15 text-primary","bg-success/15 text-success","bg-warning/15 text-foreground","border border-dashed text-muted-foreground","bg-muted text-foreground/80"][slot]}>{["Chem","Maths","Eng","Study","PE"][slot]}</span>
               })}</div>)}
             </div>
           </figure>
@@ -240,13 +247,7 @@ export function ClassTimetablePage({ config, subjects, activeSubject, onChange }
             <aside className="calendar-day-pane min-w-0" {...swipe(() => step(-1), () => step(1))}>
               <Card size="sm" className="data-[size=sm]:[--card-spacing:--spacing(3)] calendar-day-card">
                 <CardHeader className="shrink-0 gap-2 pb-1">
-                  <div className="flex items-start justify-between gap-2">
-                    <CardTitle>{day === today ? "Today · " : ""}Day {day}</CardTitle>
-                    {cycleLength > 5 && <div className="flex shrink-0 items-center gap-0.5">
-                      <Button aria-label="Previous cycle days" disabled={firstDay === 1} onClick={() => setSelectedDay(firstDay - 5)} size="icon-sm" variant="ghost"><ChevronLeft /></Button>
-                      <Button aria-label="Next cycle days" disabled={firstDay + 5 > cycleLength} onClick={() => setSelectedDay(firstDay + 5)} size="icon-sm" variant="ghost"><ChevronRight /></Button>
-                    </div>}
-                  </div>
+                  <CardTitle>{day === today ? "Today · " : ""}Day {day}</CardTitle>
                   {dayDetails ? <CardDescription className="tabular-nums">{dayDetails}</CardDescription> : null}
                   {day === today && classes.length ? <Progress aria-label="Classes finished today" className="h-1" value={finished / classes.length * 100} /> : null}
                 </CardHeader>
@@ -260,12 +261,16 @@ export function ClassTimetablePage({ config, subjects, activeSubject, onChange }
                         const completed = !activeSubject(name)
                         const live = !completed && day === today && minutes(period.startTime) <= now && now < minutes(period.endTime)
                         const past = day === today && minutes(period.endTime) <= now
+                        const tint = periodTint(period)
+                        const slotLabel = period.subject
+                          ? period.period.trim().toLowerCase() === name.trim().toLowerCase() ? "" : period.period
+                          : isBreak(period) ? "" : "Subject not set"
                         return (
                           <li className="flex animate-in items-center gap-2 px-2 py-1.5 duration-400 ease-[var(--ease-spring)] fade-in-0" key={index}>
-                            <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", periodTint(period).className)} style={periodTint(period).style} />
+                            <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", tint.style ? tint.className : "bg-muted-foreground/45")} style={tint.style} />
                             <div className="min-w-0 flex-1">
                               <p className={cn("text-sm font-medium wrap-anywhere", (completed || past || isBreak(period)) && "text-muted-foreground")}>{name}{completed && " · Completed"}</p>
-                              <p className="text-xs wrap-anywhere text-muted-foreground tabular-nums">{[period.subject ? period.period : isBreak(period) ? "" : "Subject not set", `${timeLabel(period.startTime)} – ${timeLabel(period.endTime)}`, period.location].filter(Boolean).join(" · ")}</p>
+                              <p className="text-xs wrap-anywhere text-muted-foreground tabular-nums">{[slotLabel, `${timeLabel(period.startTime)} – ${timeLabel(period.endTime)}`, period.location].filter(Boolean).join(" · ")}</p>
                               {invalid ? <p className="text-xs text-destructive">{invalid}</p> : null}
                               {overlap ? <p className="flex items-start gap-1 text-xs text-destructive"><TriangleAlert aria-hidden className="mt-0.5 size-3 shrink-0" />{overlap}</p> : null}
                             </div>
@@ -393,51 +398,91 @@ function CycleBoard({ config, periodTint, cycleLength, days, selected, today, no
   const grid = useRef<HTMLDivElement>(null)
   useEffect(() => { grid.current?.querySelector("[data-today]")?.scrollIntoView({ inline: "center", block: "nearest" }) }, [])
 
+  const blockCount = Math.ceil(cycleLength / 5)
+  const currentBlock = Math.floor((selected - 1) / 5)
+
   return (
     <section aria-label="School cycle" className="min-w-0 overflow-hidden rounded-lg border border-border bg-card">
+      {cycleLength > 5 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/20 px-2 py-1.5">
+          {blockCount <= 4 ? (
+            <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Cycle weeks">
+              {Array.from({ length: blockCount }, (_, index) => {
+                const from = index * 5 + 1
+                const to = Math.min(cycleLength, from + 4)
+                const active = index === currentBlock
+                const hasToday = today !== null && today >= from && today <= to
+                return (
+                  <Button
+                    key={from}
+                    type="button"
+                    size="sm"
+                    variant={active ? "secondary" : "ghost"}
+                    aria-pressed={active}
+                    onClick={() => onSelect(from)}
+                    className={cn("h-7 px-2.5 text-xs tabular-nums", active && "font-medium")}
+                  >
+                    {from === to ? `Day ${from}` : `Days ${from}–${to}`}
+                    {hasToday ? <span aria-hidden className="size-1.5 rounded-full bg-primary" /> : null}
+                  </Button>
+                )
+              })}
+            </div>
+          ) : (
+            <div className="flex items-center gap-1">
+              <Button aria-label="Previous cycle days" disabled={currentBlock === 0} onClick={() => onSelect((currentBlock - 1) * 5 + 1)} size="icon-sm" variant="ghost"><ChevronLeft /></Button>
+              <span className="px-1 text-xs font-medium text-muted-foreground tabular-nums">Days {days[0]}–{days.at(-1)} of {cycleLength}</span>
+              <Button aria-label="Next cycle days" disabled={(currentBlock + 1) * 5 >= cycleLength} onClick={() => onSelect((currentBlock + 1) * 5 + 1)} size="icon-sm" variant="ghost"><ChevronRight /></Button>
+            </div>
+          )}
+          <span className="hidden text-[0.6875rem] text-muted-foreground tabular-nums sm:inline">{cycleLength}-day cycle</span>
+        </div>
+      ) : null}
       <div ref={grid} className="overflow-x-auto overscroll-x-contain">
         <div className="grid grid-cols-[repeat(var(--tt-days),minmax(0,1fr))] md:min-w-[36rem] md:grid-cols-[3.5rem_repeat(var(--tt-days),minmax(0,1fr))]" style={{ "--tt-days": days.length } as CSSProperties}>
           <div className="hidden border-b border-border bg-muted/40 md:block" />
-          {columns.map(({ day, periods }) => (
-            <Button
-              variant="ghost"
-              aria-current={today === day ? "date" : undefined}
-              aria-label={`Day ${day}, ${classCount(periods.filter((period) => !isBreak(period)).length)}${upcoming.has(day) ? `, ${upcoming.get(day)}` : ""}`}
-              aria-pressed={selected === day}
-              data-today={today === day ? "" : undefined}
-              data-tt-day={day}
-              key={day}
-              onClick={() => onSelect(day)}
-              onKeyDown={(event) => {
-                const offset = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
-                const next = day + (offset ?? 0)
-                if (!offset || next < 1 || next > cycleLength) return
-                event.preventDefault()
-                onSelect(next)
-                requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-tt-day="${next}"]`)?.focus())
-              }}
-              className={cn(
-                "relative h-auto min-w-0 flex-col items-stretch justify-start gap-1 rounded-none border-0 border-b border-l border-border bg-muted/40 px-1 py-2 text-left font-normal transition-[background-color,box-shadow] duration-300 ease-[var(--ease-spring)] hover:bg-accent/50 focus-visible:z-10 focus-visible:ring-inset max-md:first:border-l-0 md:px-2",
-                selected === day && "z-10 bg-primary/[0.06] ring-2 ring-primary ring-inset hover:bg-primary/[0.09]",
-              )}
-            >
-              <span className="flex items-center justify-between gap-1 max-md:justify-center">
-                <span className="flex items-center gap-1 text-[0.6875rem] max-md:flex-col font-medium text-muted-foreground ">
+          {columns.map(({ day, periods }) => {
+            const dayClasses = periods.filter((period) => !isBreak(period)).length
+            return (
+              <Button
+                variant="ghost"
+                aria-current={today === day ? "date" : undefined}
+                aria-label={`Day ${day}, ${classCount(dayClasses)}${upcoming.has(day) ? `, ${upcoming.get(day)}` : ""}`}
+                aria-pressed={selected === day}
+                data-today={today === day ? "" : undefined}
+                data-tt-day={day}
+                key={day}
+                onClick={() => onSelect(day)}
+                onKeyDown={(event) => {
+                  const offset = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
+                  const next = day + (offset ?? 0)
+                  if (!offset || next < 1 || next > cycleLength) return
+                  event.preventDefault()
+                  onSelect(next)
+                  requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-tt-day="${next}"]`)?.focus())
+                }}
+                className={cn(
+                  "relative h-auto min-w-0 flex-col items-stretch justify-start gap-0.5 rounded-none border-0 border-b border-l border-border bg-muted/40 px-1 py-2 text-left font-normal transition-[background-color,box-shadow] duration-300 ease-[var(--ease-spring)] hover:bg-accent/50 focus-visible:z-10 focus-visible:ring-inset max-md:first:border-l-0 md:px-2",
+                  selected === day && "z-10 bg-primary/[0.06] ring-2 ring-primary ring-inset hover:bg-primary/[0.09]",
+                )}
+              >
+                <span className="flex items-center gap-1 text-[0.6875rem] font-medium text-muted-foreground max-md:flex-col max-md:justify-center">
                   Day
                   <span className={cn("grid size-5 shrink-0 place-items-center rounded-full text-xs text-foreground tabular-nums md:size-6", today === day && "bg-primary text-primary-foreground")}>{day}</span>
                 </span>
-                <span className="hidden truncate text-[0.6875rem] text-muted-foreground tabular-nums lg:inline">{classCount(periods.filter((period) => !isBreak(period)).length)}</span>
-              </span>
-              <span className="truncate text-[0.6875rem] text-muted-foreground tabular-nums max-md:sr-only">{upcoming.get(day) ?? "Not coming up"}</span>
-            </Button>
-          ))}
+                <span className="truncate text-[0.6875rem] text-muted-foreground tabular-nums max-md:sr-only">{upcoming.get(day) ?? "Not coming up"}</span>
+                <span className="hidden truncate text-[0.6875rem] text-muted-foreground/80 tabular-nums lg:block">{dayClasses ? classCount(dayClasses) : "No classes"}</span>
+              </Button>
+            )
+          })}
           <div aria-hidden="true" className="relative hidden md:block" style={{ height: height * 1.35 }}>
             {hours.slice(1).map((hour) => <span className="absolute right-2 -translate-y-1/2 text-[0.6875rem] whitespace-nowrap text-muted-foreground tabular-nums" key={hour} style={{ top: (hour - start) * 1.35 }}>{hourLabel(hour)}</span>)}
           </div>
           {columns.map(({ day, periods, lanes }) => <div className={cn("relative hidden grid-flow-col-dense gap-x-1 border-l border-border px-1 md:grid", selected === day && "bg-primary/[0.04]")} key={day} style={{ height: height * 1.35, gridTemplateColumns: `repeat(${lanes}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${height}, 1.35px)`, backgroundImage: "repeating-linear-gradient(to bottom, transparent 0px, transparent 80px, var(--border) 80px, var(--border) 81px)" }}>
             {periods.filter((period) => !getTimetablePeriodError(period)).map((period, index) => {
               const length = minutes(period.endTime) - minutes(period.startTime)
-              return <Button variant="ghost" aria-label={`Day ${day}: ${periodSubjectName(period) || period.period}, ${timeLabel(period.startTime)} to ${timeLabel(period.endTime)}. Edit period.`} className={`z-10 ${periodTint(period).className} ${length < 20 ? "my-px" : "my-0.5"} h-auto min-w-0 flex-col items-stretch justify-start overflow-hidden rounded-xs border-0 px-2 text-left font-normal whitespace-normal hover:brightness-[0.97] dark:hover:brightness-115 ${length < 35 ? "justify-center py-0" : "py-1"}`} key={index} onClick={() => onEdit(day, period)} style={{ gridRow: `${minutes(period.startTime) - start + 1} / span ${length}`, gridColumn: periods.some((other) => other !== period && minutes(other.startTime) < minutes(period.endTime) && minutes(other.endTime) > minutes(period.startTime)) ? undefined : "1 / -1", ...periodTint(period).style }} title={`${periodSubjectName(period) || period.period} · ${period.period} · ${period.startTime}–${period.endTime}${period.location ? ` · ${period.location}` : ""}`} type="button">
+              const tint = periodTint(period)
+              return <Button variant="ghost" aria-label={`Day ${day}: ${periodSubjectName(period) || period.period}, ${timeLabel(period.startTime)} to ${timeLabel(period.endTime)}. Edit period.`} className={cn("z-10 h-auto min-w-0 flex-col items-stretch overflow-hidden rounded-xs border-0 px-2 text-left font-normal whitespace-normal hover:brightness-[0.97] dark:hover:brightness-115", tint.className, length < 20 ? "my-px" : "my-0.5", length < 35 ? "justify-center py-0" : "justify-start py-1")} key={index} onClick={() => onEdit(day, period)} style={{ gridRow: `${minutes(period.startTime) - start + 1} / span ${length}`, gridColumn: periods.some((other) => other !== period && minutes(other.startTime) < minutes(period.endTime) && minutes(other.endTime) > minutes(period.startTime)) ? undefined : "1 / -1", ...tint.style }} title={`${periodSubjectName(period) || period.period} · ${period.period} · ${timeLabel(period.startTime)}–${timeLabel(period.endTime)}${period.location ? ` · ${period.location}` : ""}`} type="button">
                 <span className={`block font-medium ${length < 20 ? "truncate text-[0.6875rem] leading-none" : "truncate text-xs leading-tight"}`}>{periodSubjectName(period) || period.period}</span>
                 {length >= 35 ? <span className="mt-0.5 block truncate text-[0.6875rem] tabular-nums opacity-80">{timeLabel(period.startTime)}{period.location ? ` · ${period.location}` : ""}</span> : null}
               </Button>
@@ -447,7 +492,7 @@ function CycleBoard({ config, periodTint, cycleLength, days, selected, today, no
         </div>
       </div>
       {legend.size ? (
-        <ul className="flex flex-wrap gap-x-4 gap-y-1 border-t border-border bg-muted/30 px-2 py-1.5 text-xs text-muted-foreground" role="list">
+        <ul className="flex flex-wrap gap-x-4 gap-y-1 border-t border-border bg-muted/30 px-2 py-1.5 text-xs text-muted-foreground max-md:border-t-0" role="list">
           {[...legend].map(([name, { count, period }]) => (
             <li className="flex items-center gap-1.5" key={name}>
               <span aria-hidden className={cn("size-1.5 rounded-full", periodTint(period).className)} style={periodTint(period).style} />
@@ -593,7 +638,7 @@ function Holidays({ config, onChange, onRemove }: { config: TimetableConfig; onC
         <CardDescription className="tabular-nums">{config.holidays.length ? `${config.holidays.length} holiday ${config.holidays.length === 1 ? "range" : "ranges"} · ` : ""}Your cycle pauses on these dates and picks back up when term starts.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-3">
-        {config.holidays.length ? <ul className="min-w-0 divide-y rounded-md border">{config.holidays.map((holiday, index) => <li className="flex items-center gap-2 px-2 py-1.5" key={`${holiday.name}-${index}`}><span aria-hidden className="size-1.5 shrink-0 rounded-full bg-chart-5" /><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{holiday.name}</p><p className="truncate text-xs text-muted-foreground tabular-nums">{dateLabel(holiday.startDate)} – {dateLabel(holiday.endDate)}</p></div><Button aria-label={`Remove ${holiday.name}`} onClick={() => onRemove({ ...config, holidays: config.holidays.filter((_, i) => i !== index) })} size="icon-sm" variant="ghost"><Trash2 /></Button></li>)}</ul> : null}
+        {config.holidays.length ? <ul className="min-w-0 divide-y rounded-md border">{config.holidays.map((holiday, index) => <li className="flex items-center gap-2 px-2 py-1.5" key={`${holiday.name}-${index}`}><span aria-hidden className="size-1.5 shrink-0 rounded-full bg-chart-5" /><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{holiday.name}</p><p className="truncate text-xs text-muted-foreground tabular-nums">{holidayDateLabel(holiday.startDate, holiday.endDate)}</p></div><Button aria-label={`Remove ${holiday.name}`} onClick={() => onRemove({ ...config, holidays: config.holidays.filter((_, i) => i !== index) })} size="icon-sm" variant="ghost"><Trash2 /></Button></li>)}</ul> : null}
         <form className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[1.2fr_1fr_1fr_auto]" onSubmit={(event) => { event.preventDefault(); if (!valid) return; onChange({ ...config, holidays: [...config.holidays, { ...draft, name: draft.name.trim() }].toSorted((a, b) => a.startDate.localeCompare(b.startDate)) }); setDraft({ name: "", startDate: "", endDate: "" }); toast("Holiday added") }}>
           <Field><FieldLabel htmlFor="tt-holiday-name">Holiday name</FieldLabel><Input id="tt-holiday-name" required autoComplete="off" placeholder="Term break" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></Field>
           <Field><FieldLabel htmlFor="tt-holiday-start">From</FieldLabel><Input id="tt-holiday-start" required type="date" value={draft.startDate} onChange={(e) => setDraft({ ...draft, startDate: e.target.value, endDate: draft.endDate >= e.target.value ? draft.endDate : e.target.value })} /></Field>

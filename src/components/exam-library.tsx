@@ -1,6 +1,6 @@
 import { useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { count } from "../lib/utils"
-import { ArrowUp, BarChart3, Bookmark, CalendarPlus, Check, CircleCheck, ExternalLink, FileCheck2, Library, Play, Search, X } from "lucide-react"
+import { ArrowUp, BarChart3, Bookmark, CalendarPlus, Check, CircleCheck, ExternalLink, FileCheck2, Library, NotebookPen, Play, Search, X } from "lucide-react"
 import { toast } from "sonner"
 import { Badge } from "./ui/badge"
 import { Button } from "./ui/button"
@@ -16,9 +16,11 @@ import { PageHeader } from "./page-header"
 import { ArchivedItems } from "./workspace-layout"
 import { analyseAttempt, formatOrdinal, normaliseComparisonName, type AssessmentReference, type ExamAttempt } from "../lib/exam-data"
 import type { ExamTimerPreset } from "./exam-timer-mode"
+import type { ExamPaperDraft } from "./exam-sheet"
 import { prioritiseSubjects } from "../lib/subjects"
 import { getKnownExamConditions } from "../lib/exam-conditions"
 import { getExamStart, isUpcoming, type Timetable } from "../lib/timetable"
+import { localDate } from "../lib/local-date"
 import { sameStudySubject } from "../lib/studySubjects"
 import type { CalendarEvent } from "../lib/types"
 import { PaperPlanDialog } from "./paper-plan-dialog"
@@ -66,6 +68,21 @@ function timerPreset(exam: VcaaExamResource, reference?: AssessmentReference): E
   }
 }
 
+function paperDraft(preset: ExamTimerPreset): ExamPaperDraft {
+  return {
+    subject: preset.subject,
+    provider: preset.provider,
+    examYear: preset.examYear,
+    paper: preset.paper,
+    rawMax: preset.marks,
+  }
+}
+
+function formatPlannedDate(startTime: string) {
+  const date = new Date(startTime)
+  return Number.isNaN(date.getTime()) ? null : date.toLocaleDateString("en-AU", { day: "numeric", month: "short" })
+}
+
 export function ExamLibrary({
   references,
   studies,
@@ -75,6 +92,7 @@ export function ExamLibrary({
   preferredSubjects,
   onToggleCompleted,
   onStart,
+  onLogMark,
   onCompare,
   storageUserId,
   selectedPaperId,
@@ -102,6 +120,7 @@ export function ExamLibrary({
   preferredSubjects: string[]
   onToggleCompleted: (id: string) => void
   onStart: (preset: ExamTimerPreset) => void
+  onLogMark: (paper: ExamPaperDraft) => void
   onCompare: (attempt: ExamAttempt) => void
   storageUserId?: string
 }) {
@@ -224,6 +243,7 @@ export function ExamLibrary({
       <div className="flex flex-wrap items-center gap-1">
         {bookmarkButton(exam)}
         {preset ? <Button size="sm" variant="ghost" onClick={() => onStart(preset)}>{attempt ? "Sit again" : "Start timed"}</Button> : null}
+        {preset ? <Button size="sm" variant="ghost" onClick={() => onLogMark(paperDraft(preset))}>{attempt ? "Log retake" : "Log mark"}</Button> : null}
         <Button size="sm" nativeButton={false} variant="ghost" render={<a href={exam.url} target="_blank" rel="noreferrer" />}>Open paper</Button>
         {attempt && reference ? <Button size="sm" variant="ghost" onClick={() => onCompare(attempt)}>Compare</Button> : null}
         {!attempt && completedExamIds.includes(exam.url) ? <Button size="sm" variant="ghost" aria-label={`Mark not done: ${exam.studyName} ${exam.year ?? ""} ${getVcaaExamPaper(exam)}`} onClick={() => onToggleCompleted(exam.url)}>Mark not done</Button> : null}
@@ -246,7 +266,20 @@ export function ExamLibrary({
     .toSorted((first, second) => (second.year ?? 0) - (first.year ?? 0) || paperOrder(first) - paperOrder(second))[0]
   const nextReference = nextExam ? findVcaaExamReference(nextExam, references) : undefined
   const nextPreset = nextExam ? timerPreset(nextExam, nextReference) : null
+  const [today] = useState(() => localDate(new Date()))
   const plannedUrls = new Set(events.flatMap((event) => event.source?.type === "vcaa" && !event.isFinished && !event.deleted_at ? [event.source.url] : []))
+  const upcomingPlannedByUrl = useMemo(() => {
+    const map = new Map<string, { startTime: string; timestamp: number }>()
+    for (const event of events) {
+      if (event.source?.type !== "vcaa" || event.isFinished || event.deleted_at) continue
+      const date = new Date(event.startTime)
+      const timestamp = date.getTime()
+      if (Number.isNaN(timestamp) || localDate(date) < today) continue
+      const existing = map.get(event.source.url)
+      if (!existing || timestamp < existing.timestamp) map.set(event.source.url, { startTime: event.startTime, timestamp })
+    }
+    return map
+  }, [events, today])
   const unfinishedFocus = focusExams.filter((exam) => !isCompleted(exam))
     .toSorted((first, second) => (second.year ?? 0) - (first.year ?? 0) || paperOrder(first) - paperOrder(second))
   const plannablePapers = unfinishedFocus.filter((exam) => !plannedUrls.has(exam.url)).map((exam) => {
@@ -323,6 +356,7 @@ export function ExamLibrary({
                   <p className="mt-1 text-sm text-muted-foreground">Uses the official paper title, VCAA-aligned marks, and known reading and writing times.</p>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <Button size="sm" onClick={() => onStart(nextPreset)}><Play />Start timed</Button>
+                    <Button size="sm" variant="outline" onClick={() => onLogMark(paperDraft(nextPreset))}><NotebookPen />Log mark</Button>
                     <Button nativeButton={false} size="sm" variant="outline" render={<a href={nextExam.url} target="_blank" rel="noreferrer" />}><ExternalLink />Open paper</Button>
                   </div>
                 </div>
@@ -354,12 +388,17 @@ export function ExamLibrary({
           const companion = getVcaaExamCompanions(exam, study)
           const preset = timerPreset(exam, reference)
           const provider = getVcaaExamProvider(exam)
+          const plannedStart = upcomingPlannedByUrl.get(exam.url)?.startTime
+          const plannedDate = plannedStart ? formatPlannedDate(plannedStart) : null
           return (
           <Card key={exam.url} className={`${selectedPaperId === exam.url ? "ring-2 ring-primary" : ""} focal-tile min-w-0 gap-2 hover:border-primary/40 max-sm:[--card-spacing:--spacing(3)] sm:gap-4 [contain-intrinsic-size:auto_14rem] [content-visibility:auto]`}>
             <CardHeader>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-xs font-medium text-muted-foreground tabular-nums">{exam.year ?? "Unknown year"}{provider === "VCAA NHT" ? " · Northern Hemisphere" : ""}</p>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <p className="text-xs font-medium text-muted-foreground tabular-nums">{exam.year ?? "Unknown year"}{provider === "VCAA NHT" ? " · Northern Hemisphere" : ""}</p>
+                    {plannedDate ? <Badge variant="secondary" className="text-[0.6875rem] font-normal tabular-nums">Planned {plannedDate}</Badge> : null}
+                  </div>
                   <CardTitle className="mt-0.5 text-pretty"><Button data-paper-link="pending" variant="link" className="h-auto p-0 text-base text-inherit" onClick={() => onSelectPaper(exam.url)}>{getVcaaExamPaper(exam)}</Button></CardTitle>
                   <CardDescription className="wrap-anywhere">{exam.studyName}</CardDescription>
                 </div>
@@ -369,6 +408,7 @@ export function ExamLibrary({
             <CardContent className="grid gap-2 sm:gap-4">
               <div className="flex flex-wrap items-center gap-2 max-sm:*:flex-auto max-sm:*:gap-1 max-sm:*:px-2 max-sm:*:text-xs">
                 {preset ? <Button onClick={() => onStart(preset)}><Play />Start timed</Button> : null}
+                {preset ? <Button variant="outline" onClick={() => onLogMark(paperDraft(preset))}><NotebookPen />Log mark</Button> : null}
                 <Button nativeButton={false} variant="outline" render={<a href={exam.url} target="_blank" rel="noreferrer" />}><ExternalLink />Open paper</Button>
               </div>
               {/* Supporting documents are secondary: quiet links, so the paper and the timer stay the obvious next step. */}

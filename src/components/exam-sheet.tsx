@@ -20,12 +20,21 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collap
 import { localDate } from "../lib/local-date"
 import { count } from "../lib/utils"
 
+export type ExamPaperDraft = {
+  subject: string
+  provider: string
+  examYear: number
+  paper: string
+  rawMax?: number
+}
+
 type ExamEntryProps = {
   attempts: ExamAttempt[]
   references: AssessmentReference[]
   preferredSubjects: string[]
   comparisonYear: number
   initialAttempt?: ExamAttempt | null
+  initialPaper?: ExamPaperDraft | null
   onOpenChange: (open: boolean) => void
   onSave: (attempt: ExamAttempt, logMistake: boolean) => void
 }
@@ -46,23 +55,23 @@ function shouldShowPaper(subjectName: string, options: string[]) {
   return isTwoPaperMathematics(subjectName) || options.length === 0 || options.some((option) => /\b(?:exam|paper)\s*[12]\b/i.test(option))
 }
 
-export function ExamSheet({ attempts, references, preferredSubjects, comparisonYear, initialAttempt, onOpenChange, onSave }: ExamEntryProps) {
+export function ExamSheet({ attempts, references, preferredSubjects, comparisonYear, initialAttempt, initialPaper, onOpenChange, onSave }: ExamEntryProps) {
   const subjects = useMemo(
     () => prioritiseSubjects([...preferredSubjects, ...references.map((item) => item.studyName)], preferredSubjects),
     [references, preferredSubjects],
   )
   const defaultSubject = firstPreferredSubject(subjects, preferredSubjects)
   const defaultRawMax = getKnownExamMarks(defaultSubject, "") ?? 100
-  const [subject, setSubject] = useState(initialAttempt?.subject ?? defaultSubject)
-  const [provider, setProvider] = useState(initialAttempt?.provider ?? "VCAA")
-  const [examYear, setExamYear] = useState(() => initialAttempt?.examYear ?? new Date().getFullYear())
-  const [paper, setPaper] = useState(initialAttempt?.paper ?? "")
+  const [subject, setSubject] = useState(initialAttempt?.subject ?? initialPaper?.subject ?? defaultSubject)
+  const [provider, setProvider] = useState(initialAttempt?.provider ?? initialPaper?.provider ?? "VCAA")
+  const [examYear, setExamYear] = useState(() => initialAttempt?.examYear ?? initialPaper?.examYear ?? new Date().getFullYear())
+  const [paper, setPaper] = useState(initialAttempt?.paper ?? initialPaper?.paper ?? "")
   const [today] = useState(() => localDate(new Date()))
   const [completedAt, setCompletedAt] = useState(initialAttempt?.completedAt ?? today)
   // Blank, not 0: a stray save must not log a real-looking 0%.
   const [rawScore, setRawScore] = useState(initialAttempt?.rawScore ?? Number.NaN)
-  const [rawMax, setRawMax] = useState(initialAttempt?.rawMax ?? defaultRawMax)
-  const autofilledMax = useRef<number | null>(initialAttempt ? null : getKnownExamMarks(defaultSubject, ""))
+  const [rawMax, setRawMax] = useState(initialAttempt?.rawMax ?? initialPaper?.rawMax ?? defaultRawMax)
+  const autofilledMax = useRef<number | null>(initialAttempt || initialPaper?.rawMax ? null : getKnownExamMarks(defaultSubject, ""))
   const [comment, setComment] = useState(initialAttempt?.comment ?? "")
   const [performanceContext, setPerformanceContext] = useState<PerformanceContext>(initialAttempt?.performanceContext ?? {})
   const [questionResults, setQuestionResults] = useState<QuestionResult[]>(initialAttempt?.questionResults ?? [])
@@ -219,7 +228,7 @@ export function ExamSheet({ attempts, references, preferredSubjects, comparisonY
             <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-3 sm:gap-5">
               <Field>
                 <FieldLabel htmlFor="raw-score">Mark</FieldLabel>
-                <Input id="raw-score" type="number" min="0" step="any" value={Number.isFinite(rawScore) ? rawScore : ""} onChange={(event) => setRawScore(event.target.valueAsNumber)} required />
+                <Input id="raw-score" type="number" min="0" step="any" value={Number.isFinite(rawScore) ? rawScore : ""} onChange={(event) => setRawScore(event.target.valueAsNumber)} autoFocus={Boolean(initialPaper)} required />
               </Field>
               <Field>
                 <FieldLabel htmlFor="raw-max">Out of</FieldLabel>

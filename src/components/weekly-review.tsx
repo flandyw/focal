@@ -75,7 +75,7 @@ function DayByDay({ daily, today }: { daily: { date: string; planned: number; co
         <span className="relative w-full bg-primary" style={{ height: `${(day.completed / scale) * 100}%` }} />
       </span>
       <span aria-hidden className={cn("text-xs", day.date === today ? "font-semibold" : "text-muted-foreground")}>{weekday(day.date, "short")}</span>
-      <span aria-hidden className="truncate text-[11px] tabular-nums">{day.completed ? duration(day.completed) : day.date > today ? "" : "—"}</span>
+      <span aria-hidden className="text-[11px] leading-tight tabular-nums">{day.completed ? duration(day.completed) : day.date > today ? "" : "—"}</span>
       <span className="sr-only">{weekday(day.date, "long")}{day.date === today ? " (today)" : ""}: {duration(day.completed)} completed{day.planned > day.completed ? ` of ${duration(day.planned)} scheduled` : ""}</span>
     </li>)}</ol>
     <p className="mt-2 text-xs text-muted-foreground">{best.completed ? `Most study on ${weekday(best.date, "long")} · ${duration(best.completed)}. ` : ""}Solid bars are completed; lighter bars include time still scheduled.</p>

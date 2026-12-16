@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { subjectColor } from "../lib/studySubjects"
-import { ArrowRight, CalendarClock, CalendarRange, ChevronLeft, ChevronRight, ClipboardCheck, ClipboardCopy, ClipboardPaste, Plus, Printer, RotateCcw, Settings2, Trash2, TriangleAlert } from "lucide-react"
+import { ArrowRight, CalendarClock, CalendarRange, ChevronLeft, ChevronRight, ClipboardCheck, ClipboardCopy, ClipboardPaste, Download, Plus, Printer, RotateCcw, Settings2, Trash2, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
 import { sameValue } from "../lib/app-rows"
 import { useTickingNow } from "../hooks/use-ticking-now"
@@ -20,12 +20,14 @@ import { DiscardChangesDialog } from "./discard-changes-dialog"
 import { WorkspacePage, WorkspaceSplit } from "./workspace-layout"
 import {
   TIMETABLE_SCREENSHOT_PROMPT,
+  buildClassTimetableCalendar,
   defaultClassTimetable,
   getDay1StartsForDate,
   getDayLabelForDate,
   getNextSchoolDay,
   getTimetablePeriodError,
   isTimetableBreakLabel,
+  parseLocalDate,
   parseTimetableImport,
   periodSubjectName,
 } from "../lib/class-timetable"
@@ -89,6 +91,7 @@ export function ClassTimetablePage({ config, subjects, activeSubject, onChange }
       : { className: "tt-block", style: { "--tt-color": subjectColor(name) ?? "var(--primary)" } as CSSProperties }
   }
   const [importOpen, setImportOpen] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   // Undo restores a whole snapshot, so it only runs while nothing else has changed the timetable.
   const latest = useRef(config)
@@ -206,6 +209,7 @@ export function ClassTimetablePage({ config, subjects, activeSubject, onChange }
               <DropdownMenuItem onClick={() => setImportOpen(true)}><ClipboardPaste />Import timetable</DropdownMenuItem>
               <DropdownMenuItem disabled={!totalPeriods} onClick={() => void shareTimetable()}><ClipboardCopy />Copy timetable</DropdownMenuItem>
               <DropdownMenuItem disabled={!totalPeriods} onClick={() => void printTimetable()}><Printer />Print timetable</DropdownMenuItem>
+              <DropdownMenuItem disabled={!totalPeriods} onClick={() => setExportOpen(true)}><Download />Export .ics</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>}
@@ -289,6 +293,7 @@ export function ClassTimetablePage({ config, subjects, activeSubject, onChange }
         </>
       )}
       {importOpen ? <ImportDialog current={config ?? defaultClassTimetable()} onClose={() => setImportOpen(false)} onImport={(next) => { if (config) changeWithUndo(next, config, "Timetable imported"); else { onChange(next); toast("Timetable imported") } setSelectedDay(1); setImportOpen(false) }} /> : null}
+      {exportOpen && config ? <ExportTimetableDialog config={config} today={date} onClose={() => setExportOpen(false)} /> : null}
       {settingsOpen && config ? <SettingsDialog config={config} dateKey={dateKey} onClose={() => setSettingsOpen(false)} onSave={(next) => {
         onChange(next)
         const nextToday = getDayLabelForDate(date, next.day1Starts, next.holidays, next.cycleLength, next.weekendTimetables)
@@ -312,6 +317,49 @@ export function ClassTimetablePage({ config, subjects, activeSubject, onChange }
         setEditor(null)
       } : undefined} /> : null}
     </WorkspacePage>
+  )
+}
+
+function ExportTimetableDialog({ config, today, onClose }: { config: TimetableConfig; today: Date; onClose: () => void }) {
+  const [from, setFrom] = useState(() => localDate(today))
+  const [through, setThrough] = useState(() => localDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 27)))
+  const [saving, setSaving] = useState(false)
+  const validDates = parseLocalDate(from) && parseLocalDate(through) && from <= through
+  const preview = useMemo(() => buildClassTimetableCalendar(config, from, through), [config, from, through])
+
+  async function save() {
+    if (!preview?.count || saving) return
+    setSaving(true)
+    if (await downloadExamFile(new Blob([preview.calendar], { type: "text/calendar;charset=utf-8" }), "focal-class-timetable.ics")) {
+      toast.success(`Exported ${classCount(preview.count)}`)
+      onClose()
+    } else {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Export class timetable</DialogTitle>
+          <DialogDescription>Download an .ics file to import into your phone calendar. Breaks and school holidays are skipped.</DialogDescription>
+        </DialogHeader>
+        <form className="grid gap-4" onSubmit={(event) => { event.preventDefault(); void save() }}>
+          <FieldGroup className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field><FieldLabel htmlFor="tt-export-from">From</FieldLabel><Input id="tt-export-from" type="date" required value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
+            <Field><FieldLabel htmlFor="tt-export-through">Through</FieldLabel><Input id="tt-export-through" type="date" required min={from} value={through} onChange={(e) => setThrough(e.target.value)} /></Field>
+          </FieldGroup>
+          <p role="status" className="text-sm text-muted-foreground">
+            {!validDates ? "Choose a valid start and end date." : !preview ? "Choose a range of up to 365 days." : preview.count ? `${classCount(preview.count)} to export` : "No classes in this range."}
+          </p>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+            <Button type="submit" disabled={!preview?.count || saving}><Download />{saving ? "Exporting…" : "Download .ics"}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
 

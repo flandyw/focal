@@ -164,7 +164,7 @@ export function AtarEstimator({
 
   return (
     <div className="@container/atar grid min-w-0 grid-cols-1 gap-4">
-      <PageHeader title="ATAR calculator">
+      <PageHeader title="ATAR calculator" description="See how your scaled study scores add up to an estimated ATAR.">
         <Select value={String(year)} onValueChange={(value) => setYear(Number(value))}>
           <SelectTrigger className="w-32" aria-label="VTAC report year"><SelectValue>{year} VTAC</SelectValue></SelectTrigger>
           <SelectContent>{years.map((item) => <SelectItem key={item} value={String(item)}>{item} VTAC</SelectItem>)}</SelectContent>
@@ -187,7 +187,7 @@ export function AtarEstimator({
       </PageHeader>
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-        <span role="status">{IS_PREVIEW ? "Sample draft · Resets on reload" : "Working draft on this device · Save a scenario to keep a separate version"}</span>
+        <span>{IS_PREVIEW ? "Sample draft · Resets on reload" : "Draft stays on this device. Save a scenario to compare later."}</span>
         {rows.length === 4 && !data.subjects.length && rows.every((row) => !row.raw && row.code) &&
           <Button size="sm" variant="outline" onClick={() => tryScores(new Map(rows.map((row, index) => [row.id, [35, 37, 33, 36][index]])))}>Try example scores</Button>}
       </div>

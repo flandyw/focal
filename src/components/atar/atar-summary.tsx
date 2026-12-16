@@ -33,8 +33,8 @@ export function AtarSummary({ model, blanks, onTargetChange, onTryPath, goal, on
         {estimate ? (
           <>
             <p className="font-heading text-5xl leading-tight tracking-tight text-primary @4xl/atar:text-6xl" aria-live="polite">{estimate.atarLabel}</p>
-            <p className="text-sm text-muted-foreground">Aggregate <strong className="font-semibold text-foreground">{estimate.aggregate.toFixed(2)}</strong></p>
-            {range ? <p className="text-xs text-muted-foreground">Likely {range.low}–{range.high}</p> : null}
+            <p className="text-sm text-muted-foreground"><strong className="font-semibold text-foreground">{estimate.aggregate.toFixed(2)}</strong> aggregate points</p>
+            {range ? <p className="text-xs text-muted-foreground">With Focal score ranges: <strong className="font-medium text-foreground">{range.low}–{range.high}</strong></p> : null}
           </>
         ) : (
           <>
@@ -51,8 +51,7 @@ export function AtarSummary({ model, blanks, onTargetChange, onTryPath, goal, on
           {blanks.length > 0 && <Button size="sm" variant="ghost" onClick={() => onTryPath(new Map(blanks.map(({ row }) => [row.id, 35])))}>Set {blanks.length} blank {blanks.length === 1 ? "score" : "scores"} to 35</Button>}
         </div>
       </div>
-      <ConversionChart year={model.year} aggregate={estimate?.aggregate} atar={estimate?.atar} target={target} />
-      <div className="grid min-w-0 gap-2 @xl/atar:col-start-2 @xl/atar:row-start-1 @[54rem]/atar:col-start-3 @[54rem]/atar:border-l @[54rem]/atar:pl-5">
+      <div className="grid min-w-0 gap-2 border-t pt-4 @xl/atar:col-start-2 @xl/atar:row-start-1 @xl/atar:border-t-0 @xl/atar:pt-0 @[54rem]/atar:col-start-3 @[54rem]/atar:border-l @[54rem]/atar:pl-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Label htmlFor="atar-target" className="inline-flex items-center gap-1.5"><Target aria-hidden className="size-4 text-primary" />Target ATAR</Label>
           <AtarTargetInput key={String(target)} id="atar-target" target={target} onTargetChange={onTargetChange} />
@@ -78,14 +77,6 @@ export function AtarSummary({ model, blanks, onTargetChange, onTryPath, goal, on
           </>
         ) : (
           <div className="grid gap-1 text-sm text-muted-foreground">
-            {goal?.target === target ? <p>Goal set for {goal.deadline}</p> :
-              <div className="grid gap-2">
-                <Label htmlFor="atar-deadline">Goal deadline</Label>
-                <Input id="atar-deadline" type="date" value={goal?.deadline ?? deadline} readOnly={!!goal} onChange={(event) => setDeadline(event.target.value)} />
-                <Button size="sm" variant="outline" disabled={!(goal?.deadline ?? deadline)} onClick={() => onMakeGoal(target, goal?.deadline ?? deadline)}>
-                  {goal ? `Update goal from ${goal.target} to ${target}` : "Make this a goal"}
-                </Button>
-              </div>}
             {gap !== null && gap <= 0 ? (
               <p className="flex items-center gap-1 font-medium text-success"><Check className="size-4" />{gap === 0 ? "Target reached" : `${Math.abs(gap).toFixed(2)} above target`}</p>
             ) : gap !== null ? <p className="font-medium text-foreground">{gap.toFixed(2)} below target</p> : null}
@@ -100,9 +91,18 @@ export function AtarSummary({ model, blanks, onTargetChange, onTryPath, goal, on
                 </PopoverContent>
               </Popover>
             ) : null}
+            {goal?.target === target ? <p className="mt-2 text-xs">Goal set for {goal.deadline}</p> :
+              <div className="mt-2 grid gap-2">
+                <Label htmlFor="atar-deadline">Goal deadline</Label>
+                <Input id="atar-deadline" type="date" value={goal?.deadline ?? deadline} readOnly={!!goal} onChange={(event) => setDeadline(event.target.value)} />
+                <Button size="sm" variant="outline" disabled={!(goal?.deadline ?? deadline)} onClick={() => onMakeGoal(target, goal?.deadline ?? deadline)}>
+                  {goal ? `Update goal from ${goal.target} to ${target}` : "Make this a goal"}
+                </Button>
+              </div>}
           </div>
         )}
       </div>
+      <ConversionChart year={model.year} aggregate={estimate?.aggregate} atar={estimate?.atar} target={target} />
     </section>
   )
 }

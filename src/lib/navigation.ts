@@ -18,6 +18,9 @@ export const NAVIGATION_GROUPS: Array<{ label: string; items: NavigationItem[] }
     item("library", "Paper library", "Official VCAA papers, reports, and your progress"),
     item("sacs", "Assessments", "Plan, time, and log your SACs"),
   ] },
+  { label: "Together", items: [
+    item("friends", "Friends", "Study alongside friends and compare weekly time"),
+  ] },
   { label: "Tools", items: [
     item("timetable", "Timetable", "Your school class cycle"),
     item("stoplight", "Skills", "Rate each skill red, amber, or green"),
@@ -25,9 +28,6 @@ export const NAVIGATION_GROUPS: Array<{ label: string; items: NavigationItem[] }
     item("predictor", "Study score", "See where your raw and scaled scores are heading"),
     item("atar", "ATAR", "Combine your study scores into an ATAR estimate"),
     item("vcaa", "Benchmarks", "Check official grade distributions and jump into papers"),
-  ] },
-  { label: "Together", items: [
-    item("friends", "Friends", "Study alongside friends and compare weekly time"),
   ] },
 ]
 

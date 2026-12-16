@@ -342,7 +342,7 @@ export function AppSidebar({
         <SidebarMenu>
           {!IS_PREVIEW && <SidebarMenuItem>
             <SidebarMenuButton
-              render={<a href={import.meta.env.VITE_DESKTOP ? "https://focal.flandolf.me/#top" : "/#top"} target="_blank" rel="noopener noreferrer" />}
+              render={<a href={import.meta.env.VITE_DESKTOP ? "https://focalvce.vercel.app/#top" : "/#top"} target="_blank" rel="noopener noreferrer" />}
               tooltip="Focal website"
               className="h-9 gap-2.5 px-3"
             >

@@ -179,7 +179,7 @@ export function SettingsPage({ onSaveReviewPreferences, onTryTool, controlReques
 }
 
 // Desktop opens these in the system browser, so it needs the hosted site.
-const LEGAL_BASE = import.meta.env.VITE_DESKTOP ? "https://focal.flandolf.me" : ""
+const LEGAL_BASE = import.meta.env.VITE_DESKTOP ? "https://focalvce.vercel.app" : ""
 
 function Panel({ description, children }: { description: string; children?: ReactNode }) {
   return <div className="grid min-w-0 grid-cols-1 gap-8"><p className="-mt-4 max-w-[62ch] text-sm text-muted-foreground text-pretty">{description}</p>{children}</div>

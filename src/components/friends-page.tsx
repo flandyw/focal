@@ -50,7 +50,7 @@ type Group = { id: string; name: string; goal_minutes: number; owner_id: string;
 type Countdown = { user_id: string; title: string; starts: string }
 type GroupDraft = { id: string | null; name: string; hours: string; members: string[] }
 const CHEER_MESSAGES = ["Good luck!", "Keep going!", "Join me?", "Nice work!"]
-const INVITE_BASE = import.meta.env.VITE_DESKTOP ? "https://focal.flandolf.me" : location.origin
+const INVITE_BASE = import.meta.env.VITE_DESKTOP ? "https://focalvce.vercel.app" : location.origin
 type StudyStats = ReturnType<typeof activity>
 
 const PERIOD_LABEL: Record<Period, string> = { today: "Today", week: "7 days", month: "30 days", quarter: "12 weeks" }

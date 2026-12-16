@@ -72,8 +72,8 @@ function unauthorized(result: SyncResult) {
   return result.status === 401 || ["PGRST301", "PGRST303"].includes(result.error?.code ?? "")
 }
 
-// Both queues can wake each other. If even the new token failed, give the
-// server a breather before forcing another rotation in this workspace.
+// Both queues can wake each other. A rejected RPC after a successful refresh
+// warrants a pause, but only Auth can tell us the session has ended.
 let refreshAfter = 0
 
 /** Both outboxes retain their owner and their writes while Auth reconnects. */
@@ -89,7 +89,7 @@ export async function withSupabaseSession<T extends SyncResult>(
   const current = await accountSession(accountId, auth.getSession())
   if (current.access_token === session.access_token) {
     if (Date.now() < refreshAfter) {
-      window.dispatchEvent(new Event("focal:auth-required"))
+      window.dispatchEvent(new Event("focal:auth-reconnecting"))
       return result
     }
     await accountSession(accountId, auth.refreshSession())
@@ -98,7 +98,7 @@ export async function withSupabaseSession<T extends SyncResult>(
   const retry = await request()
   if (unauthorized(retry)) {
     refreshAfter = Date.now() + 15_000
-    window.dispatchEvent(new Event("focal:auth-required"))
+    window.dispatchEvent(new Event("focal:auth-reconnecting"))
   }
   return retry
 }

@@ -2,7 +2,7 @@ import "./settings-page.css"
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { useTheme } from "next-themes"
 import { toast } from "sonner"
-import { ArrowDown, ArrowUp, Bell, ChevronLeft, ChevronRight, Cloud, Compass, Download, ExternalLink, Eye, EyeOff, GraduationCap, LogOut, Plus, RefreshCw, RotateCcw, Trash2, Upload, X } from "lucide-react"
+import { ArrowDown, ArrowUp, Bell, ChevronLeft, ChevronRight, Cloud, Compass, Download, ExternalLink, Eye, EyeOff, GraduationCap, LogOut, Plus, RefreshCw, Trash2, Upload, X } from "lucide-react"
 import { recoveryCounts } from "../lib/recovery"
 import { sameStudySubject } from "../lib/studySubjects"
 import { COMMANDS, commandScore, SETTINGS_SECTIONS, type CommandId, type SettingsSectionId } from "../lib/settings-sections"
@@ -452,12 +452,12 @@ function DifficultySection({ attempts, difficulty, providers, onChange }: { atte
   const example = paper && getAttemptPerformance(paper, difficulty)
 
   return (
-    <Panel description="Rank the exam providers you use from hardest to easiest so scores on harder papers count for a little more. VCAA is the zero-adjustment baseline.">
+    <Panel description="Compare practice exam scores on a common scale. Rank providers from hardest to easiest; VCAA scores stay unchanged.">
       <Group>
-        <Row title={<Label htmlFor="difficulty-enabled">Adjust scores for paper difficulty</Label>} description="Turn off to use raw scores everywhere.">
+        <Row title={<Label htmlFor="difficulty-enabled">Adjust scores for paper difficulty</Label>} description={off ? "Calibration is off. Focal is using raw scores." : "Focal adds points for harder papers and subtracts them for easier ones."}>
           <Switch id="difficulty-enabled" checked={difficulty.enabled} onCheckedChange={(enabled) => set({ enabled })} />
         </Row>
-        <Row title="Strength" description="Points per rank away from VCAA, capped at ±8.">
+        <Row title="Adjustment strength" description="Percentage points per place above or below VCAA, up to 8 points.">
           <Segmented label="Adjustment strength" disabled={off} value={difficulty.strength} options={Object.entries(STRENGTHS).map(([id, [label, points]]) => [id as ExamDifficultySettings["strength"], `${label} · ${points}`])} onChange={(strength) => set({ strength })} />
         </Row>
       </Group>
@@ -468,19 +468,21 @@ function DifficultySection({ attempts, difficulty, providers, onChange }: { atte
         </Row>
       </Group>}
 
-      <Group title="Provider ranking" description="Hardest at the top." action={
-        <div className="flex flex-wrap gap-1">
-          <Button size="sm" variant="ghost" disabled={off || order.join("|") === DEFAULT_PROVIDER_DIFFICULTY.join("|")} onClick={() => set({ providerOrder: [...DEFAULT_PROVIDER_DIFFICULTY] })}><RotateCcw />Broad</Button>
-          <Button size="sm" variant="ghost" disabled={off || order.join("|") === MATHEMATICS_PROVIDER_DIFFICULTY.join("|")} onClick={() => set({ providerOrder: [...MATHEMATICS_PROVIDER_DIFFICULTY] })}>Maths</Button>
+      <Group title="Provider ranking" description="Hardest first." action={
+        <div role="group" aria-label="Ranking presets" className="flex flex-wrap gap-1">
+          <Button size="sm" variant="outline" disabled={off || order.join("|") === DEFAULT_PROVIDER_DIFFICULTY.join("|")} onClick={() => set({ providerOrder: [...DEFAULT_PROVIDER_DIFFICULTY] })}>General preset</Button>
+          <Button size="sm" variant="outline" disabled={off || order.join("|") === MATHEMATICS_PROVIDER_DIFFICULTY.join("|")} onClick={() => set({ providerOrder: [...MATHEMATICS_PROVIDER_DIFFICULTY] })}>Maths preset</Button>
         </div>
       }>
         {order.map((name, index) => {
           const adjustment = Math.max(-8, Math.min(8, (baseline - index) * STRENGTHS[difficulty.strength][1]))
           return (
-            <div key={name} className={`flex flex-wrap items-center gap-2 py-1.5 pr-2 pl-4 ${name === "VCAA" ? "bg-muted/50" : ""}`}>
-              <span className="w-5 text-sm tabular-nums text-muted-foreground">{index + 1}</span>
-              <span className="min-w-0 flex-1 text-sm font-medium wrap-anywhere max-sm:basis-1/2" title={name}>{name}</span>
-              <span className={`w-16 text-right text-xs tabular-nums ${adjustment > 0 ? "text-primary" : "text-muted-foreground"}`}>{adjustment === 0 ? "baseline" : `${adjustment > 0 ? "+" : ""}${adjustment} pts`}</span>
+            <div key={name} className={`flex flex-wrap items-center gap-1.5 py-1.5 pr-2 pl-3 sm:gap-2 sm:pl-4 ${name === "VCAA" ? "bg-muted" : ""}`}>
+              <span className="w-5 shrink-0 text-sm tabular-nums text-muted-foreground">{index + 1}</span>
+              <span className="min-w-0 flex-1 basis-24 wrap-anywhere text-sm font-medium" title={name}>{name}</span>
+              {name === "VCAA" ? <Badge variant="secondary" className="shrink-0">Baseline</Badge> : (
+                <span className={`w-14 shrink-0 text-right text-xs tabular-nums ${!off && adjustment > 0 ? "text-primary" : "text-muted-foreground"}`}>{off ? "—" : `${adjustment > 0 ? "+" : ""}${adjustment} pts`}</span>
+              )}
               <Button variant="ghost" size="icon-sm" aria-label={`Move ${name} up`} disabled={off || index === 0} onClick={() => set({ providerOrder: swap(order, index, index - 1) })}><ArrowUp /></Button>
               <Button variant="ghost" size="icon-sm" aria-label={`Move ${name} down`} disabled={off || index === order.length - 1} onClick={() => set({ providerOrder: swap(order, index, index + 1) })}><ArrowDown /></Button>
               <Button variant="ghost" size="icon-sm" aria-label={`Remove ${name}`} disabled={off || name === "VCAA"} onClick={() => { set({ providerOrder: order.filter((item) => item !== name) }); toast(`${name} removed`, { duration: 8000, action: { label: "Undo", onClick: () => set({ providerOrder: order }) } }) }}><Trash2 /></Button>
@@ -497,7 +499,7 @@ function DifficultySection({ attempts, difficulty, providers, onChange }: { atte
           set({ providerOrder })
           setProvider("")
         }}>
-          <Input autoComplete="off" list="known-exam-providers" value={provider} onChange={(event) => setProvider(event.target.value)} placeholder="Add a school or exam provider" aria-label="Exam provider name" disabled={off} />
+          <Input className="min-w-0" autoComplete="off" list="known-exam-providers" value={provider} onChange={(event) => setProvider(event.target.value)} placeholder="School or exam provider" aria-label="Exam provider name" disabled={off} />
           <datalist id="known-exam-providers">{providers.filter((item) => !order.some((name) => name.toLowerCase() === item.toLowerCase())).map((item) => <option key={item} value={item} />)}</datalist>
           <Button type="submit" variant="outline" disabled={off || !provider.trim()}><Plus />Add</Button>
         </form>

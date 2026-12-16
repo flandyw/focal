@@ -22,6 +22,7 @@ export function AtarWidgetCard({ saved, onLoad }: {
   const ordered = saved.toSorted((first, second) => second.savedAt.localeCompare(first.savedAt))
   const scenario = saved.find((item) => item.id === atar?.scenarioId)
   const pinMissing = !["latest", "live"].includes(settings.source) && !saved.some((item) => item.id === settings.source)
+  const source = pinMissing ? "latest" : settings.source
   const sourceLabel = (value: string) => value === "latest" ? "Newest saved scenario" : value === "live" ? "Live Focal estimate"
     : ((item) => item ? `Pinned: ${item.name ? `${item.name} · ` : ""}ATAR ${item.atarLabel} · ${new Date(item.savedAt).toLocaleDateString("en-AU", { day: "numeric", month: "short" })}` : "Pinned scenario (deleted)")(saved.find((item) => item.id === value))
   const toggles: { key: keyof Omit<WidgetAtarSettings, "source">; label: string }[] = [
@@ -83,8 +84,8 @@ export function AtarWidgetCard({ saved, onLoad }: {
         <div className="grid gap-5">
         <div className="grid gap-2">
           <Label htmlFor="atar-widget-source">Shows</Label>
-          <Select value={settings.source} onValueChange={(value) => { if (value) setWidgetAtarSettings({ source: value }) }}>
-            <SelectTrigger id="atar-widget-source" className="w-full"><SelectValue>{sourceLabel(settings.source)}</SelectValue></SelectTrigger>
+          <Select value={source} onValueChange={(value) => { if (value) setWidgetAtarSettings({ source: value }) }}>
+            <SelectTrigger id="atar-widget-source" className="w-full"><SelectValue>{sourceLabel(source)}</SelectValue></SelectTrigger>
             <SelectContent>
               <SelectItem value="latest">Newest saved scenario</SelectItem>
               <SelectItem value="live">Live Focal estimate</SelectItem>
@@ -92,7 +93,7 @@ export function AtarWidgetCard({ saved, onLoad }: {
             </SelectContent>
           </Select>
           <p className="text-xs text-muted-foreground">
-            {pinMissing ? "The pinned scenario was deleted, so the widget shows the newest one."
+            {pinMissing ? "The pinned scenario is unavailable. The widget uses the newest saved scenario or your live estimate if none are saved."
               : settings.source === "live" ? "Your subjects, each on its Focal estimate from practice results. No saving needed."
               : "Saving a scenario on this page updates the widget. Pin one to keep it fixed."}
           </p>

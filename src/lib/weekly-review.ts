@@ -83,5 +83,6 @@ export function buildWeeklyReview(data: AppData, sessions: CanonicalStudySession
     const created = Date.parse(mistake.createdAt)
     return created >= windowStart && created < windowEnd
   })
-  return { first, last: days[6], hasData, planned, completed, taskCount: tasks.length, done, papers: attempts.length, reviews, recalled, repeated, improved, neglected, suggestions }
+  const daily = plans.map((plan) => ({ date: plan.date, planned: plan.plannedMinutes + plan.completedMinutes, completed: plan.completedMinutes }))
+  return { first, last: days[6], hasData, planned, completed, daily, taskCount: tasks.length, done, papers: attempts.length, reviews, recalled, repeated, improved, neglected, suggestions }
 }

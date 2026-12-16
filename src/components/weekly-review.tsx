@@ -69,7 +69,7 @@ function DayByDay({ daily, today }: { daily: { date: string; planned: number; co
   const weekday = (date: string, weekday: "short" | "long") => new Date(`${date}T00:00:00`).toLocaleDateString("en-AU", { weekday })
   return <div>
     <h3 className="text-sm font-medium">Day by day</h3>
-    <ol className="mt-2 grid max-w-xl grid-cols-7 gap-1.5 sm:gap-2">{daily.map((day) => <li key={day.date} className="grid min-w-0 gap-1 text-center">
+    <ol className="mt-2 grid max-w-xl grid-cols-7 gap-1.5 sm:gap-2">{daily.map((day) => <li key={day.date} className="grid min-w-0 content-start gap-1 text-center">
       <span aria-hidden className={cn("relative flex h-16 items-end overflow-hidden rounded-md bg-muted", day.date === today && "ring-2 ring-primary/40")}>
         <span className="absolute inset-x-0 bottom-0 bg-primary/20" style={{ height: `${(day.planned / scale) * 100}%` }} />
         <span className="relative w-full bg-primary" style={{ height: `${(day.completed / scale) * 100}%` }} />

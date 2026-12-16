@@ -6,8 +6,6 @@ import type { TooltipValueType } from "recharts"
 
 import { cn } from "../../lib/utils"
 
-// Format: { THEME_NAME: CSS_SELECTOR }
-const THEMES = { light: "", dark: ".dark" } as const
 
 const INITIAL_DIMENSION = { width: 320, height: 200 } as const
 type TooltipNameType = number | string
@@ -19,7 +17,7 @@ export type ChartConfig = Record<
     icon?: React.ComponentType
   } & (
     | { color?: string; theme?: never }
-    | { color?: never; theme: Record<keyof typeof THEMES, string> }
+    | { color?: never; theme: { light: string; dark: string } }
   )
 >
 
@@ -68,8 +66,8 @@ function ChartContainer({
           className
         )}
         {...props}
+        style={{ ...chartColors(config), ...props.style }}
       >
-        <ChartStyle id={chartId} config={config} />
         <RechartsPrimitive.ResponsiveContainer
           initialDimension={initialDimension}
           // Sidebar and window resizes fire per frame; re-laying every chart on each one is what janks.
@@ -82,37 +80,12 @@ function ChartContainer({
   )
 }
 
-const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {
-  const colorConfig = Object.entries(config).filter(
-    ([, config]) => config.theme ?? config.color
-  )
-
-  if (!colorConfig.length) {
-    return null
-  }
-
-  return (
-    <style
-      dangerouslySetInnerHTML={{
-        __html: Object.entries(THEMES)
-          .map(
-            ([theme, prefix]) => `
-${prefix} [data-chart=${id}] {
-${colorConfig
-  .map(([key, itemConfig]) => {
-    const color =
-      itemConfig.theme?.[theme as keyof typeof itemConfig.theme] ??
-      itemConfig.color
-    return color ? `  --color-${key}: ${color};` : null
-  })
-  .join("\n")}
-}
-`
-          )
-          .join("\n"),
-      }}
-    />
-  )
+// Inline custom properties, not a <style> tag: the desktop CSP (Tauri adds nonces) ignores 'unsafe-inline' and blocks injected style elements.
+function chartColors(config: ChartConfig) {
+  return Object.fromEntries(Object.entries(config).flatMap(([key, item]) => {
+    const color = item.theme ? `light-dark(${item.theme.light}, ${item.theme.dark})` : item.color
+    return color ? [[`--color-${key}`, color]] : []
+  })) as React.CSSProperties
 }
 
 const ChartTooltip = RechartsPrimitive.Tooltip

@@ -1375,6 +1375,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
                 comparisonYear={comparisonYear}
                 onComparisonYearChange={setComparisonYear}
                 timetable={pageTimetable}
+                storageUserId={sync.user?.id}
                 onLogExam={openNewExam}
                 onLogMistakeForLatest={logMistakeForLatest}
                 onOpenMistakes={() => openMistakeQueue(selectedSubject)}

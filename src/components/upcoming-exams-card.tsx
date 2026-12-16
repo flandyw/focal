@@ -2,6 +2,7 @@ import { toast } from "sonner"
 import { downloadExamFile } from "../lib/host"
 import { useMemo, useRef, useState } from "react"
 import { ArrowRight, CalendarDays, CheckCircle2, Download, Plus } from "lucide-react"
+import { ExamDayChecklist } from "./exam-day-checklist"
 import { Badge } from "./ui/badge"
 import { Button } from "./ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card"
@@ -36,11 +37,13 @@ export function UpcomingExamsCard({
   trackedIds,
   onOpenPicker,
   sourceUrl,
+  storageUserId,
 }: {
   entries: TimetableEntry[]
   trackedIds: string[]
   onOpenPicker: () => void
   sourceUrl: string
+  storageUserId?: string
 }) {
   const now = useTickingNow()
   const trackedSet = useMemo(() => new Set(trackedIds), [trackedIds])
@@ -111,7 +114,7 @@ export function UpcomingExamsCard({
         ) : (
           <ul className="flex flex-col divide-y rounded-lg border" role="list">
             {upcoming.slice(0, MAX_VISIBLE).map((entry) => (
-              <UpcomingRow key={entry.id} entry={entry} now={now} />
+              <UpcomingRow key={entry.id} entry={entry} now={now} storageUserId={storageUserId} />
             ))}
           </ul>
         )}
@@ -161,12 +164,12 @@ function AllCompleteState({ past }: { past: TimetableEntry[] }) {
   )
 }
 
-function UpcomingRow({ entry, now }: { entry: TimetableEntry; now: Date }) {
+function UpcomingRow({ entry, now, storageUserId }: { entry: TimetableEntry; now: Date; storageUserId?: string }) {
   const days = daysUntil(entry, now)
   const isRange = entry.dateEnd !== null
   return (
-    <li className="flex items-center gap-3 px-4 py-3">
-      <div className="min-w-0 flex-1 space-y-0.5">
+    <li className="flex flex-wrap items-center gap-2 px-4 py-3">
+      <div className="min-w-0 grow basis-36 space-y-0.5">
         <p className="truncate text-sm font-medium" title={formatExamLabel(entry)}>{formatExamLabel(entry)}</p>
         <p className="text-xs text-muted-foreground tabular-nums">
           {formatExamDate(entry)}
@@ -177,6 +180,7 @@ function UpcomingRow({ entry, now }: { entry: TimetableEntry; now: Date }) {
         <span aria-hidden>{isRange ? days <= 0 ? "Window open" : `Opens in ${days}d` : days === 0 ? "Today" : days === 1 ? "Tomorrow" : `In ${days}d`}</span>
         <span className="sr-only">{isRange ? days <= 0 ? "Window open now" : `Window opens in ${days} day${days === 1 ? "" : "s"}` : days === 0 ? "Today" : days === 1 ? "Tomorrow" : `In ${days} days`}</span>
       </Badge>
+      <ExamDayChecklist key={storageUserId ?? "guest"} entry={entry} storageUserId={storageUserId} />
     </li>
   )
 }

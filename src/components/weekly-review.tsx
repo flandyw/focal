@@ -1,4 +1,4 @@
-import { formatStudyMinutes as duration } from "../lib/utils"
+import { cn, formatStudyMinutes as duration } from "../lib/utils"
 import { useMemo, useState } from "react"
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react"
 import type { AppData } from "../lib/exam-data"
@@ -46,6 +46,7 @@ export function WeeklyReview({ data, sessions, onPlan }: { data: AppData; sessio
         {review.papers > 0 && <><strong>{review.papers} {review.papers === 1 ? "paper" : "papers"}</strong> logged{delta(review.papers, previous.papers)}. </>}
         {review.reviews > 0 && <><strong>{review.recalled} of {review.reviews} reviews</strong> recalled without help{delta(review.recalled, previous.recalled)}.</>}
       </p>
+      <DayByDay daily={review.daily} today={localDate(now)} />
       <p className="text-xs text-muted-foreground">Totals use your current schedule and exclude moved or deleted plans.</p>
       <div className="grid gap-5 empty:hidden md:grid-cols-3">
         {review.repeated.length > 0 && <div><h3 className="text-sm font-medium">Recurring mistakes</h3>
@@ -60,6 +61,25 @@ export function WeeklyReview({ data, sessions, onPlan }: { data: AppData; sessio
     {review.suggestions.length > 0 && <WeeklyPlan key={`${first}:${review.suggestions.map((task) => task.sourceId).join()}`} suggestions={review.suggestions} onPlan={onPlan} />}
     </div>
   </details>
+}
+
+function DayByDay({ daily, today }: { daily: { date: string; planned: number; completed: number }[]; today: string }) {
+  const scale = Math.max(1, ...daily.map((day) => day.planned))
+  const best = daily.reduce((top, day) => day.completed > top.completed ? day : top)
+  const weekday = (date: string, weekday: "short" | "long") => new Date(`${date}T00:00:00`).toLocaleDateString("en-AU", { weekday })
+  return <div>
+    <h3 className="text-sm font-medium">Day by day</h3>
+    <ol className="mt-2 grid max-w-xl grid-cols-7 gap-1.5 sm:gap-2">{daily.map((day) => <li key={day.date} className="grid min-w-0 gap-1 text-center">
+      <span aria-hidden className={cn("relative flex h-16 items-end overflow-hidden rounded-md bg-muted", day.date === today && "ring-2 ring-primary/40")}>
+        <span className="absolute inset-x-0 bottom-0 bg-primary/20" style={{ height: `${(day.planned / scale) * 100}%` }} />
+        <span className="relative w-full bg-primary" style={{ height: `${(day.completed / scale) * 100}%` }} />
+      </span>
+      <span aria-hidden className={cn("text-xs", day.date === today ? "font-semibold" : "text-muted-foreground")}>{weekday(day.date, "short")}</span>
+      <span aria-hidden className="truncate text-[11px] tabular-nums">{day.completed ? duration(day.completed) : day.date > today ? "" : "—"}</span>
+      <span className="sr-only">{weekday(day.date, "long")}{day.date === today ? " (today)" : ""}: {duration(day.completed)} completed{day.planned > day.completed ? ` of ${duration(day.planned)} scheduled` : ""}</span>
+    </li>)}</ol>
+    <p className="mt-2 text-xs text-muted-foreground">{best.completed ? `Most study on ${weekday(best.date, "long")} · ${duration(best.completed)}. ` : ""}Solid bars are completed; lighter bars include time still scheduled.</p>
+  </div>
 }
 
 function WeeklyPlan({ suggestions, onPlan }: { suggestions: TaskDraft[]; onPlan: (tasks: TaskDraft[]) => void }) {

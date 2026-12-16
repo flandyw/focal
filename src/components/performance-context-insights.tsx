@@ -12,20 +12,17 @@ type PerformanceContextInsightsProps = {
 
 export function PerformanceContextInsights({ attempts, sacRecords }: PerformanceContextInsightsProps) {
   const analysis = useMemo(() => buildPerformanceContextAnalysis(attempts, sacRecords), [attempts, sacRecords])
-  const coverage = analysis.completedAssessments
-    ? Math.round((analysis.recordedAssessments / analysis.completedAssessments) * 100)
-    : 0
   const strongestPositive = analysis.insights.find((insight) => insight.favourableChange > 0)
 
   return (
     <Card className="min-w-0">
       <CardHeader>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0 space-y-1">
             <CardTitle>Conditions and headspace</CardTitle>
-            <CardDescription>Links sleep and mental-state check-ins with results relative to your usual mark for that subject and assessment type.</CardDescription>
+            <CardDescription>See how sleep and how you felt relate to your marks, compared with your usual results for the same subject and assessment type.</CardDescription>
           </div>
-          <Badge variant="outline">{analysis.recordedAssessments}/{analysis.completedAssessments} recorded · {coverage}%</Badge>
+          <Badge variant="secondary">{analysis.recordedAssessments} of {analysis.completedAssessments} results with check-ins</Badge>
         </div>
       </CardHeader>
       <CardContent className="grid gap-4">
@@ -44,14 +41,15 @@ export function PerformanceContextInsights({ attempts, sacRecords }: Performance
             </div>
             <div className="rounded-lg bg-muted/50 px-4 py-3 text-sm">
               {strongestPositive
-                ? <><span className="font-medium">Best current lever:</span> {strongestPositive.action}</>
-                : <>No positive condition pattern is reliable yet. Keep recording varied results to make the comparison useful.</>}
+                ? <><span className="font-medium">Something to try:</span> {strongestPositive.action}</>
+                : <>No higher-mark pattern yet. Keep adding check-ins to your results.</>}
             </div>
-            <p className="text-xs text-muted-foreground">These are personal correlations, not proof of cause. Signals require at least three results with different ratings and become more useful as coverage grows.</p>
+            <p className="text-xs text-muted-foreground">These patterns don’t show what caused your marks to change.</p>
           </>
         ) : (
-          <div className="rounded-lg border bg-muted/30 px-4 py-8 text-center text-sm text-muted-foreground">
-            Record a factor across at least three completed assessments with different ratings to reveal personal performance patterns.
+          <div className="space-y-1 rounded-lg border border-border bg-muted/30 p-4 text-sm">
+            <p className="font-medium">Not enough check-ins yet</p>
+            <p className="text-muted-foreground">When logging an exam or SAC result, fill in the same field (such as sleep or focus) for at least three results. The values can’t all be the same.</p>
           </div>
         )}
       </CardContent>

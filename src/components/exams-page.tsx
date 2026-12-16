@@ -576,8 +576,11 @@ function PracticeInsights({ data, references, nextAction, onOpenMistakes, onEdit
   const panels = {
     signals: <ImprovementSignals data={data} />,
     outcomes: <>
-      {!hasQuestions && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-4 text-sm">
-        <p>Tag a question on {latest.subject} · {latest.paper} to see which topics cost you marks.</p>
+      {!hasQuestions && <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4 text-sm">
+        <div className="min-w-0 flex-[1_1_16rem] space-y-1">
+          <p className="font-medium">Find which topics cost you marks</p>
+          <p className="text-muted-foreground">Add question marks and topic tags to your latest paper: {latest.subject} · {latest.paper}.</p>
+        </div>
         <Button size="sm" variant="outline" onClick={() => onEditExam(latest)}>Tag questions</Button>
       </div>}
       <CoverageSummary data={data} />
@@ -595,7 +598,7 @@ function PracticeInsights({ data, references, nextAction, onOpenMistakes, onEdit
   }
   return <div className="grid min-w-0 gap-5">
     <div className="flex flex-wrap items-start justify-between gap-2">
-      {due ? <Button onClick={onOpenMistakes}>Review {due} due</Button> : <div className="min-w-0 flex-1"><NextActionNotice action={nextAction} /></div>}
+      {due ? <Button onClick={onOpenMistakes}>Review {due} due {due === 1 ? "mistake" : "mistakes"}</Button> : <div className="min-w-0 flex-1"><NextActionNotice action={nextAction} /></div>}
       <ArrangePanels group="practice" />
     </div>
     <div className="grid min-w-0 gap-5 xl:grid-cols-2">
@@ -704,7 +707,7 @@ export function ExamsPage(props: ExamsPageProps) {
       <AIOverview area="exams" subject={scopedSubject} fingerprint={String(data.attempts.length)} />
 
       <Tabs value={section} onValueChange={(value) => setSection(value as "overview" | "insights")}>
-        <TabsList aria-label="Exam sections">
+        <TabsList aria-label="Exam sections" className="max-sm:w-full max-sm:[&>button]:flex-1">
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="insights">Insights</TabsTrigger>
         </TabsList>

@@ -510,6 +510,19 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  </div>
  </PageHeader>
  </motion.div>
+ {/* Subject filter chips */}
+ {!subject && allSubjectIds.length > 0 && (
+ <motion.div variants={staggerItem}>
+ <SubjectFilterChips
+ subjectIds={allSubjectIds}
+ activeIds={activeSet}
+ selectionState={selectionState}
+ onToggle={handleToggleSubject}
+ onSelectAll={() => setSelectedSubjects(null)}
+ reduceMotion={reduceMotion}
+ />
+ </motion.div>
+ )}
  {hasStudy && <motion.div variants={staggerItem}>
  <KpiStrip
  totalMinutes={filteredTotalMinutes}
@@ -524,20 +537,6 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  filterActive={isFilterActive}
  />
  </motion.div>}
-
- {/* Subject filter chips */}
- {!subject && allSubjectIds.length > 0 && (
- <motion.div variants={staggerItem}>
- <SubjectFilterChips
- subjectIds={allSubjectIds}
- activeIds={activeSet}
- selectionState={selectionState}
- onToggle={handleToggleSubject}
- onSelectAll={() => setSelectedSubjects(null)}
- reduceMotion={reduceMotion}
- />
- </motion.div>
- )}
 
  <div className="grid min-w-0 gap-4">
  {!firstUse && !completedSubject && weeklyReview}
@@ -716,16 +715,15 @@ function SubjectFilterChips({
  reduceMotion: boolean
 }) {
  return (
- <div className="w-full overflow-x-auto whitespace-nowrap">
- <div className="flex items-center gap-1.5 py-1" role="group" aria-label="Filter by subject">
+ <div role="group" aria-label="Filter by subject" className="flex flex-wrap items-center gap-1.5">
+ <span aria-hidden className="w-full text-xs font-medium text-muted-foreground sm:mr-1 sm:w-auto">Filter by subject</span>
  <FilterChip
  onClick={onSelectAll}
  active={selectionState ==="all"}
  reduceMotion={reduceMotion}
  >
- All
+ All subjects
  </FilterChip>
- <div aria-hidden className="mx-0.5 h-4 w-px shrink-0 bg-border/60" />
  {subjectIds.map((sid) => {
  const subject = getSubjectById(sid)
  const color = getSubjectColor(sid)
@@ -742,8 +740,6 @@ function SubjectFilterChips({
  </FilterChip>
  )
  })}
- </div>
- 
  </div>
  )
 }
@@ -774,16 +770,16 @@ function FilterChip({
  : { duration: MOTION_DURATION.fast, ease: MOTION_EASE }
  }
  className={cn(
-"inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-xs border px-2.5 py-1 text-xs font-medium transition-colors pointer-fine:min-h-0",
+"inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-xs border px-2.5 py-1 text-left text-xs font-medium wrap-anywhere transition-colors pointer-fine:min-h-0",
  active
- ?"border-primary/30 bg-primary/5 text-primary"
- :"border-border/60 bg-background/30 text-muted-foreground hover:text-foreground",
+ ?"border-primary/45 bg-primary/10 text-primary"
+ :"border-border bg-background text-muted-foreground hover:text-foreground",
  )}
  >
  {color ? (
  <span
  aria-hidden
- className="h-2 w-2 rounded-full"
+ className="size-2 shrink-0 rounded-full"
  style={{ backgroundColor: color, opacity: active ? 1 : 0.35 }}
  />
  ) : null}

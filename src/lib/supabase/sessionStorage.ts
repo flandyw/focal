@@ -1,20 +1,30 @@
 import { isTauri } from "@tauri-apps/api/core"
 import type { SupportedStorage } from "@supabase/supabase-js"
 import { CHATGPT_ENDPOINT } from "../host"
-import {
-  hydratePreferences,
-  persistPreference,
-  removePreference,
-} from "../storage/preferences"
+import { readPreference, persistPreference, removePreference } from "../storage/preferences"
 
 const ENCRYPTED_PREFIX = "encrypted:v1:"
 
 async function protectSession(operation: "encrypt" | "decrypt", value: string): Promise<string> {
-  const response = await fetch(`${CHATGPT_ENDPOINT}/supabase-session`, {
+  const signal = AbortSignal.timeout(10_000)
+  const request = () => fetch(`${CHATGPT_ENDPOINT}/supabase-session`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ operation, value }),
+    signal,
   })
+  // The native shell spawns the sidecar before its HTTP listener is ready.
+  // Retry connection failures only, never an answer from the credential store.
+  let response: Response
+  for (let attempt = 0; ; attempt++) {
+    try {
+      response = await request()
+      break
+    } catch (error) {
+      if (signal.aborted || !(error instanceof TypeError) || attempt >= 4) throw error
+      await new Promise((resolve) => setTimeout(resolve, 100 * 2 ** attempt))
+    }
+  }
   if (!response.ok) throw new Error("Account session storage is unavailable. Unlock your OS credential store and try again.")
   const result: unknown = await response.json()
   if (!result || typeof result !== "object" || !("value" in result) || typeof result.value !== "string") throw new Error("Invalid account session storage response.")
@@ -38,13 +48,7 @@ function createSessionStorage(credentialKey: string): SupportedStorage {
         if (!isTauri()) return localStorage.getItem(key)
         if (cachedValues.has(key)) return cachedValues.get(key)!
         const storedKey = preferenceKey(key)
-        const legacy = localStorage.getItem(key)
-        const stored = await hydratePreferences([{
-          key: storedKey,
-          legacyValue: null,
-          syncable: false,
-        }])
-        const value = stored.get(storedKey) ?? legacy
+        const value = await readPreference(storedKey) ?? localStorage.getItem(key)
         let cachedValue: string | null
         if (value?.startsWith(ENCRYPTED_PREFIX)) {
           cachedValue = await protectSession("decrypt", value.slice(ENCRYPTED_PREFIX.length))

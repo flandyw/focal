@@ -1,5 +1,5 @@
 import { workspaceKey } from "../lib/workspace"
-import { useEffect, useMemo, useState, type FormEvent } from "react"
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import { CalendarClock, CircleCheck, Clock3, MoreHorizontal, Pencil, Play, Plus, Trash2 } from "lucide-react"
 import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from "recharts"
 import { NativeSelect, NativeSelectOption } from "./ui/native-select"
@@ -229,9 +229,19 @@ export function SacPage({ openTimerRequest = 0, scopedSubject, records, subjects
   const [editing, setEditing] = useState<SacRecord | null>(null)
   const [timerRecord, setTimerRecord] = useState<SacRecord | null>(null)
   const [statusFilter, setStatusFilter] = useState("all")
+  const [search, setSearch] = useState("")
+  const searchInput = useRef<HTMLInputElement>(null)
+  const query = search.trim().toLowerCase()
   const today = localDate(useTickingNow())
-  const visibleRecords = useMemo(() => (statusFilter === "all" ? records : records.filter((record) => sacStatus(record, today) === statusFilter))
-    .toSorted((a, b) => sacDay(b.scheduledAt).localeCompare(sacDay(a.scheduledAt))), [records, statusFilter, today])
+  const visibleRecords = useMemo(() => {
+    const terms = query ? query.split(/\s+/) : []
+    return records.filter((record) => {
+      if (statusFilter !== "all" && sacStatus(record, today) !== statusFilter) return false
+      if (!terms.length) return true
+      const fields = [record.title, record.subject, record.sacNumber && `SAC ${record.sacNumber}`, record.areaOfStudy].join(" ").toLowerCase()
+      return terms.every((term) => fields.includes(term))
+    }).toSorted((a, b) => sacDay(b.scheduledAt).localeCompare(sacDay(a.scheduledAt)))
+  }, [records, statusFilter, query, today])
   const upcoming = useMemo(() => getUpcomingSacs(records, today), [records, today])
   const awaiting = useMemo(() => records.filter((record) => !isCompletedSac(record) && sacDay(record.scheduledAt) < today).toSorted((a, b) => sacDay(b.scheduledAt).localeCompare(sacDay(a.scheduledAt))), [records, today])
   const subjectStats = useMemo(() => buildSacSubjectStats(records, today), [records, today])
@@ -293,7 +303,11 @@ export function SacPage({ openTimerRequest = 0, scopedSubject, records, subjects
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                   <h2 id="all-sacs-title" className="text-lg font-semibold">All SACs</h2>
-                  <p className="text-sm text-muted-foreground" role="status">{statusFilter === "all" ? "Upcoming plans and completed results in one place." : `Showing ${visibleRecords.length} of ${records.length} SACs.`}</p>
+                  <p className="text-sm text-muted-foreground" role="status">{statusFilter === "all" && !query ? "Upcoming plans and completed results in one place." : `Showing ${visibleRecords.length} of ${records.length} SACs.`}</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Label htmlFor="sac-search">Search SACs</Label>
+                  <Input id="sac-search" ref={searchInput} type="search" className="w-44" value={search} onChange={(event) => setSearch(event.target.value)} />
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <Label htmlFor="sac-status-filter">Filter by status</Label>
@@ -334,8 +348,9 @@ export function SacPage({ openTimerRequest = 0, scopedSubject, records, subjects
                   })}</TableBody>
                 </Table>
               </div> : <div className="grid justify-items-center gap-3 rounded-lg border px-4 py-8">
-                <p className="text-sm text-muted-foreground">No SACs with this status.</p>
-                <Button variant="outline" size="sm" onClick={() => setStatusFilter("all")}>Show all SACs</Button>
+                <p className="text-sm text-muted-foreground">{query ? "No SACs match your search." : "No SACs with this status."}</p>
+                {query ? <Button variant="outline" size="sm" onClick={() => { setSearch(""); searchInput.current?.focus() }}>Clear search</Button>
+                  : <Button variant="outline" size="sm" onClick={() => setStatusFilter("all")}>Show all SACs</Button>}
               </div>}
             </section>
           </> : <Empty className="min-h-[24rem] border"><EmptyHeader><EmptyMedia variant="icon"><CalendarClock /></EmptyMedia><EmptyTitle>{scopedSubject ? `No ${scopedSubject} SACs yet` : "Track your first SAC"}</EmptyTitle><EmptyDescription>Plan an assessment to see it on your calendar, or log a result to track your marks. Use the timer for a practice run.</EmptyDescription></EmptyHeader><EmptyContent><div className="flex flex-wrap justify-center gap-2">{!activeTimer && <Button variant="outline" onClick={() => startTimer()}><Clock3 />Start timer</Button>}<Button onClick={() => setSheetOpen(true)}><Plus />Add SAC</Button></div></EmptyContent></Empty>}

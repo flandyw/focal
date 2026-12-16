@@ -1,12 +1,13 @@
 import { useState } from "react"
-import { computeSacStats } from "../lib/sac"
+import { computeSacStats, getUpcomingSacs } from "../lib/sac"
+import { localDate } from "../lib/local-date"
 import { interpolateScaledScore, normaliseScalingStudyName, type ScalingReference } from "../lib/scaling"
 import type { ResourceStatus } from "../hooks/use-reference-data"
 import { subjectCompletionYear, subjectStudyScore } from "../lib/subject-completion"
 import { CompletedSubjects, CompletionDialog, type CompletionAction, type SubjectManager } from "./subject-completion"
 import { SacResultsChart, ScalingChart } from "./completed-subject-charts"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs"
-import { parseISO } from "date-fns"
+import { differenceInCalendarDays, parseISO } from "date-fns"
 import { ArrowRight, ChartLine, CircleCheck, FileText, GraduationCap, ListChecks, Target, Pencil, Plus, RotateCcw, Settings2 } from "lucide-react"
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import { Button } from "./ui/button"
@@ -31,7 +32,7 @@ function completionReport(subject: string, year: number, references: ScalingRefe
     report.points.every((point) => Number.isFinite(point?.rawScore) && Number.isFinite(point?.scaledScore)))
 }
 
-export function SubjectOverview({ subjects, manager, showCompleted, onShowCompleted, onManage, onChoose, subject, data, scalingReferences, scalingStatus, now, dueMistakes, onNavigate, onOpenSkills, onReview, onOpenAttempt, onLogExam }: {
+export function SubjectOverview({ subjects, manager, showCompleted, onShowCompleted, onManage, onChoose, subject, data, scalingReferences, scalingStatus, now, dueMistakes, onNavigate, onOpenSkills, onReview, onOpenAttempt, onOpenSac, onLogExam }: {
   subjects: string[]
   scalingReferences: ScalingReference[]
   scalingStatus: ResourceStatus
@@ -48,6 +49,7 @@ export function SubjectOverview({ subjects, manager, showCompleted, onShowComple
   onOpenSkills: (subject: string, filter?: "red" | "recheck" | "unrated") => void
   onReview: () => void
   onOpenAttempt: (id: string) => void
+  onOpenSac: (id: string) => void
   onLogExam: () => void
 }) {
   const [action, setAction] = useState<CompletionAction | null>(null)
@@ -82,6 +84,7 @@ export function SubjectOverview({ subjects, manager, showCompleted, onShowComple
 
   const dialog = action && <CompletionDialog manager={manager} action={action} onClose={() => setAction(null)} />
   const overview = subject === "all"
+  const upcomingSacs = completed || (overview && showCompleted) ? [] : getUpcomingSacs(data.sacRecords, localDate(now))
   const blank = !subjects.length && !attempts.length && !items.length && !data.sacRecords.length
   const studyLinks = <>
     <Button variant="outline" onClick={() => onNavigate("sacs")}><GraduationCap />Assessments</Button>
@@ -107,6 +110,24 @@ export function SubjectOverview({ subjects, manager, showCompleted, onShowComple
           })}
         </nav>
       ) : null}
+      {upcomingSacs.length > 0 && <Panel flush id="subjects-upcoming-sacs" title="Upcoming SACs" action={<Button variant="ghost" size="sm" onClick={() => onNavigate("sacs")}>View assessments<ArrowRight data-icon="inline-end" /></Button>}>
+        <ul>{upcomingSacs.slice(0, 3).map((sac) => {
+          const days = differenceInCalendarDays(parseISO(sac.scheduledAt), now)
+          return <li key={sac.id} className="border-b border-border last:border-b-0">
+            <button type="button" className="focal-row-action flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5" onClick={() => onOpenSac(sac.id)}>
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium wrap-anywhere">{sac.title}</span>
+                <span className="block text-xs text-muted-foreground">{overview ? `${sac.subject} · ` : ""}Unit {sac.unit}</span>
+              </span>
+              <span className="shrink-0 text-right tabular-nums">
+                <span className="block font-medium">{days === 0 ? "Today" : days === 1 ? "Tomorrow" : `In ${days} days`}</span>
+                <span className="block text-xs text-muted-foreground">{shortDate(sac.scheduledAt)}</span>
+              </span>
+              <ArrowRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+            </button>
+          </li>
+        })}</ul>
+      </Panel>}
       {sacs ? <StatGrid className="md:grid-cols-5">
         <StatTile label="Final study score" value={score ?? "—"} hint={score == null ? "Add score" : "Out of 50"} onClick={() => setAction({ kind: "edit", subject })} />
         <StatTile label="Est. scaled score" value={scaled?.toFixed(1) ?? "—"} hint={

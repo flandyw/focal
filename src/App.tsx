@@ -75,7 +75,7 @@ import { materialiseTask, type CurriculumArea, type LearningWorkspaceUpdate, typ
 import { localDate } from "./lib/local-date"
 import { capture } from "./lib/posthog"
 import { AI_ENABLED, downloadExamFile, IS_PREVIEW } from "./lib/host"
-import { useDesktopWidgets, widgetAtarSettings } from "./lib/widgets"
+import { macDesktop, useDesktopWidgets } from "./lib/widgets"
 import { applyItemLinks, collectLinkRecords, demoteGreens, restoreItems, withStoplightProgress, type ItemLink } from "./lib/stoplight"
 import { applyMistakeAutofills, applyMistakeEdits, applyMistakeFieldMergePlan, type MistakeAutofill, type MistakeEdit, type MistakeFieldMergePlan } from "./lib/mistake-autofill"
 import type { VcaaExplorerPreset } from "./components/vcaa-explorer"
@@ -352,6 +352,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
     : "Guest timer saved on this device. Sign in before starting a new timer to use it across devices."
   const examSyncAction = sync.status === "error" ? { label: "Retry sync", onClick: sync.retry }
     : sync.status === "signed-out" || sync.status === "sign-in-required" ? { label: "Sign in", onClick: () => setView("settings", "account", "?returnTo=focus") } : undefined
+  const widgetNeedsAtar = macDesktop() && (data.atarEstimates.length > 0 || data.subjects.length > 0)
   const {
     references,
     referencesGeneratedAt,
@@ -368,11 +369,12 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
     // The macOS ATAR widget needs scaling data to recompute its saved scenario or live estimate.
     view === "predictor" || view === "atar" || view === "goals" ||
       (view === "subjects" && !isCurrentSubject(data, chosenSubject)) ||
-      Boolean(import.meta.env.VITE_DESKTOP && (data.atarEstimates.length || widgetAtarSettings().source === "live")),
+      widgetNeedsAtar,
     !["today", "calendar", "focus", "mistakes", "friends", "settings", "timetable"].includes(view),
     view === "exams" || view === "library" || view === "vcaa" || view === "focus" && timerMode === "exam" || sheet?.kind === "mistake" || Boolean(view === "mistakes" && recordId),
   )
-  useDesktopWidgets(data, studySessionSync.sessions, timetable, references, scalingReferences, sync.user?.id, sync.status, setView)
+  useDesktopWidgets(data, studySessionSync.sessions, timetable, references, scalingReferences, sync.user?.id, sync.status, setView,
+    widgetNeedsAtar && (referencesStatus === "loading" || scalingStatus === "loading"))
 
   // Latch on a genuinely empty account, once sync has settled, so adding subjects mid-flow doesn't close it.
   const [guide, setGuide] = useState<"onboarding" | "tour" | null>(null)

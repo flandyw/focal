@@ -7,6 +7,7 @@ private struct FocalEntry: TimelineEntry {
     let snapshot: WidgetSnapshot?
 }
 private struct FocalProvider: TimelineProvider {
+    let style: WidgetStyle
     func placeholder(in context: Context) -> FocalEntry { FocalEntry(date: .now, snapshot: .preview) }
     func getSnapshot(in context: Context, completion: @escaping (FocalEntry) -> Void) {
         completion(FocalEntry(date: .now, snapshot: context.isPreview ? .preview : .read()))
@@ -14,6 +15,12 @@ private struct FocalProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<FocalEntry>) -> Void) {
         let now = Date.now
         let snapshot = WidgetSnapshot.read()
+        // ATAR only changes when Focal writes a snapshot. Future agenda entries would repeat an old rank.
+        if style == .atar {
+            let entry = FocalEntry(date: now, snapshot: snapshot)
+            completion(Timeline(entries: [entry], policy: .after(now.addingTimeInterval(snapshot?.atar == nil ? 120 : 900))))
+            return
+        }
         let horizon = now.addingTimeInterval(2 * 86400)
         var dates = [now]
         for item in (snapshot?.agenda ?? []) + (snapshot?.exams ?? []) {
@@ -353,7 +360,7 @@ private struct FocalWidgetView: View {
     }
 }
 private func configuration(_ kind: String, _ title: String, _ detail: String, _ style: WidgetStyle) -> some WidgetConfiguration {
-    StaticConfiguration(kind: kind, provider: FocalProvider()) { FocalWidgetView(entry: $0, style: style) }
+    StaticConfiguration(kind: kind, provider: FocalProvider(style: style)) { FocalWidgetView(entry: $0, style: style) }
         .configurationDisplayName(title).description(detail)
         .supportedFamilies(style == .next || style == .atar ? [.systemSmall, .systemMedium, .systemLarge] : [.systemSmall, .systemMedium])
 }

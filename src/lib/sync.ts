@@ -15,7 +15,8 @@ function changeWorkspace(next: User | null) {
   document.body.hidden = true
   const destination = new URLSearchParams(location.search).get("returnTo")
   if (!next) location.replace(location.pathname === "/settings/account" ? "/settings/account" : "/today")
-  else if (isAppView(destination)) location.replace(routePath({ view: destination }))
+  else if (destination === "ai" || destination === "notifications") location.replace(routePath({ view: "settings", id: destination }))
+  else if (isAppView(destination)) location.replace(routePath({ view: destination }) + (destination === "focus" ? "?timer=exam" : ""))
   else location.reload()
 }
 
@@ -235,7 +236,12 @@ export function useSupabaseSync(data: AppData, setData: Dispatch<SetStateAction<
             return true
           }
         }
-        if (created.session) changeWorkspace(created.session.user)
+        if (created.session) {
+          try {
+            sessionStorage.setItem(`focal:signup:${created.session.user.id}`, bringGuest ? "copied" : "separate")
+          } catch { /* A private browser may skip the one-time confirmation. */ }
+          changeWorkspace(created.session.user)
+        }
         return Boolean(created.session)
       } finally { registering.current = false }
     },

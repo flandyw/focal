@@ -208,14 +208,14 @@ export function FriendStudySessions({ userId, sharingSummary, friends = [], sess
           <div><h2 className="focal-section-title break-words">{selected.title}</h2><p className="mt-2 text-sm text-muted-foreground">{selected.kind === "round" ? `${selected.focus_minutes} min focus · ${selected.break_minutes} min break` : "Your own subject, your own timer"} · {selected.visibility === "friends" ? "Open to the host’s friends" : "Invitation only"}</p></div>
           {selected.note ? <p className="max-w-prose whitespace-pre-wrap break-words text-sm">{selected.note}</p> : null}
           {Date.parse(selected.starts_at) > now.getTime() ? <p className="flex items-center gap-2 text-sm"><Clock3 className="size-4" />{when(selected)}</p> : null}
-          <div className="grid justify-items-center gap-4 py-6 sm:py-10">
+          <div className="grid justify-items-center gap-3 py-3 sm:gap-4 sm:py-8">
             <p className="text-center text-sm text-muted-foreground">{clock(selected).label}</p>
             <p className="font-mono text-5xl leading-none tabular-nums text-primary sm:text-6xl xl:text-8xl" aria-label={`${clock(selected).label}: ${clock(selected).value}`}>{clock(selected).value}</p>
             <p className="text-center text-sm text-muted-foreground">{selected.members.filter((m) => m.status === "joined").length} in session. Personal study time is saved separately.</p>
           </div>
-          <div className="flex flex-wrap justify-center gap-3">
+          <div className="flex flex-wrap justify-center gap-3 empty:hidden">
             {ended(selected, now) ? <Button onClick={() => onOpenTimer()}>Study solo</Button>
-              : selected.my_status === "joined" ? <Button variant="outline" disabled={busy} onClick={() => void respond(selected, "leave")}><DoorOpen />Leave session</Button>
+              : selected.my_status === "joined" ? null
               : Date.parse(selected.starts_at) <= now.getTime() ? <Button disabled={busy || !!active} onClick={() => void respond(selected, "join")}>Join session</Button>
               : selected.my_status === "going" ? <span className="text-sm text-primary">You’re going. Join here when the session starts.</span>
               : <Button disabled={busy} onClick={() => void respond(selected, "accept")}>Accept invitation</Button>}
@@ -236,6 +236,7 @@ export function FriendStudySessions({ userId, sharingSummary, friends = [], sess
           <section><h3 className="font-heading text-xl">People</h3><ul className="mt-4 divide-y">{selected.members.filter((m) => ["joined", "going"].includes(m.status)).map((member) => <li key={member.user_id} className="flex items-center gap-3 py-3"><Initial name={member.name} /><div className="min-w-0"><p className="truncate text-sm font-medium">{member.user_id === userId ? "You" : member.name}{member.user_id === selected.owner_id ? " · host" : ""}</p><p className="text-sm text-muted-foreground">{ended(selected, now) ? "Session ended" : member.status === "joined" ? "In session" : "Going"}</p></div></li>)}</ul></section>
           {selected.owner_id === userId ? <section><h3 className="font-heading text-xl">Invitations</h3><ul className="mt-3 grid gap-3">{selected.members.filter((m) => m.status === "invited" || m.status === "declined").map((member) => <li key={member.user_id} className="flex items-center justify-between gap-3 text-sm"><span className="truncate">{member.name}</span><span className="shrink-0 text-muted-foreground">{member.status === "invited" ? "Waiting" : "Declined"}</span>{member.status === "invited" && !ended(selected, now) ? <Button variant="ghost" size="sm" disabled={busy} aria-label={`Cancel invitation for ${member.name}`} onClick={() => void mutate("friend_study_withdraw", { p_id: selected.id, p_user_id: member.user_id }, "Invitation cancelled")}>Cancel</Button> : null}</li>)}</ul>{!selected.members.some((m) => m.status === "invited" || m.status === "declined") ? <p className="mt-3 text-sm text-muted-foreground">No invitations waiting.</p> : null}</section> : null}
           <p className="text-sm text-muted-foreground">Each person controls their own timer. Leaving this session keeps your study history and lets you continue solo.</p>
+          {selected.my_status === "joined" && !ended(selected, now) && <Button variant="outline" disabled={busy} onClick={() => void respond(selected, "leave")}><DoorOpen />Leave session</Button>}
           {selected.owner_id === userId && !ended(selected, now) ? <Button variant="outline" disabled={busy} onClick={() => setConfirmEnd(selected)}>{Date.parse(selected.starts_at) > now.getTime() ? "Cancel session" : "End shared session"}</Button> : null}
         </aside>
       </div>
@@ -270,7 +271,7 @@ export function FriendStudySessions({ userId, sharingSummary, friends = [], sess
         <p><strong>Can join</strong> · {draft.visibility === "friends" ? "All accepted friends" : draft.members.length ? "Invited friends only" : "Just you until you invite someone"}</p>
         <p className="wrap-anywhere"><strong>Invitations</strong> · {draft.members.length ? friends.filter((friend) => draft.members.includes(friend.id)).map((friend) => friend.name).join(", ") : "None"}</p>
       </div>}
-      <DialogFooter><Button variant="outline" disabled={busy} onClick={closeDraft}>Cancel</Button><Button type="submit" form="shared-study-form" disabled={busy || !draft?.title.trim()}>{busy ? "Saving…" : draft?.scheduled ? draft.members.length ? "Plan and invite" : "Plan session" : "Start session"}</Button></DialogFooter>
+      <DialogFooter><Button variant="outline" disabled={busy} onClick={closeDraft}>Cancel</Button><Button type="submit" form="shared-study-form" disabled={busy || !draft?.title.trim()}>{busy ? "Saving…" : draft?.scheduled ? draft.members.length ? "Plan and invite" : "Plan session" : draft?.members.length ? "Start and invite" : "Start session"}</Button></DialogFooter>
     </DialogContent></Dialog>
     <DiscardChangesDialog open={confirmingDiscard} onKeep={() => setConfirmingDiscard(false)} onDiscard={() => { setConfirmingDiscard(false); setDraft(null) }} />
     <Dialog open={!!inviting} onOpenChange={(open) => { if (!open && !busy) setInviting(null) }}><DialogContent showCloseButton={!busy}><DialogHeader><DialogTitle>Invite to your session</DialogTitle><DialogDescription>Only the friends you pick get an invite, and they can choose whether to join.</DialogDescription></DialogHeader>

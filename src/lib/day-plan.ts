@@ -104,7 +104,7 @@ function sacItem(record: SacRecord): DayItem {
     id: record.id,
     title: record.title,
     detail: [record.subject, record.unit, record.sacNumber].filter(Boolean).join(" · "),
-    minutes: record.durationMinutes,
+    minutes: record.timing ? record.timing.actualSeconds / 60 : record.durationMinutes,
     startTime: record.scheduledAt.length > 10 ? timeOf(record.scheduledAt) ?? "" : "",
     completed: isCompletedSac(record),
   }
@@ -324,7 +324,7 @@ export function buildDayPlans(dates: string[], data: DayPlanSource, timetable: T
       id: attempt.id,
       title: attempt.title,
       detail: [attempt.subject, attempt.paper, `${attempt.rawScore}/${attempt.rawMax}`].filter(Boolean).join(" · "),
-      minutes: attempt.timing ? attempt.timing.plannedReadingMinutes + attempt.timing.plannedWritingMinutes : 0,
+      minutes: attempt.timing ? (attempt.timing.actualSeconds ?? attempt.timing.actualWritingSeconds + attempt.timing.overtimeSeconds) / 60 : 0,
       completed: true,
     })
   }

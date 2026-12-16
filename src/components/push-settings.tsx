@@ -18,7 +18,7 @@ const reminderTypes = [
   { key: "cheers", label: "Cheers", description: "When a friend sends you a cheer." },
 ] as const
 
-export function PushSettings({ userId }: { userId?: string }) {
+export function PushSettings({ userId, onSignIn }: { userId?: string; onSignIn: () => void }) {
   const desktop = Boolean(import.meta.env.VITE_DESKTOP)
   const [config, setConfig] = useState<{ configured: boolean; publicKey: string | null } | null>(null)
   const [subscription, setSubscription] = useState<PushSubscription | null>(null)
@@ -31,6 +31,13 @@ export function PushSettings({ userId }: { userId?: string }) {
   const [notice, setNotice] = useState<string | null>(null)
   const supported = desktop || window.isSecureContext && "serviceWorker" in navigator && "PushManager" in window && typeof Notification !== "undefined"
   const remindersUnconfigured = !desktop && config?.configured === false
+  const blocked = permission === "denied" || permission === "unsupported"
+  const remindersAvailable = supported && (desktop || config?.configured === true)
+  const reminderStatus = !supported || remindersUnconfigured ? "Unavailable on this device"
+    : !userId ? "Off · Sign in to enable reminders"
+    : !remindersAvailable ? busy ? "Checking availability…" : "Couldn’t check availability"
+    : blocked ? "Paused · Notifications blocked"
+    : !enabled ? "Off" : permission !== "granted" ? "Paused · Permission needed" : "On"
   const dirty = JSON.stringify(preferences) !== saved
   const valid = parseNotificationPreferences(preferences) !== null
   // The parser checks every time, even with quiet hours off, so turning them off with invalid times keeps the times on screen to fix.
@@ -196,26 +203,29 @@ export function PushSettings({ userId }: { userId?: string }) {
         <p role="status" className="font-medium">{permission === "granted" ? "Notifications allowed on this device" : permission === "denied" ? "Notifications blocked" : permission === "unsupported" ? "Notifications unavailable" : "Allow notifications on this device"}</p>
         <p className="max-w-[65ch] text-muted-foreground">{permission !== "granted" ? timerNotificationHelp() : desktop ? "Focal can send alerts while it’s running or minimized." : "Focal can send timer alerts while it’s open. Enable reminders below to also receive them when your device is locked."}</p>
         <div className="flex flex-wrap gap-2">
-          {permission !== "granted" ? <Button className="max-sm:grow" variant="outline" disabled={busy || permission === "unsupported" || permission === "denied"} onClick={() => void allowNotifications()}><Bell />Allow notifications</Button> : null}
-          <Button className="max-sm:grow" variant="outline" disabled={busy || permission !== "granted"} onClick={() => void test()}><Send />Send a test</Button>
+          {permission === "default" ? <Button className="max-sm:grow" variant="outline" disabled={busy} onClick={() => void allowNotifications()}><Bell />Allow notifications</Button> : null}
+          {permission === "granted" && <Button className="max-sm:grow" variant="outline" disabled={busy} onClick={() => void test()}><Send />Send a test</Button>}
         </div>
       </div>
 
       <form className="space-y-8" onSubmit={(event) => { event.preventDefault(); void save() }}>
         <fieldset disabled={busy} className="min-w-0 space-y-1">
           <legend className="mb-2 font-medium">Study and friend reminders</legend>
-          <p className="pb-3 text-muted-foreground">{enabled ? "Reminders are on for this device." : "Choose the reminders you want to receive."} Alerts don’t show subjects, titles or names.</p>
+          <div className="mb-3 grid justify-items-start gap-2 rounded-md bg-muted/40 p-3">
+            <p role="status" className="font-medium">Delivery · {reminderStatus}</p>
+            <p className="text-muted-foreground">{remindersUnconfigured ? "This server isn’t set up for reminders. " : ""}Save your choices below even while delivery is off. Timer alerts work without an account.</p>
+            {!userId && remindersAvailable && <Button variant="outline" type="button" onClick={onSignIn}>Sign in and return here</Button>}
+            {(enabled || (userId && remindersAvailable && !blocked)) && <Button type="button" variant="outline" disabled={busy || (!enabled && !valid)} aria-describedby={!enabled && !valid ? "notification-times-invalid" : undefined} onClick={() => void toggle()}>
+              {enabled ? <BellOff /> : <Bell />}{busy ? "Please wait…" : enabled ? "Disable reminders" : "Enable reminders"}
+            </Button>}
+          </div>
+          <p className="text-muted-foreground">Reminder preferences · Alerts omit subjects, titles and names.</p>
           {reminderTypes.map(({ key, label, description }) => (
             <div key={key} className="flex min-h-16 items-center justify-between gap-6 border-b py-3">
               <div><Label className="leading-snug" htmlFor={`notify-${key}`}>{label}</Label><p id={`notify-${key}-description`} className="mt-1 text-muted-foreground">{description}</p></div>
               <Switch id={`notify-${key}`} aria-describedby={`notify-${key}-description`} checked={preferences[key]} onCheckedChange={(checked) => update({ [key]: checked })} />
             </div>
           ))}
-          {!busy && (remindersUnconfigured || !userId) ? <div className="mt-3 rounded-md border bg-muted/40 p-3">
-            <p className="font-medium">{remindersUnconfigured ? "Study and friend reminders aren’t available" : "Sign in to enable reminders"}</p>
-            <p className="mt-1 text-muted-foreground">{remindersUnconfigured ? "This server isn’t set up to send these reminders." : "Sign in under Settings → Account."} Timer alerts work without an account.</p>
-          </div> : null}
-          <div className="pt-3"><Button type="button" variant="outline" disabled={busy || (!enabled && (!valid || !userId || !supported || !desktop && !config?.configured))} aria-describedby={!enabled && !valid ? "notification-times-invalid" : undefined} onClick={() => void toggle()}>{enabled ? <BellOff /> : <Bell />}{busy ? "Please wait…" : enabled ? "Disable reminders" : "Enable reminders"}</Button></div>
         </fieldset>
 
         <fieldset disabled={busy} className="min-w-0 space-y-4">
@@ -246,7 +256,8 @@ export function PushSettings({ userId }: { userId?: string }) {
 
         <fieldset disabled={busy} className="min-w-0">
           <legend className="mb-2 font-medium">Timer alerts</legend>
-          <p className="mb-2 text-muted-foreground">{desktop ? "Keep Study timer open for focus and break alerts, and turn on Notifications under Pomodoro settings → Alerts and flow. Timed paper and SAC alerts work on any page while Focal is open." : "Enable reminders above and timers reach this device while it’s locked. Otherwise keep Focal open. Focus and break alerts also need Notifications on under Pomodoro settings → Alerts and flow."}</p>
+          <p role="status" className="mb-2 font-medium">Delivery · {permission !== "granted" ? "Off until notifications are allowed" : desktop ? "Available while Focal is running" : enabled ? "Available with reminders" : "Available while Focal is open"}</p>
+          <p className="mb-2 text-muted-foreground">{desktop ? "Focus and break alerts also need Study timer open and Notifications enabled in Timer settings. Timed paper and SAC alerts work on any page." : "For locked-screen delivery, enable reminders above. For focus and break alerts, also enable Notifications in Timer settings."}</p>
           {([{ key: "focus", label: "Focus block complete" }, { key: "breaks", label: "Break over" }, { key: "reading", label: "Exam reading time over" }, { key: "writing", label: "Exam writing time over" }, { key: "sac", label: "SAC time over" }] as const).map(({ key, label }) => <div key={key} className="flex min-h-14 items-center justify-between gap-6 border-b py-3"><Label htmlFor={`notify-${key}`}>{label}</Label><Switch id={`notify-${key}`} checked={preferences[key]} onCheckedChange={(checked) => update({ [key]: checked })} /></div>)}
         </fieldset>
         <div className="flex flex-wrap items-center gap-3"><Button type="submit" disabled={busy || !dirty || !valid} aria-describedby={valid ? undefined : "notification-times-invalid"}>Save preferences</Button>{!valid ? <span id="notification-times-invalid" className="text-muted-foreground">Fix the reminder times above to save or enable reminders.</span> : dirty ? <span className="text-muted-foreground">Unsaved changes</span> : null}</div>

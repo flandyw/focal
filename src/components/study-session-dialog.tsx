@@ -1,8 +1,10 @@
-import { useRef, useState } from "react"
-import { CalendarPlus, Copy, Play, Plus, Trash2 } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { CalendarPlus, Copy, MoreHorizontal, Play, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { DiscardChangesDialog } from "./discard-changes-dialog"
 import { Button } from "./ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu"
+import { formatStudyMinutes } from "../lib/utils"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog"
 import { Field, FieldError, FieldGroup, FieldLabel } from "./ui/field"
 import { Input } from "./ui/input"
@@ -42,12 +44,27 @@ export function StudySessionDialog({ session, subjects, onClose, onEdit, onDupli
   // One subject at a time: a block where the subject switched is shown as one block per subject.
   const [blocks, setBlocks] = useState(() => studySessionSubjectSpans(session, sessionBlocks(session)).map((block) => ({ id: crypto.randomUUID(),
     start: localTime(block.start), end: localTime(block.end), subject: block.subjectId ? studySubjectId(block.subjectId) : "" })))
-  const [converting, setConverting] = useState(false)
+  const [action, setAction] = useState<"save" | "convert" | "duplicate">("save")
+  const converting = action === "convert"
+  const duplicating = action === "duplicate"
   const [eventType, setEventType] = useState<EventType>("event")
   const [location, setLocation] = useState("")
   const busyRef = useRef(false)
   const [busy, setBusy] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const actionsRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!confirmDelete && action === "save") return
+    // The menu trigger unmounts when these actions replace the footer.
+    const frame = requestAnimationFrame(() => actionsRef.current?.focus())
+    return () => cancelAnimationFrame(frame)
+  }, [action, confirmDelete])
+  function backToEdit() {
+    setConfirmDelete(false)
+    setAction("save")
+    setError(null)
+    requestAnimationFrame(() => actionsRef.current?.focus())
+  }
   const [error, setError] = useState<{ message: string; fields: string[] } | null>(null)
   const errorProps = (field: string) => error?.fields.includes(field) ? { "aria-invalid": true, "aria-describedby": "session-error" } : {}
   const [confirmingClose, setConfirmingClose] = useState(false)
@@ -66,7 +83,7 @@ export function StudySessionDialog({ session, subjects, onClose, onEdit, onDupli
   function updateBlock(id: string, patch: Partial<{ start: string; end: string; subject: string }>) {
     setBlocks((current) => current.map((block) => {
       if (block.id !== id) return block
-      if (session.started_at === null && patch.start && Number.isFinite(Date.parse(patch.start))) {
+      if ((duplicating || session.started_at === null) && patch.start && Number.isFinite(Date.parse(patch.start))) {
         const duration = Date.parse(block.end) - Date.parse(block.start)
         if (duration > 0) return { ...block, ...patch, end: localTime(new Date(Date.parse(patch.start) + duration).toISOString()) }
       }
@@ -106,6 +123,9 @@ export function StudySessionDialog({ session, subjects, onClose, onEdit, onDupli
     }).toSorted((a, b) => Date.parse(a.start) - Date.parse(b.start))
     const overlap = sorted.findIndex((block, index) => index > 0 && Date.parse(block.start) < Date.parse(sorted[index - 1].end))
     if (overlap > 0) throw invalid("Time blocks can’t overlap.", [`session-end-${sorted[overlap - 1].id}`, `session-start-${sorted[overlap].id}`])
+    if (duplicating && sessionBlocks(session).some((original) => sorted.some((block) => Date.parse(block.start) < Date.parse(original.end) && Date.parse(block.end) > Date.parse(original.start)))) {
+      throw new Error("Choose a time outside the original session.")
+    }
     if (sorted.some((block) => !block.subject) && sorted.some((block) => block.subject)) throw invalid("Give every block a subject, or leave them all blank.", sorted.flatMap((block) => block.subject ? [] : [`session-subject-${block.id}`]))
     const subjectIds = [...new Set(sorted.flatMap((block) => block.subject ? [block.subject] : []))]
     const subjectSwitches = subjectIds.length > 1
@@ -118,7 +138,7 @@ export function StudySessionDialog({ session, subjects, onClose, onEdit, onDupli
       else list.push({ start: block.start, end: block.end })
       return list
     }, [])
-    const details = { ...metadata, subjectIds, subjectSwitches, description: notes.trim(), topics: [...new Set(topics.split("\n").map((topic) => topic.trim()).filter(Boolean))], schedule: session.started_at === null ? { blocks: merged } : metadata.schedule ?? { blocks: merged } }
+    const details = { ...metadata, subjectIds, subjectSwitches, description: notes.trim(), topics: [...new Set(topics.split("\n").map((topic) => topic.trim()).filter(Boolean))], schedule: duplicating || session.started_at === null ? { blocks: merged } : metadata.schedule ?? { blocks: merged } }
     return { title: title.trim(), subject_id: sorted.at(-1)?.subject || null, blocks: merged, metadata: legacy ? { ...session.metadata, ...details, legacy_metadata: details } : details }
   }
 
@@ -171,26 +191,26 @@ export function StudySessionDialog({ session, subjects, onClose, onEdit, onDupli
     <Dialog open onOpenChange={(open) => { if (!open) close() }}>
       <DialogContent className="max-h-[min(90dvh,calc(100dvh-var(--keyboard-inset)-1rem))] gap-3 overflow-hidden sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>{converting ? "Convert study to event" : creating ? "Plan study session" : "Edit study session"}</DialogTitle>
-          <DialogDescription>{converting ? "Turn these details into calendar events and remove the planned study session. Each time block becomes its own event." : creating ? "Schedule one or more study blocks with breaks. You can start the same plan here or in Folio." : "Update the details, move your study to another time, or split it into blocks with breaks."}</DialogDescription>
+          <DialogTitle>{duplicating ? "Duplicate study session" : converting ? "Convert study to event" : creating ? "Plan study session" : "Edit study session"}</DialogTitle>
         </DialogHeader>
         <div className="-mx-1 min-h-0 overflow-y-auto overscroll-contain px-1 py-1">
-        <fieldset disabled={busy} className="min-w-0">
+          <DialogDescription className="mb-4">{duplicating ? "Choose a new time. The original session will stay as it is." : converting ? "Turn these details into calendar events and remove the planned study session. Each time block becomes its own event." : creating ? "Schedule one or more study blocks with breaks. You can start the same plan here or in Folio." : "Update the details, move your study to another time, or split it into blocks with breaks."}</DialogDescription>
+          <fieldset disabled={busy || confirmDelete} className="min-w-0">
           <FieldGroup>
             <Field>
               <FieldLabel htmlFor="session-title">Title</FieldLabel>
-              <Input autoFocus id="session-title" {...errorProps("session-title")} maxLength={512} placeholder="e.g. Organic chemistry revision" value={title} onChange={(e) => { setTitle(e.target.value); setError(null) }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void submit(converting ? "convert" : "save") } }} />
+              <Input autoFocus id="session-title" {...errorProps("session-title")} maxLength={512} placeholder="e.g. Organic chemistry revision" value={title} onChange={(e) => { setTitle(e.target.value); setError(null) }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void submit(action) } }} />
             </Field>
             <div className="grid gap-3" role="group" aria-label="Time blocks">
-              <p className="text-sm font-medium tabular-nums">Time blocks · {Math.round(totalMinutes) >= 60 ? `${Math.floor(Math.round(totalMinutes) / 60)}h ${Math.round(totalMinutes) % 60}m` : `${Math.round(totalMinutes)} min`} total</p>
-              {session.started_at === null ? <div className="flex flex-wrap gap-2">
+              <p className="text-sm font-medium tabular-nums">Time blocks · {formatStudyMinutes(totalMinutes)} total</p>
+              {duplicating || session.started_at === null ? <div className="flex flex-wrap gap-2">
                 <Button size="xs" variant="outline" onClick={() => movePlan(0)}>Move to today</Button>
                 <Button size="xs" variant="outline" onClick={() => movePlan(1)}>Move to tomorrow</Button>
                 <Button size="xs" variant="outline" onClick={() => movePlan(null)}>Move to now</Button>
               </div> : null}
               {blocks.map((block, index) => (
                 <div key={block.id} className="grid gap-2 rounded-lg border p-3" role="group" aria-labelledby={`session-block-${block.id}`}>
-                  <div className="flex min-h-6 items-center justify-between"><span id={`session-block-${block.id}`} className="text-xs font-medium tabular-nums">Block {index + 1}{Number.isFinite(Date.parse(block.end) - Date.parse(block.start)) && Date.parse(block.end) > Date.parse(block.start) ? <span className="font-normal text-muted-foreground"> · {Math.round((Date.parse(block.end) - Date.parse(block.start)) / 60_000)} min</span> : null}</span>{blocks.length > 1 ? <Button aria-label={`Remove block ${index + 1}`} size="icon-xs" variant="ghost" onClick={() => { setBlocks((current) => current.filter((item) => item.id !== block.id)); setError(null) }}><Trash2 /></Button> : null}</div>
+                  <div className="flex min-h-6 items-center justify-between"><span id={`session-block-${block.id}`} className="text-xs font-medium tabular-nums">Block {index + 1}{Number.isFinite(Date.parse(block.end) - Date.parse(block.start)) && Date.parse(block.end) > Date.parse(block.start) ? <span className="font-normal text-muted-foreground"> · {formatStudyMinutes((Date.parse(block.end) - Date.parse(block.start)) / 60_000)}</span> : null}</span>{blocks.length > 1 ? <Button aria-label={`Remove block ${index + 1}`} size="icon-xs" variant="ghost" onClick={() => { setBlocks((current) => current.filter((item) => item.id !== block.id)); setError(null) }}><Trash2 /></Button> : null}</div>
                   <div className="grid min-w-0 gap-3 sm:grid-cols-2">
                     <Field className="min-w-0"><FieldLabel htmlFor={`session-start-${block.id}`}>Start</FieldLabel><Input className="min-w-0 w-full" id={`session-start-${block.id}`} {...errorProps(`session-start-${block.id}`)} type="datetime-local" step={session.started_at === null ? 60 : "0.001"} value={block.start} onChange={(e) => updateBlock(block.id, { start: e.target.value })} /></Field>
                     <Field className="min-w-0"><FieldLabel htmlFor={`session-end-${block.id}`}>End</FieldLabel><Input className="min-w-0 w-full" id={`session-end-${block.id}`} {...errorProps(`session-end-${block.id}`)} type="datetime-local" step={session.started_at === null ? 60 : "0.001"} value={block.end} onChange={(e) => updateBlock(block.id, { end: e.target.value })} /></Field>
@@ -224,22 +244,31 @@ export function StudySessionDialog({ session, subjects, onClose, onEdit, onDupli
             </div> : null}
           </FieldGroup>
         </fieldset>
-          <div className="mt-4 flex flex-wrap gap-1.5">
-            {creating ? null : converting ? <Button disabled={busy} variant="outline" onClick={() => setConverting(false)}>Back to study</Button> : <>
-              <Button disabled={busy} variant={confirmDelete ? "destructive" : "outline"} onClick={() => confirmDelete ? void submit("delete") : setConfirmDelete(true)}><Trash2 />{confirmDelete ? "Delete for good?" : "Delete"}</Button>
-              {confirmDelete ? <Button disabled={busy} variant="ghost" onClick={() => setConfirmDelete(false)}>Keep session</Button> : null}
-              <Button disabled={busy} variant="outline" onClick={() => submit("duplicate")}><Copy />Duplicate</Button>
-              {onContinue && continuableToday(session) ? <Button disabled={busy} variant="outline" onClick={() => dirty ? setError({ message: "Save your changes before continuing this session.", fields: [] }) : onContinue(session)}><Play />Continue</Button> : null}
-              {allowConvert && !session.completed && session.started_at === null ? <Button disabled={busy} variant="outline" onClick={() => { setConverting(true); setConfirmDelete(false) }}><CalendarPlus />Convert to event</Button> : null}
-            </>}
-          </div>
         </div>
         {error ? <FieldError id="session-error">{error.message}</FieldError> : null}
-        <DialogFooter className="shrink-0 flex-row flex-wrap border-t py-3">
-          <div className="flex gap-1.5">
+        <DialogFooter className="shrink-0 flex-row flex-wrap items-center justify-end gap-1.5 border-t py-3 max-sm:gap-1 max-sm:px-3 max-sm:*:px-2">
+          {confirmDelete ? <>
+            <p className="w-full text-sm" role="alert">Delete this session and all its time blocks?</p>
+            <Button ref={actionsRef} disabled={busy} variant="outline" onClick={backToEdit}>Keep session</Button>
+            <Button disabled={busy} variant="destructive" onClick={() => void submit("delete")}><Trash2 />Delete</Button>
+          </> : <>
+            {creating ? null : converting || duplicating ? (
+              <Button ref={actionsRef} className="mr-auto" disabled={busy} variant="ghost" onClick={backToEdit}><span>Back<span className="max-sm:sr-only"> to study</span></span></Button>
+            ) : (
+              <DropdownMenu>
+                <DropdownMenuTrigger ref={actionsRef} render={<Button aria-label="More session actions" title="More session actions" className="mr-auto" disabled={busy} size="icon" variant="outline" />}><MoreHorizontal /></DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-auto">
+                  {onContinue && continuableToday(session) ? <DropdownMenuItem onClick={() => dirty ? setError({ message: "Save your changes before continuing this session.", fields: [] }) : onContinue(session)}><Play />Continue</DropdownMenuItem> : null}
+                  <DropdownMenuItem onClick={() => setAction("duplicate")}><Copy />Duplicate…</DropdownMenuItem>
+                  {allowConvert && !session.completed && session.started_at === null ? <DropdownMenuItem onClick={() => setAction("convert")}><CalendarPlus />Convert to event</DropdownMenuItem> : null}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem variant="destructive" onClick={() => setConfirmDelete(true)}><Trash2 />Delete session…</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
             <Button disabled={busy} variant="outline" onClick={close}>Cancel</Button>
-            <Button disabled={busy} onClick={() => submit(converting ? "convert" : "save")}>{busy ? "Saving…" : converting ? "Convert to event" : creating ? "Plan session" : "Save changes"}</Button>
-          </div>
+            <Button disabled={busy} onClick={() => void submit(action)}>{busy ? "Saving…" : duplicating ? "Plan copy" : converting ? <span>Convert<span className="max-sm:sr-only"> to event</span></span> : creating ? "Plan session" : <span>Save<span className="max-sm:sr-only"> changes</span></span>}</Button>
+          </>}
         </DialogFooter>
       </DialogContent>
       <DiscardChangesDialog open={confirmingClose} onKeep={() => setConfirmingClose(false)} onDiscard={onClose} />

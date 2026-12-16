@@ -46,7 +46,7 @@ function StudyTargetPopover({ preferences, onChange }: { preferences: StudyPrefe
       <PopoverTrigger render={<Button variant="ghost" size="sm" className="-ml-2 text-primary hover:bg-primary/10" />} data-tour="goal" aria-label="Set daily study target" title="Set daily study target"><Target data-icon="inline-start" />Daily goal<Pencil className="size-3!" /></PopoverTrigger>
       <PopoverContent align="end" className="w-80 max-w-[calc(100vw-1rem)]">
         <PopoverTitle>Daily study target</PopoverTitle>
-        <PopoverDescription className="text-xs">Auto-plan aims to fill each study day up to this target.</PopoverDescription>
+        <PopoverDescription className="text-xs">Auto-plan uses this target. Today counts study sessions, finished tasks and assessments. Timed assessments use the time you actually spent.</PopoverDescription>
         <form className="flex flex-col gap-3" onSubmit={(event) => {
           event.preventDefault()
           if (!valid) return
@@ -254,7 +254,7 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
               </li>
             })}
           </ol>
-          {!!targetDays.length && <p className="mt-4 text-xs text-muted-foreground">{onTarget} of {targetDays.length} study days on target</p>}
+          <p className="mt-4 text-xs text-muted-foreground">{targetDays.length ? `${onTarget} of ${targetDays.length} study days on target. ` : ""}Includes completed tasks and assessments. Progress tracks study sessions.</p>
         </div>
       </section>
     ),

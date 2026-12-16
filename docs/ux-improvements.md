@@ -1,101 +1,93 @@
-# Interaction improvements
+# Interaction Improvements (Historical)
 
-This pass treats the six commits from `90fbd5d` through `2e6f0be` as protected. None of the files changed by those commits are edited. Existing storage keys, data formats, sync contracts, colours, friends features, and analytics are preserved.
+This note catalogues 50 code-reviewed UI interaction fixes made while keeping existing storage keys, data formats, sync contracts, theme colours, friends features, analytics, and the six protected commits (`90fbd5d` through `2e6f0be`) untouched.
 
-The 50 changes below use the existing components and dependencies. They are code-reviewed improvements, not a claim that every interaction has been exercised on a device.
+## Search (`app-command-menu.tsx`, `exam-table.tsx`, `exam-library.tsx`)
 
-## Search — app-command-menu.tsx, exam-table.tsx, exam-library.tsx
+1. Label sidebar search "Search pages and actions" and disable spellcheck and autocorrect for command queries.
+2. Pressing `Escape` closes sidebar search and blurs the input so it reopens cleanly.
+3. Clamp the search popup inside the viewport even when the sidebar input is wider than available space.
+4. Match exam-table search terms in any word order.
+5. Include exam year and completion date in logged-exam search with matching empty-state guidance.
+6. Match library search terms in any word order.
+7. Include provider and normalised paper names (including VCAA NHT) in library search.
+8. Show **Clear filters** beside library filters whenever filters are active, even when results exist.
+9. Treat an empty library subject filter as **All subjects** instead of showing an empty list.
+10. Give library completion toggles paper-specific accessible names and expose pressed state.
 
-1. Name sidebar search “Search pages and actions” so its scope is clear; disable spelling and autocorrection for command searches.
-2. Escape closes sidebar search and releases input focus so it can be reopened naturally.
-3. Clamp the search popup to the viewport, including when the sidebar input is wider than the available space.
-4. Match exam-table search terms in any order instead of requiring one exact phrase.
-5. Search logged exams by exam year and completion date, with matching guidance in the empty state.
-6. Match library search terms in any order.
-7. Include provider and normalized paper names in library search, including VCAA NHT.
-8. Offer Clear filters beside the library filters even when some results remain.
-9. Treat an empty library subject selection as All subjects instead of producing an unexplained empty list.
-10. Give library completion toggles a readable paper-specific name and expose their pressed state.
+## Subject Selection (`subject-combobox.tsx`)
 
-## Subject selection — subject-combobox.tsx
+11. Keep a selected subject visible even when absent from the current suggestion list.
+12. Treat "All subjects" as a special option only in controls that support filtering.
+13. Explain that typing a custom subject is supported when no suggestion matches.
 
-11. Keep a selected subject visible when it is absent from the current suggestions.
-12. Treat “All subjects” as a special value only in controls that actually offer that filter.
-13. Explain that a typed custom subject can be used when suggestions have no match.
+## Assessment Breakdown (`question-results-editor.tsx`)
 
-## Assessment breakdown — question-results-editor.tsx
+14. Require an item label so blank questions cannot pass native form validation.
+15. Require earned and maximum mark fields instead of accepting blank numeric inputs.
+16. Set the question maximum as the native `max` attribute on earned marks.
 
-14. Require an item label so a blank question cannot silently pass native form validation.
-15. Require earned and maximum marks instead of treating empty numeric fields as usable entries.
-16. Apply the question maximum as the earned-marks field's native upper bound.
+## Linking Topics (`stoplight-item-picker.tsx`)
 
-## Linking topics — stoplight-item-picker.tsx
+17. Match subjects using the shared normalisation helper so aliases do not hide matching skills.
+18. Mark topic-removal buttons as `type="button"` inside assessment forms.
+19. Explain the three-item limit, when all available items are already linked, and where to create missing topics.
 
-17. Match study subjects with the existing subject-normalization helper, so aliases do not hide matching topics.
-18. Make removing a linked item explicitly a non-submit action inside assessment forms.
-19. Explain the three-item limit, when all available items are already linked, and where to create missing topics instead of leaving an empty control.
+## Error Recovery (`error-boundary.tsx`)
 
-## Error recovery — error-boundary.tsx
+20. Surface backup-export errors directly on the recovery screen instead of only logging to the console.
+21. Offer **Try again** after an uncaught UI error without forcing a full page reload.
 
-20. Show backup-export failures on the recovery screen instead of only logging them to the console.
-21. Offer Try again after an application error without requiring a full reload.
+## Logging Past Study (`planning/PastStudyForm.tsx`)
 
-## Logging past study — planning/PastStudyForm.tsx
+22. Clear stale submission errors when the student edits form fields.
+23. Disable saving when no subjects exist and explain how to add one.
 
-22. Clear a stale submission error when the student edits the form.
-23. Explain how to add a subject and disable saving when no subjects are available.
+## Mistake JSON Imports (`mistake-json-import.tsx`)
 
-## Mistake JSON imports — mistake-json-import.tsx
+24. Add an explicit **Cancel** button and guard pasted JSON on Cancel, Escape, backdrop, and close dismissal.
+25. Preserve pasted JSON and display a recoverable error if the import callback throws.
+26. Reset JSON, preview, exam, and selection after a successful import.
+27. Focus the JSON input when the dialog opens.
+28. Expose invalid JSON state to assistive technology via `aria-invalid`.
 
-24. Add an explicit Cancel action and protect pasted JSON on Cancel, Escape, backdrop, and close-button dismissal.
-25. Preserve pasted JSON and show a recoverable error when the import callback throws.
-26. Clear a completed import's JSON, preview, exam and selection so it cannot remain ready to import again.
-27. Focus the JSON input when the importer opens.
-28. Expose the JSON input's invalid state to assistive technology.
+## Calendar Imports (`calendar-chatbot-import.tsx`)
 
-## Calendar imports — calendar-chatbot-import.tsx
+29. Guard async submission immediately against concurrent runs while preserving partial-import tracking.
+30. Display a selectable prompt fallback when clipboard access fails.
+31. Wrap long imported titles and preview rows cleanly on narrow screens.
+32. Show the resolved subject in each previewed item.
 
-29. Guard the async importer immediately against concurrent submissions, preserving partial-import tracking.
-30. Show a selectable prompt when clipboard access fails so the workflow can continue manually.
-31. Wrap long imported titles and preview rows so dates and titles remain readable on narrow screens.
-32. Include the resolved subject in each imported item's preview.
+## Chatbot Revision (`stoplight-revise.tsx`)
 
-## Chatbot revision — stoplight-revise.tsx
+33. Resolve numbered ratings against the items from the last copied prompt even if group selection changed.
+34. Lock group changes and prompt replacement while a reply is entered, showing the prompt's item count and how to start a new round.
+35. Guard pasted rating replies against accidental close or cancel.
+36. Preserve the pasted reply and show a save error if applying ratings throws.
+37. Confirm the count of updated items after saving.
 
-33. Resolve numbered ratings against the items in the last successfully copied prompt, even if group selection changed afterward.
-34. Lock group changes and prompt replacement while a reply is entered, with instructions for starting a new round and a notice identifying the prompt's item count.
-35. Protect pasted rating replies when closing or cancelling revision.
-36. Keep the reply and report a save error when applying ratings throws.
-37. Confirm how many items were updated after applying ratings.
+## Bulk AI Editing (`mistake-bulk-edit-dialog.tsx`)
 
-## Bulk AI editing — mistake-bulk-edit-dialog.tsx
+38. Guard generation against concurrent runs and empty instructions.
+39. Show "Preparing edit preview..." immediately and clear prior run progress.
+40. Display generation and save errors inline, keep the preview on save failure, and avoid reporting failed generation as "nothing to change".
+41. Rename **Back** to **Change instruction** to clarify the recovery action.
 
-38. Guard generation immediately against concurrent runs and invalid empty requests.
-39. Show “Preparing edit preview…” immediately, and clear progress from the previous run.
-40. Show generation and application failures inline, preserve the preview on save failure, and avoid reporting a failed generation as “nothing to change”.
-41. Rename Back to Change instruction so the recovery path explains what it does.
+## Checklist Imports (`stoplight-import.tsx`)
 
-## Checklist imports — stoplight-import.tsx
+42. Reset copied state and preview when the subject changes so the new subject must be reviewed.
+43. Preserve reply and preview if the import callback throws.
+44. Clear reply, preview, and error when confirming **Discard changes**.
+45. Disable checklist review until a subject is selected.
 
-42. Invalidate the copied indicator and reviewed preview when the subject changes, requiring review for the new subject.
-43. Preserve the reply and preview when the checklist import callback throws.
-44. Actually clear the reply, preview and error when confirming Discard changes.
-45. Disable reviewing a checklist until a subject is provided.
+## Study-Session Editing (`study-session-dialog.tsx`)
 
-## Study-session editing — study-session-dialog.tsx
+46. Guard unsaved session edits when dismissing or cancelling the dialog.
+47. Preserve a planned block's duration when changing its start time while keeping historical timestamps independently editable.
+48. Highlight the active duration preset and expose its pressed state.
+49. Provide **Keep session** to cancel an armed delete without closing the editor.
+50. Prevent **Continue** from ignoring unsaved edits and prompt the student to save first.
 
-46. Protect changed session details when dismissing the editor or cancelling.
-47. Preserve a planned block's duration when changing its start; historical study retains independently editable timestamps.
-48. Highlight the active duration preset and expose its pressed state to assistive technology.
-49. Provide Keep session to back out of the armed delete action without closing the editor.
-50. Stop Continue from silently ignoring unsaved session edits, and explain that they must be saved first.
+## Verification
 
-## Validation
-
-- `bun run check` (typechecking and lint)
-- `bun run build` (web frontend)
-- `bun run build:desktop` (desktop frontend)
-- Impeccable mechanical detector over changed components
-- Diff review and comparison against the file list touched by the six protected commits
-
-No tests or dependencies added. Browser interaction checks, physical devices, live clipboard permissions, account sync, and a native Tauri build were not exercised in this pass. Past-study dismissal remains owned by the protected parent in App.tsx.
+Checked with `bun run check`, `bun run build`, `bun run build:desktop`, and diff review against the six protected commits. No new tests or dependencies were added; physical devices, live clipboard permissions, account sync, and native Tauri packaging were not exercised in this pass.

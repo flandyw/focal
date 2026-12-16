@@ -35,7 +35,6 @@ function setWidgetState(patch: Partial<WidgetState>) {
   listeners.forEach((listener) => listener())
 }
 export const useWidgetState = () => useSyncExternalStore(subscribe, () => state)
-export const widgetAtarSettings = () => state.settings
 export function setWidgetAtarSettings(patch: Partial<WidgetAtarSettings>) {
   const settings = { ...state.settings, ...patch }
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)) } catch { /* Applies until restart without storage. */ }
@@ -136,7 +135,7 @@ function snapshot(data: AppData, sessions: CanonicalStudySession[], timetable: T
 }
 
 export function useDesktopWidgets(data: AppData, sessions: CanonicalStudySession[], timetable: Timetable | null,
-  references: AssessmentReference[], scaling: ScalingReference[], accountId: string | undefined, status: SyncStatus, navigate: (view: AppView) => void) {
+  references: AssessmentReference[], scaling: ScalingReference[], accountId: string | undefined, status: SyncStatus, navigate: (view: AppView) => void, loadingAtar: boolean) {
   const settings = useSyncExternalStore(subscribe, () => state.settings)
   const tick = useSyncExternalStore(subscribe, () => state.tick)
   const owner = useRef(accountId)
@@ -164,7 +163,7 @@ export function useDesktopWidgets(data: AppData, sessions: CanonicalStudySession
     }
     owner.current = accountId
     // Local data is still the account's own while offline or with unpushed changes.
-    if (!accountId || !["synced", "pending", "error"].includes(status)) return
+    if (loadingAtar || !accountId || !["synced", "pending", "error"].includes(status)) return
     const update = () => {
       const value = snapshot(data, sessions, timetable, references, scaling, settings)
       setWidgetState({ atar: value.atar })
@@ -173,5 +172,5 @@ export function useDesktopWidgets(data: AppData, sessions: CanonicalStudySession
     const timer = window.setTimeout(update, 1200)
     const interval = window.setInterval(update, 60_000)
     return () => { clearTimeout(timer); clearInterval(interval) }
-  }, [data, sessions, timetable, references, scaling, accountId, status, settings, tick])
+  }, [data, sessions, timetable, references, scaling, accountId, status, settings, tick, loadingAtar])
 }

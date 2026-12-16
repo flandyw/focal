@@ -333,6 +333,15 @@ export function ConsistencyHeatmap({ days, stats, streakLabel }: ConsistencyHeat
         </div>
       </div>
 
+      {hasAnyData && <details className="mt-3 text-sm">
+        <summary className="cursor-pointer font-medium">Daily totals</summary>
+        <ul className="mt-2 max-h-60 divide-y overflow-auto text-xs tabular-nums" tabIndex={0} aria-label="Daily study time, newest first">
+          {days.toReversed().map((day) => <li key={day.date} className="flex flex-wrap justify-between gap-2 py-2">
+            <time dateTime={day.date}>{format(new Date(day.date + "T00:00:00"), "EEE d MMM yyyy")}</time>
+            <span>{day.minutes ? formatStudyMinutes(day.minutes) : "No study"}</span>
+          </li>)}
+        </ul>
+      </details>}
       {!hasAnyData && (
         <p className="mt-3 text-xs text-muted-foreground text-center">
           Complete study sessions to see your consistency.

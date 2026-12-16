@@ -141,7 +141,7 @@ const styles = [
   {name:"Ink",surface:"paper",accent:"graphite",headingFont:"mono",radius:3},
 ] as const
 
-export function AppearanceSettings({ control }: { control: string | null }) {
+export function AppearanceSettings({ control, reviewEffects }: { control: string | null; reviewEffects: ReactNode }) {
   const appearance = useAppearance()
   const accent = useAccent()
   const { theme, setTheme } = useTheme()
@@ -254,6 +254,7 @@ export function AppearanceSettings({ control }: { control: string | null }) {
         <ChoiceSetting title="Interface density" description="Adjust spacing throughout the app." field="density" options={[{ value: "compact", label: "Compact" }, { value: "default", label: "Default" }, { value: "comfortable", label: "Comfortable" }]} />
         <RangeSetting title="Corner radius" description="From crisp square corners to softer rounded controls." field="radius" min={0} max={16} unit="px" />
         <Setting title="Reduced motion" description="Keep transitions and animations to a minimum."><Label className="flex items-center gap-2 text-sm"><Checkbox checked={appearance.reduceMotion} onCheckedChange={(checked) => updateAppearance({ reduceMotion: checked })} />Reduce motion</Label></Setting>
+        <Setting title="Review effects" description="Choose the feedback you get while reviewing mistakes.">{reviewEffects}</Setting>
         <Setting title="Saved pane sizes" description="Drag the dividers in Calendar, the mistake library, and editors. Use arrow keys when a divider is focused. Also resets the Calendar layout."><Button variant="outline" size="sm" onClick={() => updateAppearance({ calendarPane: DEFAULT_APPEARANCE.calendarPane, mistakePane: DEFAULT_APPEARANCE.mistakePane, editorPane: DEFAULT_APPEARANCE.editorPane, calendarOrder: DEFAULT_APPEARANCE.calendarOrder, sidebarWidth: DEFAULT_APPEARANCE.sidebarWidth })}><RotateCcw />Reset layout</Button></Setting>
       </TabsContent>
       <TabsContent value="sidebar">
@@ -271,7 +272,7 @@ export function AppearanceSettings({ control }: { control: string | null }) {
               ;[next[index], next[index + direction]] = [next[index + direction], next[index]]
               changeLayout(pinned ? { pinnedLinks: next } : { linkOrder: [...appearance.linkOrder.filter((id) => !next.some((item) => item === id)), ...next] })
             }
-            return <fieldset key={group.label} className="mt-5"><legend className="mb-2 text-sm font-medium">{group.label}</legend><div className="divide-y border-y">{ordered.map((item, index) => <div key={item.id} className="flex items-center gap-2 py-2"><Label className="flex min-w-0 flex-1 items-center gap-3 text-sm"><Checkbox checked={!appearance.hiddenLinks.includes(item.id)} onCheckedChange={(checked) => changeLayout({ hiddenLinks: checked ? appearance.hiddenLinks.filter((id) => id !== item.id) : [...appearance.hiddenLinks, item.id] })} />{item.label}</Label><Button variant="ghost" size="icon-sm" title={pinned ? "Unpin from sidebar" : "Pin to sidebar"} aria-label={`${pinned ? "Unpin" : "Pin"} ${item.label} ${pinned ? "from" : "to"} sidebar`} onClick={() => togglePin(item.id)}>{pinned ? <PinOff /> : <Pin />}</Button><Button variant="ghost" size="icon-sm" aria-label={`Move ${item.label} up`} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp /></Button><Button variant="ghost" size="icon-sm" aria-label={`Move ${item.label} down`} disabled={index === ordered.length - 1} onClick={() => move(index, 1)}><ArrowDown /></Button></div>)}</div></fieldset>
+            return <fieldset key={group.label} className="mt-5 min-w-0"><legend className="mb-2 text-sm font-medium">{group.label}</legend><div className="divide-y border-y">{ordered.map((item, index) => <div key={item.id} className="flex items-center gap-1 py-2 sm:gap-2"><Label className="flex min-w-0 flex-1 items-center gap-2 text-sm wrap-anywhere sm:gap-3"><Checkbox checked={!appearance.hiddenLinks.includes(item.id)} onCheckedChange={(checked) => changeLayout({ hiddenLinks: checked ? appearance.hiddenLinks.filter((id) => id !== item.id) : [...appearance.hiddenLinks, item.id] })} />{item.label}</Label><Button variant="ghost" size="icon-sm" title={pinned ? "Unpin from sidebar" : "Pin to sidebar"} aria-label={`${pinned ? "Unpin" : "Pin"} ${item.label} ${pinned ? "from" : "to"} sidebar`} onClick={() => togglePin(item.id)}>{pinned ? <PinOff /> : <Pin />}</Button><Button variant="ghost" size="icon-sm" aria-label={`Move ${item.label} up`} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp /></Button><Button variant="ghost" size="icon-sm" aria-label={`Move ${item.label} down`} disabled={index === ordered.length - 1} onClick={() => move(index, 1)}><ArrowDown /></Button></div>)}</div></fieldset>
           })}
           <Button className="mt-4" variant="outline" size="sm" onClick={() => changeLayout({ hiddenLinks: [], linkOrder: [], pinnedLinks: [], sidebarLabels: true, phoneTabs: DEFAULT_APPEARANCE.phoneTabs }, "Navigation reset")}>Restore navigation defaults</Button>
         </div>

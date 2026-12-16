@@ -425,7 +425,7 @@ function FocusBlocks({ settingsOpen, setSettingsOpen, subjects, preferredSubject
   })
   const offerContinue = timerIdle && !blockedPlan && onControlSession && lastFinished ? lastFinished : undefined
   const continueLabel = offerContinue
-    ? `Continue ${studySessionSubjects(offerContinue).map(subjectNameFor).join(" · ") || offerContinue.title} · ${formatFocusTime(offerContinue.accumulated_active_ms / 1000)}`
+    ? `Continue ${offerContinue.title || studySessionSubjects(offerContinue).map(subjectNameFor).join(" · ") || "focus block"} · ${formatFocusTime(offerContinue.accumulated_active_ms / 1000)}`
     : ""
   const recordCount = todaysRecord?.length ?? blocksToday
   const recordSeconds = todaysRecord

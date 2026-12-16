@@ -313,6 +313,7 @@ const LIFECYCLE_ACTIONS = new Set<StudySessionAction>(["start", "pause", "resume
 
 /** The signed-in account the mounted hook serves. Offline, auth.getSession() cannot be trusted to answer. */
 let signedInAccount: string | null = null
+let heldForAuth = false
 /** Newest revision seen per session, from answers and from the feed. */
 const knownRevisions = new Map<string, number>()
 const revisionKey = (accountId: string, sessionId: string) => `${accountId}\u0000${sessionId}`
@@ -441,6 +442,7 @@ function requestFlush(): Promise<void> {
  * the earliest held command becomes due (null when nothing is waiting).
  */
 async function drainSessionQueue(accountId: string): Promise<number | null> {
+  heldForAuth = false
   let wake: number | null = null
   const soonest = (at: number) => { wake = wake === null ? at : Math.min(wake, at) }
   for (;;) {
@@ -479,7 +481,11 @@ async function deliver(accountId: string, scanned: Queued, soonest: (at: number)
   const result = error ? null : parseStudySessionMutationResult(data)
   if (error || !result) {
     const failure = error ? classifyFailure(status, error) : "retry"
-    if (failure === "hold") { soonest(Date.now() + 15_000); return false }
+    if (failure === "hold") {
+      heldForAuth = true
+      soonest(Date.now() + 15_000)
+      return false
+    }
     if (failure === "retry") {
       const attempts = entry.attempts + 1
       const retryAt = Date.now() + backoffMs(attempts)
@@ -976,9 +982,10 @@ export function useStudySessionSync(
     }
     // Another tab queued, sent or settled something: look again.
     const stopAnnounce = onAnnounce("sessions", () => { void refreshQueue(); void pull(); void requestFlush() })
-    // A refreshed token is what ends an auth hold.
+    // Resume a held queue, but don't let a running command's own refresh
+    // immediately enqueue another pass if the retry also fails.
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "TOKEN_REFRESHED" || event === "SIGNED_IN") void requestFlush()
+      if (heldForAuth && (event === "TOKEN_REFRESHED" || event === "SIGNED_IN")) void requestFlush()
     })
     const timer = window.setInterval(() => { if (!document.hidden) onFocus() }, 30_000)
     const timingTimer = window.setInterval(checkpoint, 1_000)

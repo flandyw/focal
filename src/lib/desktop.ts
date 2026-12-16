@@ -8,11 +8,11 @@ import { relaunch } from "@tauri-apps/plugin-process"
 import { check, type Update } from "@tauri-apps/plugin-updater"
 import { toast } from "sonner"
 import { examHost } from "./host"
-import { setSupabaseClient } from "./supabase"
-import { supabase } from "./supabase/client"
+import { configureSupabase } from "./supabase"
+import { supabaseSessionStorage } from "./supabase/sessionStorage"
 import { getUpdateState, readOvernightInstall, setUpdateState, updateActions } from "./update-store"
 
-setSupabaseClient(supabase)
+configureSupabase(supabaseSessionStorage)
 
 if (isTauri()) {
   // Keep local-only history readable without rewriting the retired desktop database.

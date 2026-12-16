@@ -80,6 +80,7 @@ import { applyItemLinks, collectLinkRecords, demoteGreens, restoreItems, withSto
 import { applyMistakeAutofills, applyMistakeEdits, applyMistakeFieldMergePlan, type MistakeAutofill, type MistakeEdit, type MistakeFieldMergePlan } from "./lib/mistake-autofill"
 import type { VcaaExplorerPreset } from "./components/vcaa-explorer"
 import type { OnboardingFinish } from "./components/onboarding-dialog"
+import type { ExamPaperDraft } from "./components/exam-sheet"
 import { useRecovery } from "./hooks/use-recovery"
 import { deletedIds, deletedSince, recoverySessionCandidates, replacementData, restoreMissing, saveRecovery, validateRecovery, type RecoveryEntry } from "./lib/recovery"
 import { unloggedMistakes } from "./lib/marking"
@@ -150,7 +151,7 @@ const AppTour = lazy(() =>
   import("./components/app-tour").then((module) => ({ default: module.AppTour })),
 )
 const ONBOARDED_KEY = "examtrack:onboarded:v1"
-type Sheet = { kind: "exam" } | { kind: "mistake"; attemptId: string | null } | { kind: "marking"; attemptId: string } | { kind: "sac"; record: SacRecord } | null
+type Sheet = { kind: "exam"; paper?: ExamPaperDraft } | { kind: "mistake"; attemptId: string | null } | { kind: "marking"; attemptId: string } | { kind: "sac"; record: SacRecord } | null
 const skillFilterSearch = (filter = "all") => filter === "all" ? "" : `?${new URLSearchParams({ filter })}`
 const SubjectOverview = lazy(() => import("./components/subject-overview").then((module) => ({ default: module.SubjectOverview })))
 const CalendarPage = lazy(() =>
@@ -628,7 +629,8 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
 
   function saveAttempt(attempt: ExamAttempt, logMistake = false) {
     const isNew = !editingAttempt
-    setView(logMistake ? "mistakes" : "exams")
+    if (logMistake) setView("mistakes")
+    else if (view !== "library") setView("exams")
     linkInBackground({ ...data, attempts: [...data.attempts.filter((item) => item.id !== attempt.id), attempt] }, (attempt.questionResults ?? []).map((result) => result.id))
     setData((current) => ops.recordAttemptResult(current, attempt))
     if (logMistake) setSheet({ kind: "mistake", attemptId: attempt.id })
@@ -1418,7 +1420,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
             return { ...current, alternativeMistakeDeck: { ...deck, cards: [...(current.alternativeMistakeDeck?.cards ?? []).filter((card) => !scopedIds.has(card.sourceMistakeId)), ...deck.cards] } }
           })} /> : null}
           {view === "sacs" ? <SacPage openTimerRequest={sacTimerRequest} scopedSubject={subjectScoped ? selectedSubject : undefined} records={pageData.sacRecords} subjects={pageSubjects} preferredSubjects={pageData.subjects} activeTimer={data.activeSacTimer} onTimerChange={saveActiveSacTimer} onSave={saveSac} onDelete={deleteSac} /> : null}
-          {view === "library" ? <>{referencesLoading ? PAGE_LOADING : <ExamLibrary selectedSubject={selectedSubject} onSubjectChange={chooseSubject} key={sync.user?.id ?? "guest"} storageUserId={sync.user?.id} selectedPaperId={recordId} onSelectPaper={(id) => openRecord("library", id)} onClosePaper={closeRecord} references={references} studies={recordId || !activeSubject(selectedSubject) ? resourceStudies : currentStudies} attempts={data.attempts} completedExamIds={data.completedExamIds} generatedAt={resourcesGeneratedAt ?? referencesGeneratedAt} preferredSubjects={pageData.subjects} onToggleCompleted={toggleCompletedExam} onStart={(preset) => { setTimerPreset(preset); setTimerMode("exam"); setView("focus", undefined, "?timer=exam") }} onCompare={openVcaaComparison} events={data.events} examTimetable={timetable} onPlanPapers={planPapers} />}</> : null}
+          {view === "library" ? <>{referencesLoading ? PAGE_LOADING : <ExamLibrary selectedSubject={selectedSubject} onSubjectChange={chooseSubject} key={sync.user?.id ?? "guest"} storageUserId={sync.user?.id} selectedPaperId={recordId} onSelectPaper={(id) => openRecord("library", id)} onClosePaper={closeRecord} references={references} studies={recordId || !activeSubject(selectedSubject) ? resourceStudies : currentStudies} attempts={data.attempts} completedExamIds={data.completedExamIds} generatedAt={resourcesGeneratedAt ?? referencesGeneratedAt} preferredSubjects={pageData.subjects} onToggleCompleted={toggleCompletedExam} onStart={(preset) => { setTimerPreset(preset); setTimerMode("exam"); setView("focus", undefined, "?timer=exam") }} onLogMark={(paper) => setSheet({ kind: "exam", paper })} onCompare={openVcaaComparison} events={data.events} examTimetable={timetable} onPlanPapers={planPapers} />}</> : null}
           {view === "predictor" ? <>{referencesStatus === "loading" || scalingStatus === "loading" ? PAGE_LOADING : <StudyScorePredictor data={pageData} references={pageReferences} scalingReferences={scalingReferences} onLogExam={openNewExam} onOpenAtar={() => setView("atar")} />}</> : null}
           {view === "atar" ? <>{referencesStatus === "loading" || scalingStatus === "loading" ? PAGE_LOADING : <AtarEstimator onLogPractice={openNewExam} data={data} references={references} scalingReferences={scalingReferences} savedEstimates={data.atarEstimates} onSaveEstimate={saveAtarEstimate} onDeleteEstimate={deleteAtarEstimate} onTargetChange={setAtarTarget} onLockScore={(subject, score) => setData((current) => setSubjectStudyScore(current, subject, score))} />}</> : null}
           {view === "vcaa" ? <>{referencesLoading ? PAGE_LOADING : <VcaaExplorer key={vcaaSelection?.key ?? "vcaa-default"} references={currentReferences} attempts={currentWork.attempts} preferredSubjects={subjectScoped ? [selectedSubject, ...currentWork.subjects] : currentWork.subjects} studies={currentStudies} initialSelection={vcaaSelection} onOpenLibrary={(subject) => { chooseSubject(subject); setView("library") }} onStart={(preset) => { setTimerPreset(preset); setTimerMode("exam"); setView("focus", undefined, "?timer=exam") }} />}</> : null}
@@ -1431,7 +1433,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
       </SidebarInset>
       {(sheet?.kind === "exam" || view === "exams" && recordId && editingAttempt) && !markingAttempt ? (
         <Suspense fallback={null}>
-          <ExamSheet key={editingAttempt?.id ?? "new"} attempts={data.attempts} references={editingAttempt || !activeSubject(selectedSubject) ? references : currentReferences} preferredSubjects={workspace.subjects} comparisonYear={comparisonYear} initialAttempt={editingAttempt} onOpenChange={(open) => { if (!open) { closeSheet("exam"); closeRecord() } }} onSave={saveAttempt} />
+          <ExamSheet key={editingAttempt?.id ?? (sheet?.kind === "exam" && sheet.paper ? `${sheet.paper.subject}:${sheet.paper.provider}:${sheet.paper.examYear}:${sheet.paper.paper}` : "new")} attempts={data.attempts} references={editingAttempt || !activeSubject(selectedSubject) ? references : currentReferences} preferredSubjects={workspace.subjects} comparisonYear={comparisonYear} initialAttempt={editingAttempt} initialPaper={sheet?.kind === "exam" ? sheet.paper : undefined} onOpenChange={(open) => { if (!open) { closeSheet("exam"); closeRecord() } }} onSave={saveAttempt} />
         </Suspense>
       ) : null}
       {sheet?.kind === "mistake" || view === "mistakes" && recordId && editingMistake ? (

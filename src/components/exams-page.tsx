@@ -550,6 +550,7 @@ export type ExamsPageProps = {
   comparisonYear: number
   onComparisonYearChange: (year: number) => void
   timetable: Timetable | null
+  storageUserId?: string
   onLogExam: () => void
   onLogMistakeForLatest: () => void
   onOpenMistakes: () => void
@@ -652,6 +653,7 @@ export function ExamsPage(props: ExamsPageProps) {
       trackedIds={data.trackedExamIds}
       onOpenPicker={onOpenTracker}
       sourceUrl={timetable.sourceUrl}
+      storageUserId={props.storageUserId}
     />
   ) : null
 

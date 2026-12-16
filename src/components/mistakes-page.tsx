@@ -188,7 +188,7 @@ function AnswerPanel({ label, value }: { label: string; value?: string }) {
   )
 }
 
-function StudyQueue({ now, scope, setScope, initialCards, allMistakes, preferences, mistakes, conditions, attempts, studies, onReview, onUndoReview, onBrowse, onEdit, onReimport, onToggleSuspend, onSavePreferences }: { now: Date; scope: "due" | "all"; setScope: (scope: "due" | "all") => void; initialCards?: Mistake[]; allMistakes: Mistake[]; conditions: ReactNode; preferences?: MistakeReviewPreferences; onSavePreferences: (preferences: MistakeReviewPreferences) => void; onEdit: (mistake: Mistake) => void; onReimport: (mistake: Mistake) => void; onToggleSuspend: (mistake: Mistake) => void; mistakes: Mistake[]; attempts: ExamAttempt[]; studies: VcaaStudyResources[]; onReview: (mistake: Mistake, rating: ReviewRating, context?: PracticeContext) => void; onUndoReview: (mistake: Mistake) => void; onBrowse: () => void }) {
+function StudyQueue({ now, scope, setScope, initialCards, allMistakes, preferences, mistakes, conditions, attempts, studies, onReview, onUndoReview, onPractice, onBrowse, onEdit, onReimport, onToggleSuspend, onSavePreferences }: { now: Date; scope: "due" | "all"; setScope: (scope: "due" | "all") => void; initialCards?: Mistake[]; allMistakes: Mistake[]; conditions: ReactNode; preferences?: MistakeReviewPreferences; onSavePreferences: (preferences: MistakeReviewPreferences) => void; onEdit: (mistake: Mistake) => void; onReimport: (mistake: Mistake) => void; onToggleSuspend: (mistake: Mistake) => void; mistakes: Mistake[]; attempts: ExamAttempt[]; studies: VcaaStudyResources[]; onReview: (mistake: Mistake, rating: ReviewRating, context?: PracticeContext) => void; onUndoReview: (mistake: Mistake) => void; onPractice: (cards: Mistake[]) => void; onBrowse: () => void }) {
   const settings = normalizeMistakeReviewPreferences(preferences)
   const progress = useMemo(() => getPracticeProgress(allMistakes, now), [allMistakes, now])
   const [session, setSession] = useState<{ ids: string[]; ratings: { id: string; rating: ReviewRating }[]; weekly: boolean; week: string; size: number; initialXP: number } | null>(() => initialCards?.length ? { ids: initialCards.map((mistake) => mistake.id), ratings: [], weekly: false, week: progress.week, size: initialCards.length, initialXP: progress.xp } : null)
@@ -204,7 +204,11 @@ function StudyQueue({ now, scope, setScope, initialCards, allMistakes, preferenc
   const due = useMemo(() => active.filter((mistake) => Date.parse(mistake.dueAt || getMistakeSchedule(mistake).dueAt) <= now.getTime()), [active, now])
   const queue = scope === "all" ? active : due
   const nextDue = active[0] && getMistakeSchedule(active[0]).dueAt
-  const missed = session && !current ? [...new Set(session.ratings.filter((value) => value.rating === "again").map((value) => value.id))].flatMap((id) => { const mistake = mistakeMap.get(id); return mistake && !mistake.suspended ? [mistake] : [] }) : []
+  const followUp = session && !current ? session.ratings.flatMap(({ id, rating }) => {
+    const mistake = mistakeMap.get(id)
+    return mistake && !mistake.suspended && (rating === "again" || rating === "hard") ? [{ mistake, rating }] : []
+  }) : []
+  const missed = followUp.filter(({ rating }) => rating === "again").map(({ mistake }) => mistake)
 
   const finished = useRef<HTMLHeadingElement>(null)
   const lastCard = lastRating && !current ? mistakeMap.get(lastRating.mistake.id) : undefined
@@ -264,6 +268,11 @@ function StudyQueue({ now, scope, setScope, initialCards, allMistakes, preferenc
         <Button size="sm" variant="outline" aria-keyshortcuts="z" onClick={undoRating}>Undo last grade (Z)</Button>
       </div>}
       {session && <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 border-y py-4">{RATING_OPTIONS.map(({ rating, label }) => <div key={rating}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 text-xl font-semibold">{session.ratings.filter((value) => value.rating === rating).length}</dd></div>)}</dl>}
+      {followUp.length > 0 && <section className="grid justify-items-start gap-2 rounded-lg border bg-muted/20 p-4">
+        <h3 className="font-semibold">Needs another look</h3>
+        <p className="text-sm text-muted-foreground">Revisit the {count(followUp.length, "card")} you rated Again or Hard without changing the next review dates.</p>
+        <Button size="sm" variant="outline" onClick={() => onPractice(followUp.map(({ mistake }) => mistake))}><Play />Practise {count(followUp.length, "card")}</Button>
+      </section>}
       <div className="flex flex-wrap items-end gap-3 border-y py-4" role="group" aria-label="Review conditions">
         <div className="grid min-w-0 gap-2"><span id="review-cards-label" className="text-sm font-medium">Cards</span><div role="group" aria-labelledby="review-cards-label" className="flex flex-wrap gap-1">{([["due", REVIEW_FILTER_LABELS.due, due.length], ["all", REVIEW_FILTER_LABELS.all, active.length]] as const).map(([value, label, count]) => <Button key={value} variant={scope === value ? "secondary" : "outline"} aria-pressed={scope === value} onClick={() => setScope(value)}>{label} <span className="tabular-nums opacity-70">{count}</span></Button>)}</div></div>
         {conditions}
@@ -796,7 +805,7 @@ export function MistakesPage({ now, tool: requestedTool, setTool, onSaveLearning
           <RecurringPatterns data={{ ...data, mistakes: visibleMistakes }} onSave={onSaveLearning} />
           {AI_ENABLED && visibleMistakes.length > 0 ? <MistakeInsights data={data} priorityCategory={topPriority?.category} onSave={onSaveInsights} /> : null}
         </TabsContent>
-        <TabsContent value="study">{tab === "study" && <StudyQueue now={now} scope={scope} setScope={setScope} initialCards={reviewCards ?? undefined} onSavePreferences={onSaveReviewPreferences} allMistakes={data.mistakes} preferences={data.mistakeReviewPreferences} mistakes={visibleMistakes} conditions={conditions} attempts={data.attempts} studies={studies} onReview={onReview} onUndoReview={onUndoReview} onEdit={onEdit} onReimport={reimportMistake} onToggleSuspend={onToggleSuspend} onBrowse={() => changeTab("browse")} />}</TabsContent>
+        <TabsContent value="study">{tab === "study" && <StudyQueue now={now} scope={scope} setScope={setScope} initialCards={reviewCards ?? undefined} onSavePreferences={onSaveReviewPreferences} allMistakes={data.mistakes} preferences={data.mistakeReviewPreferences} mistakes={visibleMistakes} conditions={conditions} attempts={data.attempts} studies={studies} onReview={onReview} onUndoReview={onUndoReview} onEdit={onEdit} onReimport={reimportMistake} onToggleSuspend={onToggleSuspend} onPractice={setPractice} onBrowse={() => changeTab("browse")} />}</TabsContent>
         <TabsContent value="schedule" className="mt-4 min-w-0">
           <div className="mb-5 divide-y rounded-lg border bg-card px-4">
             <Collapsible>
@@ -970,7 +979,7 @@ export function MistakesPage({ now, tool: requestedTool, setTool, onSaveLearning
           </div>
         </TabsContent>
       </Tabs>
-      {practice ? <MistakePractice mistakes={practice} onClose={() => setPractice(null)} /> : null}
+      {practice ? <MistakePractice mistakes={practice} returnLabel={tab === "study" ? "Back to review summary" : undefined} onClose={() => setPractice(null)} /> : null}
       {tool === "bulk" ? (
         <MistakeJsonImportDialog
           open

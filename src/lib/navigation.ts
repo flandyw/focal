@@ -6,7 +6,7 @@ const item = (id: AppView, label: string, description: string): NavigationItem =
 
 export const NAVIGATION_GROUPS: Array<{ label: string; items: NavigationItem[] }> = [
   { label: "Workspace", items: [
-    item("today", "Today", "Your plan, reviews and upcoming assessments"),
+    item("today", "Today", "Your to-do board, reviews and upcoming assessments"),
     item("calendar", "Calendar", "See and plan any day"),
     item("focus", "Study timer", "Focus sessions and timed practice papers"),
     item("progress", "Progress", "Study habits, streaks, and exam trends"),

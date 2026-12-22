@@ -64,8 +64,10 @@ function previewAdaptivePlan(source: AdaptivePlanSource, timetable: Timetable | 
   const assessments = upcomingAssessments(source, timetable, today, addDays(now, LOOKAHEAD_DAYS)).filter((item) => inScope(item.subject))
   const items = activeItems(learning).filter((item) => inScope(item.subject))
   const itemIds = new Set(items.map((item) => item.id))
-  const doneToday = new Set(learning.tasks.filter((task) => !task.archivedAt && task.status !== "planned" && task.plannedFor >= today).map((task) => task.sourceId))
-  const done = new Set(learning.tasks.filter((task) => !task.archivedAt && task.status !== "planned").map((task) => task.sourceId))
+  // Work under way on the board stays put and is not planned a second time.
+  const underway = (task: StudyTask) => task.status === "planned" && task.inProgress === true
+  const doneToday = new Set(learning.tasks.filter((task) => !task.archivedAt && (underway(task) || task.status !== "planned" && task.plannedFor >= today)).map((task) => task.sourceId))
+  const done = new Set(learning.tasks.filter((task) => !task.archivedAt && (underway(task) || task.status !== "planned")).map((task) => task.sourceId))
 
   const needs: Need[] = []
   for (const assessment of assessments) {
@@ -105,7 +107,7 @@ function previewAdaptivePlan(source: AdaptivePlanSource, timetable: Timetable | 
   // Stable sort: earliest deadline first, stoplight score order kept within a deadline.
   needs.sort((a, b) => a.before.localeCompare(b.before))
 
-  const owned = (task: StudyTask) => !task.archivedAt && task.status === "planned" && !!task.sourceId && inScope(task.subject)
+  const owned = (task: StudyTask) => !task.archivedAt && task.status === "planned" && !underway(task) && !!task.sourceId && inScope(task.subject)
     && (task.sourceId.startsWith("prep:") || itemIds.has(task.sourceId))
   const movable = new Map<string, StudyTask>()
   for (const task of learning.tasks) if (owned(task) && !movable.has(task.sourceId!)) movable.set(task.sourceId!, task)

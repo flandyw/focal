@@ -179,7 +179,7 @@ export function planningTools(define: Define) {
 
   define(
     "move_task_card",
-    "Move a card from get_task_board (a task, or a homework/assignment event) to another column. Moving a task from another day to doing or done also changes its date to today; an event keeps its deadline, and done marks it finished on the calendar.",
+    "Move a card from get_task_board (a task, or a homework/assignment event) to another column. Moving a task to done also changes its date to today (moving it back restores the date); an event keeps its deadline, and done marks it finished on the calendar.",
     { id: z.string(), column: z.enum(TASK_COLUMNS) },
     "write",
     async ({ id, column }) => {

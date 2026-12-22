@@ -518,27 +518,25 @@ const taskColumn = (task: StudyTask): TaskColumn | null =>
 
 /** Homework and assignments are work to finish, so the calendar event itself is the card. */
 export const isWorkEvent = (event: CalendarEvent) => event.eventType === "homework" || event.eventType === "assignment"
-/** How far either side of today an unfinished one shows, so old imports never flood the board. */
-const EVENT_WINDOW_DAYS = 7
+/** How long an unfinished one stays after its deadline, so old imports never flood the board. */
+const EVENT_OVERDUE_DAYS = 7
 
 export type BoardCard = { kind: "task" | "event"; id: string; title: string; subject?: string; detail: string; minutes: number; date: string }
 
-/** The Today board: unfinished tasks due by today, homework and assignments due within a week, and what was finished today. */
+/** The Today board: every unfinished task, homework and assignment, soonest first, and what was finished today. */
 export function buildTaskBoard(data: Pick<DayPlanSource, "learning" | "events">, today: string): Record<TaskColumn, BoardCard[]> {
   const board: Record<TaskColumn, BoardCard[]> = { todo: [], doing: [], done: [] }
   for (const task of data.learning.tasks.toSorted((a, b) => a.createdAt.localeCompare(b.createdAt))) {
     const column = taskColumn(task)
-    if (!column || task.archivedAt || (column === "done" ? task.plannedFor !== today : task.plannedFor > today)) continue
+    if (!column || task.archivedAt || column === "done" && task.plannedFor !== today) continue
     board[column].push({ kind: "task", id: task.id, title: task.title, subject: task.subject, detail: task.detail, minutes: task.durationMinutes, date: task.plannedFor })
   }
-  const noon = new Date(`${today}T12:00:00`)
-  const from = localDate(shiftDays(noon, -EVENT_WINDOW_DAYS))
-  const to = localDate(shiftDays(noon, EVENT_WINDOW_DAYS))
+  const from = localDate(shiftDays(new Date(`${today}T12:00:00`), -EVENT_OVERDUE_DAYS))
   for (const event of data.events ?? []) {
     if (event.deleted_at || !isWorkEvent(event)) continue
     const date = eventDays(event).last
     const column = eventColumn(event)
-    if (column === "done" ? !event.finishedAt || localDate(new Date(event.finishedAt)) !== today : column === "todo" && (date < from || date > to)) continue
+    if (column === "done" ? !event.finishedAt || localDate(new Date(event.finishedAt)) !== today : column === "todo" && date < from) continue
     board[column].push({ kind: "event", id: event.id, title: event.title, subject: subjectNameFor(event.subjectId) || undefined, detail: eventTypeLabel(event.eventType), minutes: 0, date })
   }
   for (const column of TASK_COLUMNS) board[column].sort((a, b) => a.date.localeCompare(b.date))

@@ -111,6 +111,8 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
   const focusSession = useMemo(() => focus.filter((session) => isRunning(session) || isPaused(session) || continuableToday(session, now))
     .sort((a, b) => Number(isRunning(b)) - Number(isRunning(a)) || Number(isPaused(b)) - Number(isPaused(a)) || b.updated_at.localeCompare(a.updated_at))[0], [focus, now])
   const board = useMemo(() => buildTaskBoard({ learning, events }, today), [learning, events, today])
+  // Later work is on the board too, but only what is due counts towards today.
+  const dueCount = board.done.length + [...board.todo, ...board.doing].filter((card) => card.date <= today).length
   const boardIds = new Set(Object.values(board).flat().map((card) => card.id))
   const taskCount = board.todo.length + board.doing.length + board.done.length
   const items = plan.items.filter((item) => item.kind !== "mistakes" && item.kind !== "task" && !boardIds.has(item.id))
@@ -167,11 +169,14 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
   const appearance = useAppearance()
   const order = panelKeys("today", appearance)
   const split = useMinWidth(1120) && order.length > 1 && appearance.contentWidth !== "reading"
+  // Three columns need the full page width, unless the board has been arranged below another panel.
+  const wideBoard = order[0] === "plan"
+  const rest = wideBoard ? order.slice(1) : order
   const panels = {
     plan: (
       <section className={section} aria-labelledby="today-plan">
         <header className={heading}>
-          <h2 id="today-plan" className="focal-section-title">To do {taskCount > 0 && <span className="ml-1 text-xs font-medium tracking-normal text-muted-foreground">{board.done.length} of {taskCount} done</span>}</h2>
+          <h2 id="today-plan" className="focal-section-title">To do {dueCount > 0 && <span className="ml-1 text-xs font-medium tracking-normal text-muted-foreground">{board.done.length} of {dueCount} done today</span>}</h2>
           {taskCount > 0 && <Button data-tour="task" className={link} size="sm" variant="ghost" onClick={() => setAdding(true)}><Plus />Add task</Button>}
         </header>
         {taskCount ? <TaskBoard board={board} today={today} onChange={onChange} onEventsChange={onEventsChange} onOpenEvent={onOpenEvent} onStart={(task) => onStartFocus(task.subject, task.title)} />
@@ -324,9 +329,9 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
       </section>
       {(items.length > 0 || taskCount > 0 || dueMistakes > 0 || todayMinutes > 0 || next) && <AIOverview area="today" fingerprint={`${dueMistakes}:${taskCount}:${board.done.length}:${items.length}:${next?.id ?? ""}`} />}
 
-      {split ? <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(18rem,1fr)] items-start gap-6">
-        <div className="grid min-w-0 gap-6">{order.filter((_, index) => index === 0 || index === 3).map(renderPanel)}</div>
-        <div className="grid min-w-0 gap-6">{order.filter((_, index) => index !== 0 && index !== 3).map(renderPanel)}</div>
+      {split && wideBoard ? renderPanel("plan") : null}
+      {split ? <div className={cn("grid items-start gap-6", wideBoard ? "grid-cols-2" : "grid-cols-[minmax(0,1.6fr)_minmax(18rem,1fr)]")}>
+        {[true, false].map((left) => <div key={String(left)} className="grid min-w-0 gap-6">{rest.filter((_, index) => (wideBoard ? index % 2 === 0 : index === 0 || index === 3) === left).map(renderPanel)}</div>)}
       </div> : order.map(renderPanel)}
       <Dialog open={adding} onOpenChange={setAdding}>
         <DialogContent className="sm:max-w-sm">

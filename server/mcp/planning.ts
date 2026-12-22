@@ -168,7 +168,7 @@ export function planningTools(define: Define) {
 
   define(
     "get_task_board",
-    "The to-do board on Today, in todo, doing (in progress) and done columns. Cards of kind task are unfinished study tasks due today or earlier; cards of kind event are homework and assignment calendar events due within 7 days either side of today (`date` is the deadline), or in progress. Also shows what was finished today. Add a card with add_task, or save_event with eventType homework or assignment.",
+    "The to-do board on Today, in todo, doing (in progress) and done columns. Cards of kind task are all unfinished study tasks, including later days (`date` is the planned day); cards of kind event are unfinished homework and assignment calendar events (`date` is the deadline), leaving out ones not started and over 7 days late. Soonest first. Also shows what was finished today. Add a card with add_task, or save_event with eventType homework or assignment.",
     {},
     "read",
     async () => {

@@ -25,7 +25,7 @@ import { isPaused, isRunning, studySessionActiveMilliseconds, type CanonicalStud
 import type { LearningWorkspace, LearningWorkspaceUpdate } from "../lib/learning-workspace"
 import { localDate } from "../lib/local-date"
 import { holidaysOn } from "../lib/class-timetable"
-import type { TimetableConfig } from "../lib/types"
+import type { CalendarEvent, TimetableConfig } from "../lib/types"
 import { formatExamLabel, isUpcoming, type Timetable } from "../lib/timetable"
 import type { AppView } from "../lib/app-view"
 import { cn, count, formatStudyMinutes as hours } from "../lib/utils"
@@ -78,7 +78,7 @@ function OpenClock({ session }: { session?: CanonicalStudySession }) {
   return <span className="tabular-nums">Open timer · {formatTimer(Math.max(0, Math.floor(ms / 1000)))}</span>
 }
 
-export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavigate, onStartFocus, onOpenAttempt, onOpenSac, onChange, subjects, onReview, adding, setAdding }: {
+export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavigate, onStartFocus, onOpenAttempt, onOpenSac, onChange, subjects, onReview, onEventsChange, onOpenEvent, adding, setAdding }: {
   now: number
   data: DayPlanSource & { classTimetable?: TimetableConfig }
   sessions: CanonicalStudySession[]
@@ -93,6 +93,8 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
   onChange: (update: LearningWorkspaceUpdate) => void
   subjects: string[]
   onReview: () => void
+  onEventsChange: (update: (events: CalendarEvent[]) => CalendarEvent[]) => void
+  onOpenEvent: (id: string) => void
 }) {
   const localTimer = loadFocusSession()
   const today = localDate(new Date(now))
@@ -108,9 +110,10 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
     [today, work, daySessions, events, trackedExamIds, timetable, now])
   const focusSession = useMemo(() => focus.filter((session) => isRunning(session) || isPaused(session) || continuableToday(session, now))
     .sort((a, b) => Number(isRunning(b)) - Number(isRunning(a)) || Number(isPaused(b)) - Number(isPaused(a)) || b.updated_at.localeCompare(a.updated_at))[0], [focus, now])
-  const board = useMemo(() => buildTaskBoard(learning.tasks, today), [learning.tasks, today])
+  const board = useMemo(() => buildTaskBoard({ learning, events }, today), [learning, events, today])
+  const boardIds = new Set(Object.values(board).flat().map((card) => card.id))
   const taskCount = board.todo.length + board.doing.length + board.done.length
-  const items = plan.items.filter((item) => item.kind !== "mistakes" && item.kind !== "task")
+  const items = plan.items.filter((item) => item.kind !== "mistakes" && item.kind !== "task" && !boardIds.has(item.id))
   const finished = (item: typeof items[number]) => isDayItemDone(item) && !(item.kind === "session" && item.live)
   items.sort((a, b) => Number(finished(a)) - Number(finished(b)))
 
@@ -171,7 +174,7 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
           <h2 id="today-plan" className="focal-section-title">To do {taskCount > 0 && <span className="ml-1 text-xs font-medium tracking-normal text-muted-foreground">{board.done.length} of {taskCount} done</span>}</h2>
           {taskCount > 0 && <Button data-tour="task" className={link} size="sm" variant="ghost" onClick={() => setAdding(true)}><Plus />Add task</Button>}
         </header>
-        {taskCount ? <TaskBoard board={board} today={today} onChange={onChange} onStart={(task) => onStartFocus(task.subject, task.title)} />
+        {taskCount ? <TaskBoard board={board} today={today} onChange={onChange} onEventsChange={onEventsChange} onOpenEvent={onOpenEvent} onStart={(task) => onStartFocus(task.subject, task.title)} />
           : <EmptyState icon={ListChecks} title="What will you work on?" description="Add a task, then press play on it to start studying." action={<Button data-tour="task" size="sm" onClick={() => setAdding(true)}><Plus />Add task</Button>} />}
         {items.length > 0 && <div className="border-t px-4 pt-3 sm:px-6">
           <h3 className="text-xs font-medium text-muted-foreground">Also today</h3>
@@ -188,7 +191,7 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
                 </div>
                 <span className="shrink-0 text-xs text-muted-foreground tabular-nums sm:text-sm">{item.minutes ? hours(item.minutes) : ""}</span>
                 {start ? <Button variant="secondary" size="icon-sm" className="size-9 rounded-md bg-transparent text-muted-foreground hover:bg-accent hover:text-primary" title={action} aria-label={`${action} ${item.title}`} onClick={start}><Play className="size-3.5 fill-current" /></Button>
-                  : <Button variant="ghost" size="icon-sm" className="size-8" aria-label={`Open ${item.title}`} onClick={() => item.kind === "sac" ? onOpenSac(item.id) : item.kind === "logged-exam" ? onOpenAttempt(item.id) : onNavigate("calendar")}><ChevronRight /></Button>}
+                  : <Button variant="ghost" size="icon-sm" className="size-8" aria-label={`Open ${item.title}`} onClick={() => item.kind === "sac" ? onOpenSac(item.id) : item.kind === "logged-exam" ? onOpenAttempt(item.id) : item.kind === "event" ? onOpenEvent(item.id) : onNavigate("calendar")}><ChevronRight /></Button>}
               </li>
             )
           })}</ul>

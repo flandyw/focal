@@ -2,7 +2,7 @@
 
 Connect an MCP client (such as Claude Code or Claude Desktop) to read and update a synced Focal account: exams, mistakes and reviews, SACs, calendar, study timer and sessions, skills, goals, tasks, timetable, settings, analytics, predictions, friends, and VCAA/VTAC reference data.
 
-The tool registry (`server/mcp/tools.ts`) currently exposes **107 tools** shared across HTTP MCP, stdio MCP, and the AI chat backend, organised into `records.ts`, `study.ts`, `insights.ts`, `app.ts`, `attachments.ts`, and `friends.ts` (backed by domain modules such as `exams.ts`, `mistakes.ts`, `sessions.ts`, `calendar.ts`, `planning.ts`, `skills.ts`, `predictions.ts`, `analytics.ts`, `reviews.ts`, and `settings.ts`). Start any new conversation with `get_overview`.
+The tool registry (`server/mcp/tools.ts`) currently exposes **109 tools** shared across HTTP MCP, stdio MCP, and the AI chat backend, organised into `records.ts`, `study.ts`, `insights.ts`, `app.ts`, `attachments.ts`, and `friends.ts` (backed by domain modules such as `exams.ts`, `mistakes.ts`, `sessions.ts`, `calendar.ts`, `planning.ts`, `skills.ts`, `predictions.ts`, `analytics.ts`, `reviews.ts`, and `settings.ts`). Start any new conversation with `get_overview`.
 
 The server reuses `src/lib` domain logic and writes through the same sync RPCs (`sync_apply_changes`, `study_session_mutate`), passing the same validators as the app. Reads and writes carry `expected_seq` and `expected_revision` so concurrent edits in an open app trigger a re-read and reapply instead of silent overwrites.
 
@@ -77,7 +77,7 @@ Call `get_capabilities` to inspect all 109 registered tools and their access hin
 | Practice papers and mistakes | Logging, marking, reviews, insights, alternative cards, bulk topic updates |
 | Assessments and calendar | SAC and event CRUD, school timetable import/read/clear |
 | Subject lifecycle | Completion years in settings; finish, resume, and lock final study score (`set_subject_completion`) |
-| Skills, tasks, and goals | Creating, rating, planning, archiving; `update_stoplight_item`, `edit_task` (including restore); the Today to-do board (`get_task_board`, `move_task_card`) |
+| Skills, tasks, and goals | Creating, rating, planning, archiving; `update_stoplight_item`, `edit_task` (including restore); the Today to-do board (`get_task_board`, `move_task_card`), including homework and assignment events |
 | Exam progression | Read plan, import additions, replace, reorder, remove papers |
 | Predictions and ATAR | Predictions, VTAC scaling, saved ATAR scenarios |
 | Study sessions and timers | Canonical reads, planning, logging, editing, deletion, focus/assessment timers, revision-checked edits, atomic merges |

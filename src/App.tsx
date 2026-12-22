@@ -1,7 +1,7 @@
 import { TodayPage } from "./components/today-page"
 import { setSubjects, saveSubjectResults, setSubjectStudyScore, type SubjectResult, currentSubjectWork, isCurrentSubject } from "./lib/subject-completion"
 import { isPaused, isRunning, studySessionSubjects } from "./lib/sync/sessionContract"
-import { buildPlanCalendar, continuableToday } from "./lib/day-plan"
+import { buildPlanCalendar, buildTaskBoard, continuableToday } from "./lib/day-plan"
 import { PlanPreview } from "./components/plan-preview"
 import { proposeRevision, type PlanEntry, type PlanProposal } from "./lib/adaptive-plan"
 import { MotionConfig, motion } from "framer-motion"
@@ -463,7 +463,11 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
     return activeSubject(selectedSubject) ? countDueMistakes(workspace.mistakes, now) : 0
   }, [subjectScoped, activeSubject, selectedSubject, workspace.mistakes, allDueMistakeCount, now])
   const today = localDate(now)
-  const dueStudyTaskCount = useMemo(() => currentWork.learning.tasks.filter((task) => !task.archivedAt && task.status === "planned" && task.plannedFor <= today).length, [currentWork.learning.tasks, today])
+  const dueStudyTaskCount = useMemo(() => {
+    const { todo, doing } = buildTaskBoard({ learning: currentWork.learning, events: currentWork.events }, today)
+    return [...todo, ...doing].filter((card) => card.date <= today).length
+  }, [currentWork.learning, currentWork.events, today])
+  const [calendarEventId, setCalendarEventId] = useState<string>()
 
   function chooseSubject(subject: string) {
     if (!subject) return
@@ -1391,10 +1395,10 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
                 onDeleteExam={deleteAttempt}
               />
           ) : null}
-          {view === "today" ? <TodayPage adding={quickDialog === "task"} setAdding={(open) => setQuickDialog(open ? "task" : null)} now={now.getTime()} data={currentWork} sessions={currentSessions} timetable={currentTimetable} dueMistakes={allDueMistakeCount} onNavigate={(next) => { startTransition(() => { if (next === "exams") chooseSubject("all"); setView(next) }) }} onStartFocus={(subject, intent, id) => startFocus(subject, intent, id, true)} onOpenAttempt={(id) => openRecord("exams", id)} onOpenSac={openSac} onChange={saveCurrentLearning} subjects={currentWork.subjects} onReview={() => openMistakeQueue()} /> : null}
+          {view === "today" ? <TodayPage adding={quickDialog === "task"} setAdding={(open) => setQuickDialog(open ? "task" : null)} now={now.getTime()} data={currentWork} sessions={currentSessions} timetable={currentTimetable} dueMistakes={allDueMistakeCount} onNavigate={(next) => { startTransition(() => { if (next === "exams") chooseSubject("all"); setView(next) }) }} onStartFocus={(subject, intent, id) => startFocus(subject, intent, id, true)} onOpenAttempt={(id) => openRecord("exams", id)} onOpenSac={openSac} onChange={saveCurrentLearning} subjects={currentWork.subjects} onReview={() => openMistakeQueue()} onEventsChange={saveEvents} onOpenEvent={(id) => { setCalendarEventId(id); setView("calendar") }} /> : null}
           {view === "subjects" ? <SubjectOverview scalingReferences={scalingReferences} scalingStatus={scalingStatus} onLogExam={openNewExam} subjects={mySubjects} manager={subjectManager} showCompleted={new URLSearchParams(routeSearch).get("status") === "completed"} onShowCompleted={(show) => setRouteSearch(show ? "?status=completed" : "")} onManage={() => setView("settings", "subjects")} onChoose={chooseSubject} subject={selectedSubject} data={pageData} now={now} dueMistakes={dueMistakeCount} onNavigate={setView} onOpenSkills={openSkills} onReview={() => openMistakeQueue(selectedSubject)} onOpenSac={openSac} onOpenAttempt={(id) => openRecord("exams", id)} /> : null}
           {view === "timetable" ? <ClassTimetablePage config={data.classTimetable} subjects={currentWork.subjects} activeSubject={activeSubject} onChange={saveClassTimetable} /> : null}
-          {view === "calendar" ? <CalendarPage tool={quickDialog} setTool={setQuickDialog} onExport={exportCalendar} onAutoPlan={() => planAdaptively()} data={currentWork} subjects={currentWork.subjects} onPlanSessions={studySessionSync.plan} onLogStudy={(entry) => studySessionSync.log(entry, crypto.randomUUID())} onEditSession={studySessionSync.edit} onMergeSessions={studySessionSync.merge} onRemoveSession={removeStudySession} onConvertSession={async (session, events) => {
+          {view === "calendar" ? <CalendarPage initialEventId={calendarEventId} onInitialEventOpened={() => setCalendarEventId(undefined)} tool={quickDialog} setTool={setQuickDialog} onExport={exportCalendar} onAutoPlan={() => planAdaptively()} data={currentWork} subjects={currentWork.subjects} onPlanSessions={studySessionSync.plan} onLogStudy={(entry) => studySessionSync.log(entry, crypto.randomUUID())} onEditSession={studySessionSync.edit} onMergeSessions={studySessionSync.merge} onRemoveSession={removeStudySession} onConvertSession={async (session, events) => {
             // Persist the replacement before queuing deletion, so a failed conversion retains the study.
             const current = latestData.current
             const next = { ...current, events: [...current.events.filter((item) => !events.some((event) => event.id === item.id)), ...events] }

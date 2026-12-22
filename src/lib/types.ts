@@ -109,6 +109,8 @@ export interface CalendarEvent {
   location?: string;
   isFinished?: boolean;
   finishedAt?: string;
+  /** On the to-do board's In progress column (homework and assignments). */
+  inProgress?: boolean;
   source?: NotionSource | VcaaSource;
   created_at: string;
   updated_at?: string;

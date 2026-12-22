@@ -507,7 +507,7 @@ function withTasks(workspace: LearningWorkspace, tasks: StudyTask[], now: Date):
 
 export function setTaskStatus(workspace: LearningWorkspace, id: string, status: StudyTaskStatus, now = new Date()): LearningWorkspace {
   const timestamp = now.toISOString()
-  return withTasks(workspace, workspace.tasks.map((task) => task.id === id ? { ...task, status, updatedAt: timestamp } : task), now)
+  return withTasks(workspace, workspace.tasks.map((task) => task.id === id ? { ...task, status, previousDate: undefined, updatedAt: timestamp } : task), now)
 }
 
 export const TASK_COLUMNS = ["todo", "doing", "done"] as const
@@ -557,15 +557,17 @@ export function setEventColumn(events: CalendarEvent[], id: string, column: Task
   } : event)
 }
 
-/** Starting or finishing a task on another day brings it to today, so its minutes count for the day the work was done. */
+/** Finishing a task on another day brings it to today, so its minutes count for the day the work was done. */
 export function setTaskColumn(workspace: LearningWorkspace, id: string, column: TaskColumn, now = new Date()): LearningWorkspace {
   const task = workspace.tasks.find((item) => item.id === id)
   if (!task || taskColumn(task) === column) return workspace
+  const today = localDate(now)
   return withTasks(workspace, workspace.tasks.map((item) => item.id === id ? {
     ...item,
     status: column === "done" ? "completed" : "planned",
     inProgress: column === "doing",
-    plannedFor: column === "todo" ? item.plannedFor : localDate(now),
+    plannedFor: column === "done" ? today : item.previousDate ?? item.plannedFor,
+    previousDate: column === "done" && item.plannedFor !== today ? item.plannedFor : undefined,
     updatedAt: now.toISOString(),
   } : item), now)
 }
@@ -575,7 +577,7 @@ export function moveTask(workspace: LearningWorkspace, id: string, plannedFor: s
   if (!plannedFor) return workspace
   const timestamp = now.toISOString()
   return withTasks(workspace, workspace.tasks.map((task) => task.id === id
-    ? { ...task, plannedFor, status: task.status === "completed" ? "planned" : task.status, updatedAt: timestamp }
+    ? { ...task, plannedFor, previousDate: undefined, status: task.status === "completed" ? "planned" : task.status, updatedAt: timestamp }
     : task), now)
 }
 

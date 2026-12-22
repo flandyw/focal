@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-import { addTask, archiveTask, buildTaskBoard, moveTask, setTaskColumn, setTaskStatus, TASK_COLUMNS } from "../../src/lib/day-plan.js"
+import { addTask, archiveTask, buildTaskBoard, isWorkEvent, moveTask, setEventColumn, setTaskColumn, setTaskStatus, TASK_COLUMNS } from "../../src/lib/day-plan.js"
 import { getGoalProgress, type StudyGoal } from "../../src/lib/learning-workspace.js"
 import { localDate } from "../../src/lib/local-date.js"
 import { currentSubjectWork } from "../../src/lib/subject-completion.js"
@@ -168,25 +168,27 @@ export function planningTools(define: Define) {
 
   define(
     "get_task_board",
-    "The to-do board on Today: tasks in todo, doing (in progress) and done columns. Shows unfinished tasks due today or earlier, and tasks finished today. Use list_tasks for later days and add_task to add a card.",
+    "The to-do board on Today, in todo, doing (in progress) and done columns. Cards of kind task are unfinished study tasks due today or earlier; cards of kind event are homework and assignment calendar events due within 7 days either side of today (`date` is the deadline), or in progress. Also shows what was finished today. Add a card with add_task, or save_event with eventType homework or assignment.",
     {},
     "read",
     async () => {
       const { data } = await readAll()
-      return buildTaskBoard(currentSubjectWork(data).learning.tasks, localDate(new Date()))
+      return buildTaskBoard(currentSubjectWork(data), localDate(new Date()))
     },
   )
 
   define(
     "move_task_card",
-    "Move a task to another column of the to-do board. Moving a task from another day to doing or done also changes its date to today.",
+    "Move a card from get_task_board (a task, or a homework/assignment event) to another column. Moving a task from another day to doing or done also changes its date to today; an event keeps its deadline, and done marks it finished on the calendar.",
     { id: z.string(), column: z.enum(TASK_COLUMNS) },
     "write",
     async ({ id, column }) => {
       await updateApp((data) => {
+        if (data.events.some((e) => e.id === id && isWorkEvent(e)))
+          return { ...data, events: setEventColumn(data.events, id, column) }
         required(
           data.learning.tasks.find((t) => t.id === id && !t.archivedAt),
-          "unarchived task",
+          "board card",
         )
         return { ...data, learning: setTaskColumn(data.learning, id, column) }
       })

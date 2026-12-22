@@ -1,10 +1,11 @@
 import { useState } from "react"
-import { Archive, MoreHorizontal, Play } from "lucide-react"
+import { Archive, CalendarDays, MoreHorizontal, Play } from "lucide-react"
 import { toast } from "sonner"
 import { parseISO } from "date-fns"
-import { archiveTask, setTaskColumn, TASK_COLUMNS, type TaskColumn } from "../lib/day-plan"
-import type { LearningWorkspaceUpdate, StudyTask } from "../lib/learning-workspace"
+import { archiveTask, setEventColumn, setTaskColumn, TASK_COLUMNS, type BoardCard, type TaskColumn } from "../lib/day-plan"
+import type { LearningWorkspaceUpdate } from "../lib/learning-workspace"
 import { subjectColor } from "../lib/studySubjects"
+import type { CalendarEvent } from "../lib/types"
 import { cn, formatStudyMinutes } from "../lib/utils"
 import { Button } from "./ui/button"
 import { Checkbox } from "./ui/checkbox"
@@ -13,16 +14,21 @@ import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group"
 
 const LABELS: Record<TaskColumn, string> = { todo: "To do", doing: "In progress", done: "Done" }
 const DRAG_TYPE = "application/x-focal-task"
+const shortDate = (date: string) => parseISO(date).toLocaleDateString("en-AU", { day: "numeric", month: "short" })
 
-export function TaskBoard({ board, today, onChange, onStart }: {
-  board: Record<TaskColumn, StudyTask[]>
+export function TaskBoard({ board, today, onChange, onEventsChange, onOpenEvent, onStart }: {
+  board: Record<TaskColumn, BoardCard[]>
   today: string
   onChange: (update: LearningWorkspaceUpdate) => void
-  onStart: (task: StudyTask) => void
+  onEventsChange: (update: (events: CalendarEvent[]) => CalendarEvent[]) => void
+  onOpenEvent: (id: string) => void
+  onStart: (task: BoardCard) => void
 }) {
   const [over, setOver] = useState<TaskColumn | null>(null)
   const [budget, setBudget] = useState("all")
-  const move = (id: string, column: TaskColumn) => onChange((current) => setTaskColumn(current, id, column))
+  const move = (id: string, column: TaskColumn) => TASK_COLUMNS.some((from) => board[from].some((card) => card.id === id && card.kind === "event"))
+    ? onEventsChange((events) => setEventColumn(events, id, column))
+    : onChange((current) => setTaskColumn(current, id, column))
   const archive = (id: string) => {
     onChange((current) => archiveTask(current, id))
     toast("Task archived", { duration: 8000, action: { label: "Undo", onClick: () => onChange((current) => {
@@ -43,7 +49,7 @@ export function TaskBoard({ board, today, onChange, onStart }: {
       <div className="grid gap-3 @xl:grid-cols-3">
         {TASK_COLUMNS.map((column) => {
           const filtered = column === "todo" && budget !== "all"
-          const tasks = filtered ? board.todo.filter((task) => task.durationMinutes <= Number(budget)) : board[column]
+          const tasks = filtered ? board.todo.filter((task) => task.kind === "task" && task.minutes <= Number(budget)) : board[column]
           return (
             <section
               key={column}
@@ -78,19 +84,21 @@ export function TaskBoard({ board, today, onChange, onStart }: {
                       <p className={cn("text-sm font-medium wrap-anywhere", column === "done" && "text-muted-foreground line-through")}>{task.title}</p>
                       <p className="mt-0.5 text-xs wrap-anywhere text-muted-foreground">
                         {task.subject ? <span aria-hidden className="mr-1.5 inline-block size-2 rounded-full" style={{ background: subjectColor(task.subject) }} /> : null}
-                        {task.subject || task.detail}
+                        {task.kind === "event" ? [task.detail, task.subject].filter(Boolean).join(" · ") : task.subject || task.detail}
                       </p>
                     </div>
                   </div>
                   <div className="mt-1 flex items-center gap-1 pl-7 text-xs text-muted-foreground tabular-nums">
-                    <span className="mr-auto">{formatStudyMinutes(task.durationMinutes)}{task.plannedFor < today ? <span className="text-warning"> · from {parseISO(task.plannedFor).toLocaleDateString("en-AU", { day: "numeric", month: "short" })}</span> : null}</span>
+                    <span className="mr-auto">{task.kind === "event" ? <span className={cn(column !== "done" && task.date <= today && "text-warning")}>{task.date === today ? "Due today" : `Due ${shortDate(task.date)}`}</span>
+                      : <>{formatStudyMinutes(task.minutes)}{task.date < today ? <span className="text-warning"> · from {shortDate(task.date)}</span> : null}</>}</span>
                     {column !== "done" ? <Button variant="ghost" size="icon-sm" title="Start" aria-label={`Start ${task.title}`} onClick={() => { move(task.id, "doing"); onStart(task) }}><Play className="size-3.5 fill-current" /></Button> : null}
                     <DropdownMenu>
-                      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" title="Move or archive" aria-label={`Move or archive ${task.title}`} />}><MoreHorizontal /></DropdownMenuTrigger>
+                      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" title="More actions" aria-label={`More actions for ${task.title}`} />}><MoreHorizontal /></DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-44">
                         {TASK_COLUMNS.filter((target) => target !== column).map((target) => <DropdownMenuItem key={target} onClick={() => move(task.id, target)}>Move to {LABELS[target]}</DropdownMenuItem>)}
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem onClick={() => archive(task.id)}><Archive />Archive</DropdownMenuItem>
+                        {task.kind === "event" ? <DropdownMenuItem onClick={() => onOpenEvent(task.id)}><CalendarDays />Open in calendar</DropdownMenuItem>
+                          : <DropdownMenuItem onClick={() => archive(task.id)}><Archive />Archive</DropdownMenuItem>}
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </div>

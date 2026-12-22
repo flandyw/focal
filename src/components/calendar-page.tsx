@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useState, type CSSProperties, type ReactNode } from "react"
+import { memo, useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react"
 import { swipe } from "../lib/mobile"
 import { motion, useReducedMotion } from "framer-motion"
 import { Archive, ArrowDown, ArrowUp, CalendarDays, CalendarPlus, CalendarSearch, LayoutGrid, ClipboardPaste, Check, ChevronLeft, Download, ChevronRight, MoreHorizontal, Pencil, Play, Plus, RotateCcw, SkipForward, Sun, Timer } from "lucide-react"
@@ -29,7 +29,9 @@ import {
   isDayItemDone,
   moveTask,
   overdueTasks,
+  setEventColumn,
   setTaskStatus,
+  isWorkEvent,
   shiftMonth,
   weekdayLabels,
   type CalendarDay,
@@ -149,6 +151,8 @@ export function CalendarPage({
   onStartFocus,
   timetable,
   subjects,
+  initialEventId,
+  onInitialEventOpened,
   classTimetable,
   onClassTimetableChange,
   onHolidayChange,
@@ -163,6 +167,9 @@ export function CalendarPage({
 }: {
   tool: QuickDialog
   setTool: (tool: QuickDialog) => void
+  /** Opens this event when the page mounts, e.g. from its card on Today. */
+  initialEventId?: string
+  onInitialEventOpened: () => void
   onExport: () => void
   data: DayPlanSource & { classTimetable?: TimetableConfig }
   /** The shared study sessions, so the web calendar lists the same sittings the desktop does. */
@@ -186,14 +193,16 @@ export function CalendarPage({
   onEditSession: (session: CanonicalStudySession, patch: StudySessionEdit) => Promise<void>
   onMergeSessions: (sessions: CanonicalStudySession[]) => Promise<void>
 }) {
-  const [month, setMonth] = useState(() => new Date())
-  const [selected, setSelected] = useState(today)
+  const [initialEvent] = useState(() => data.events?.find((event) => event.id === initialEventId))
+  const [month, setMonth] = useState(() => initialEvent ? new Date(initialEvent.startTime) : new Date())
+  const [selected, setSelected] = useState(() => initialEvent ? localDate(new Date(initialEvent.startTime)) : today())
+  useEffect(() => { if (initialEventId) onInitialEventOpened() }, [initialEventId, onInitialEventOpened])
   const [weekView, setWeekView] = useState(() => !import.meta.env.VITE_DESKTOP && matchMedia("(max-width: 639px)").matches)
   const [dateJumpOpen, setDateJumpOpen] = useState(false)
   const arranging = tool === "calendarLayout"
   const newEvent = tool === "event" || tool === "holiday"
   const customLayout = useAppearance().calendarOrder.join() !== CALENDAR_MODULES.join()
-  const [editor, setEventDialog] = useState<{ event: CalendarEvent | null; holiday?: SchoolHoliday | null; key: number } | null>(null)
+  const [editor, setEventDialog] = useState<{ event: CalendarEvent | null; holiday?: SchoolHoliday | null; key: number } | null>(() => initialEvent ? { event: initialEvent, key: 1 } : null)
   const eventDialog = editor ?? (newEvent ? { event: null, holiday: tool === "holiday" ? null : undefined, key: 0 } : null)
   function closeEventDialog() {
     setEventDialog(null)
@@ -366,6 +375,8 @@ export function CalendarPage({
 
   const rowActions = {
     onArchive: archive,
+    onEventDone: (id: string, done: boolean) => onEventsChange((current) => setEventColumn(current, id, done ? "done" : "todo")),
+    isWorkEvent: (id: string) => Boolean(data.events?.some((event) => event.id === id && isWorkEvent(event))),
     onEditEvent: (id: string) => setEventDialog({ event: data.events?.find((item) => item.id === id) ?? null, key: Date.now() }),
     onMove: move,
     onNavigate,
@@ -854,6 +865,8 @@ function DayItemRow({
   item,
   onArchive,
   onEditEvent,
+  onEventDone,
+  isWorkEvent,
   onEditSession,
   onMove,
   onNavigate,
@@ -866,6 +879,8 @@ function DayItemRow({
   onArchive: (id: string) => void
   onEditSession: (id: string) => void
   onEditEvent: (id: string) => void
+  onEventDone: (id: string, done: boolean) => void
+  isWorkEvent: (id: string) => boolean
   onMove: (id: string, date: string) => void
   onNavigate: (view: "mistakes") => void
   onOpenSac: (id: string) => void
@@ -922,7 +937,10 @@ function DayItemRow({
           ) : item.kind === "sac" ? (
             <Button aria-label={`Open ${item.title}`} onClick={() => onOpenSac(item.id)} size="sm" variant="ghost">Open</Button>
           ) : item.kind === "event" ? (
-            <Button onClick={() => onEditEvent(item.id)} size="sm" variant="ghost">Edit</Button>
+            <>
+              {isWorkEvent(item.id) ? <Button aria-label={`Mark ${item.title} ${done ? "not done" : "done"}`} onClick={() => onEventDone(item.id, !done)} size="icon-sm" variant="ghost">{done ? <RotateCcw /> : <Check />}</Button> : null}
+              <Button onClick={() => onEditEvent(item.id)} size="sm" variant="ghost">Edit</Button>
+            </>
           ) : null}
           {isTask ? (
             <Button

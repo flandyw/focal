@@ -219,7 +219,7 @@ export function EventDialog({ open, event, holiday, defaultDate, subjects, class
       if (!startAt || !endAt) return setError({ message: `${startAt ? endTime : startTime} doesn't exist on ${startAt ? endDay : day} because of a daylight-saving change. Choose another time.`, fields: [startAt ? "end" : "start"] })
       if (endAt <= startAt) return setError({ message: `The end time must be after the start time${days.length > 1 ? ` (on ${day})` : ""}.`, fields: ["end"] })
     }
-    if (event) return onSave([copy ? { ...make(date, crypto.randomUUID(), now), isFinished: false, finishedAt: undefined } : make(date, event.id, event.created_at)], copy)
+    if (event) return onSave([copy ? { ...make(date, crypto.randomUUID(), now), isFinished: false, finishedAt: undefined, inProgress: false } : make(date, event.id, event.created_at)], copy)
     onSave(days.map((day) => make(day, crypto.randomUUID(), now)), true)
   }
 

@@ -1,7 +1,8 @@
 import { z } from "zod"
 
-import { addTask, archiveTask, moveTask, setTaskStatus } from "../../src/lib/day-plan.js"
+import { addTask, archiveTask, buildTaskBoard, moveTask, setTaskColumn, setTaskStatus, TASK_COLUMNS } from "../../src/lib/day-plan.js"
 import { getGoalProgress, type StudyGoal } from "../../src/lib/learning-workspace.js"
+import { localDate } from "../../src/lib/local-date.js"
 import { currentSubjectWork } from "../../src/lib/subject-completion.js"
 import { gradeReferences, readAll, scalingReferences, updateApp } from "./store.js"
 import type { Define } from "./tools"
@@ -161,6 +162,33 @@ export function planningTools(define: Define) {
         if (status) learning = setTaskStatus(learning, id, status)
         if (archive) learning = archiveTask(learning, id)
         return { ...data, learning }
+      })
+    },
+  )
+
+  define(
+    "get_task_board",
+    "The to-do board on Today: tasks in todo, doing (in progress) and done columns. Shows unfinished tasks due today or earlier, and tasks finished today. Use list_tasks for later days and add_task to add a card.",
+    {},
+    "read",
+    async () => {
+      const { data } = await readAll()
+      return buildTaskBoard(currentSubjectWork(data).learning.tasks, localDate(new Date()))
+    },
+  )
+
+  define(
+    "move_task_card",
+    "Move a task to another column of the to-do board. Moving a task from another day to doing or done also changes its date to today.",
+    { id: z.string(), column: z.enum(TASK_COLUMNS) },
+    "write",
+    async ({ id, column }) => {
+      await updateApp((data) => {
+        required(
+          data.learning.tasks.find((t) => t.id === id && !t.archivedAt),
+          "unarchived task",
+        )
+        return { ...data, learning: setTaskColumn(data.learning, id, column) }
       })
     },
   )

@@ -510,6 +510,37 @@ export function setTaskStatus(workspace: LearningWorkspace, id: string, status: 
   return withTasks(workspace, workspace.tasks.map((task) => task.id === id ? { ...task, status, updatedAt: timestamp } : task), now)
 }
 
+export const TASK_COLUMNS = ["todo", "doing", "done"] as const
+export type TaskColumn = (typeof TASK_COLUMNS)[number]
+
+const taskColumn = (task: StudyTask): TaskColumn | null =>
+  task.status === "planned" ? task.inProgress ? "doing" : "todo" : task.status === "completed" ? "done" : null
+
+/** The Today board: unfinished tasks due by today, oldest first, and the ones finished today. */
+export function buildTaskBoard(tasks: StudyTask[], today: string): Record<TaskColumn, StudyTask[]> {
+  const board: Record<TaskColumn, StudyTask[]> = { todo: [], doing: [], done: [] }
+  for (const task of tasks) {
+    const column = taskColumn(task)
+    if (!column || task.archivedAt || (column === "done" ? task.plannedFor !== today : task.plannedFor > today)) continue
+    board[column].push(task)
+  }
+  for (const column of TASK_COLUMNS) board[column].sort((a, b) => a.plannedFor.localeCompare(b.plannedFor) || a.createdAt.localeCompare(b.createdAt))
+  return board
+}
+
+/** Starting or finishing a task on another day brings it to today, so its minutes count for the day the work was done. */
+export function setTaskColumn(workspace: LearningWorkspace, id: string, column: TaskColumn, now = new Date()): LearningWorkspace {
+  const task = workspace.tasks.find((item) => item.id === id)
+  if (!task || taskColumn(task) === column) return workspace
+  return withTasks(workspace, workspace.tasks.map((item) => item.id === id ? {
+    ...item,
+    status: column === "done" ? "completed" : "planned",
+    inProgress: column === "doing",
+    plannedFor: column === "todo" ? item.plannedFor : localDate(now),
+    updatedAt: now.toISOString(),
+  } : item), now)
+}
+
 export function moveTask(workspace: LearningWorkspace, id: string, plannedFor: string, now = new Date()): LearningWorkspace {
   // A cleared date input must never blank a task's day.
   if (!plannedFor) return workspace

@@ -1,5 +1,5 @@
 import { addDays } from "date-fns"
-import { addTask, setTaskStatus } from "./day-plan"
+import { addTask, setTaskColumn, setTaskStatus } from "./day-plan"
 import { EMPTY_APP_DATA, type AppData } from "./exam-data"
 import { localDate } from "./local-date"
 import { studySubjectId } from "./studySubjects"
@@ -17,6 +17,7 @@ export function previewData() {
   learning = setTaskStatus(learning, learning.tasks[0].id, "completed")
   learning = addTask(learning, { title: "Finish exam 1 · Questions 6–9", subject: methods, date: date(0), minutes: 30 })
   learning = addTask(learning, { title: "Balance redox equations", subject: "Chemistry", date: date(0), minutes: 25 })
+  learning = setTaskColumn(learning, learning.tasks[2].id, "doing")
   learning = addTask(learning, { title: "Draw the stages of translation", subject: "Biology", date: date(1), minutes: 20 })
 
   const attempts = [35, 33, 30, 31, 27].map((rawScore, index) => {

@@ -69,7 +69,7 @@ Because `areaOfStudy` is free text, `get_exam_analytics` (with `subject`) groups
 
 ## Tool Coverage
 
-Call `get_capabilities` to inspect all 107 registered tools and their access hints (`read`, `write`, `delete`).
+Call `get_capabilities` to inspect all 109 registered tools and their access hints (`read`, `write`, `delete`).
 
 | Area | Coverage |
 | --- | --- |
@@ -77,7 +77,7 @@ Call `get_capabilities` to inspect all 107 registered tools and their access hin
 | Practice papers and mistakes | Logging, marking, reviews, insights, alternative cards, bulk topic updates |
 | Assessments and calendar | SAC and event CRUD, school timetable import/read/clear |
 | Subject lifecycle | Completion years in settings; finish, resume, and lock final study score (`set_subject_completion`) |
-| Skills, tasks, and goals | Creating, rating, planning, archiving; `update_stoplight_item`, `edit_task` (including restore) |
+| Skills, tasks, and goals | Creating, rating, planning, archiving; `update_stoplight_item`, `edit_task` (including restore); the Today to-do board (`get_task_board`, `move_task_card`) |
 | Exam progression | Read plan, import additions, replace, reorder, remove papers |
 | Predictions and ATAR | Predictions, VTAC scaling, saved ATAR scenarios |
 | Study sessions and timers | Canonical reads, planning, logging, editing, deletion, focus/assessment timers, revision-checked edits, atomic merges |

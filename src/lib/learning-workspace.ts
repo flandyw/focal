@@ -16,6 +16,8 @@ export type StudyTask = {
   durationMinutes: number
   plannedFor: string
   status: StudyTaskStatus
+  /** On the board's In progress column. Not a `status`: older clients reject a whole workspace with an unknown status. */
+  inProgress?: boolean
   sourceId?: string
   createdAt: string
   updatedAt: string
@@ -110,6 +112,7 @@ export function isLearningWorkspace(value: unknown): value is LearningWorkspace 
     typeof task.title === "string" && task.title.trim().length > 0 && task.title.length <= 500 && (task.subject === undefined || typeof task.subject === "string") &&
     typeof task.detail === "string" && typeof task.durationMinutes === "number" && Number.isFinite(task.durationMinutes) && task.durationMinutes > 0 && task.durationMinutes <= 1440 &&
     typeof task.plannedFor === "string" && ["planned", "completed", "skipped"].includes(String(task.status)) &&
+    (task.inProgress === undefined || typeof task.inProgress === "boolean") &&
     (task.sourceId === undefined || typeof task.sourceId === "string")) &&
     Array.isArray(value.curriculumAreas) && value.curriculumAreas.every((area) => isTimestamped(area) &&
       typeof area.subject === "string" && area.subject.trim().length > 0 && typeof area.name === "string" && area.name.trim().length > 0 &&

@@ -9,7 +9,7 @@ import App from './App.tsx'
 import { registerPwa, watchForUpdates } from './lib/pwa.ts'
 import { isStandalone, trackKeyboard } from './lib/mobile.ts'
 import { legacyAppOwner } from './lib/app-sync'
-import { openWorkspace } from './lib/workspace'
+import { ERASE_ACCOUNT_KEY, openWorkspace } from './lib/workspace'
 import { supabase } from './lib/supabase.ts'
 import { capture } from './lib/posthog'
 import { IS_PREVIEW } from './lib/host.ts'
@@ -68,6 +68,10 @@ async function start() {
   }
 
   if (!Website && !IS_PREVIEW) {
+    try {
+      const deleted = localStorage.getItem(ERASE_ACCOUNT_KEY)
+      if (deleted) await (await import('./lib/erase-account')).eraseDeletedAccount(deleted)
+    } catch (error) { console.error("Could not erase the deleted account's local copy:", error) }
     // Resolve identity before any component can read a snapshot, restore a timer or autosave.
     const [user, owner] = await Promise.all([
       (rootUser ?? startupUser()).catch(() => undefined),

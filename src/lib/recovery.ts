@@ -15,7 +15,7 @@ export type RecoveryEntry = {
   sessionIds: Record<string, string>
 }
 
-const openRecovery = () => openIndexedDb("examtrack-recovery", 1, { entries: { keyPath: "id" } })
+export const openRecovery = () => openIndexedDb("examtrack-recovery", 1, { entries: { keyPath: "id" } })
 const previewEntries = IS_PREVIEW ? new Map<string, RecoveryEntry>() : null
 
 export async function listRecovery(owner: string): Promise<RecoveryEntry[]> {

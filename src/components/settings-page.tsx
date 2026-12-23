@@ -24,6 +24,7 @@ import { AppearanceSettings } from "./appearance-settings"
 import { PushSettings } from "./push-settings"
 import { PageHeader } from "./page-header"
 import { SubjectCombobox } from "./subject-combobox"
+import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "./ui/alert-dialog"
 import { Badge } from "./ui/badge"
 import { Button } from "./ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "./ui/field"
@@ -238,14 +239,35 @@ function AccountSection({ sync, syncLabel, onExport, destination, studySessions 
   const [password, setPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
   const [resetRequested, setResetRequested] = useState(false)
-  const [loading, setLoading] = useState<"sign-in" | "create" | "reset" | "update" | null>(null)
-  const [message, setMessage] = useState<string | null>(null)
+  const [loading, setLoading] = useState<"sign-in" | "create" | "reset" | "update" | "delete" | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [message, setMessage] = useState<string | null>(() => sessionStorage.getItem("focal:account-deleted") ? "Your account and its data on this device were deleted." : null)
   const [error, setError] = useState<string | null>(null)
   const [showPassword, setShowPassword] = useState(false)
   const recovering = sync.passwordRecovery === "ready"
   const resetting = !recovering && (resetRequested || sync.passwordRecovery === "invalid")
 
-  function clear() { setMessage(null); setError(null) }
+  function clear() { sessionStorage.removeItem("focal:account-deleted"); setMessage(null); setError(null) }
+
+  function showDelete(open: boolean) {
+    if (loading) return
+    clear()
+    setPassword("")
+    setDeleting(open)
+  }
+
+  async function deleteAccount() {
+    if (loading) return
+    setLoading("delete")
+    clear()
+    try {
+      // Success signs out, which reloads the page.
+      await sync.deleteAccount(password)
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Could not delete your account. Try again.")
+      setLoading(null)
+    }
+  }
 
   async function submit() {
     if (loading) return
@@ -314,6 +336,31 @@ function AccountSection({ sync, syncLabel, onExport, destination, studySessions 
           <McpTokens />
         </Group>
       </details>
+      <Group>
+        <Row title="Delete account" description="Permanently delete your account and everything synced with it.">
+          <Button variant="destructive" onClick={() => showDelete(true)}><Trash2 />Delete account</Button>
+        </Row>
+      </Group>
+      <AlertDialog open={deleting} onOpenChange={showDelete}>
+        <AlertDialogContent>
+          <form className="grid gap-4" aria-busy={loading === "delete"} onSubmit={(event) => { event.preventDefault(); void deleteAccount() }}>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete your account?</AlertDialogTitle>
+              <AlertDialogDescription>This deletes your exams, mistakes, images, study history and friends from Focal and Folio, and this device’s copy. It can’t be undone. Your other devices may keep an offline copy.</AlertDialogDescription>
+            </AlertDialogHeader>
+            <Button type="button" variant="outline" size="sm" className="w-fit" onClick={onExport}><Download />Export a backup first</Button>
+            <Field>
+              <FieldLabel htmlFor="delete-password">Password</FieldLabel>
+              <Input id="delete-password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} disabled={loading === "delete"} required />
+              <FieldError>{error}</FieldError>
+            </Field>
+            <AlertDialogFooter>
+              <Button type="button" variant="outline" disabled={loading === "delete"} onClick={() => showDelete(false)}>Cancel</Button>
+              <Button type="submit" variant="destructive" disabled={loading === "delete"}>{loading === "delete" ? "Deleting account…" : "Delete account"}</Button>
+            </AlertDialogFooter>
+          </form>
+        </AlertDialogContent>
+      </AlertDialog>
     </Panel>
   )
 

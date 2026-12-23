@@ -22,7 +22,7 @@ const settingsSchema = z.object({
 export type ChatSettings = z.infer<typeof settingsSchema>
 
 let database: Promise<IDBDatabase> | undefined
-function openDatabase() {
+export function openDatabase() {
   database ??= new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open("examtrack:chat:v1", 1)
     request.onupgradeneeded = () => {

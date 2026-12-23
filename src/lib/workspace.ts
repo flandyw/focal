@@ -1,5 +1,8 @@
 import type { User } from "@supabase/supabase-js"
 
+/** The id of a just-deleted account whose local copy the next startup must erase. */
+export const ERASE_ACCOUNT_KEY = "focal:erase-account"
+
 // A document keeps one owner for its entire lifetime. Even delayed writes from
 // a closing tab use that owner's keys. The original snapshot stays in place.
 // null is a confirmed guest. An unavailable session opens guest keys while auth reconnects.

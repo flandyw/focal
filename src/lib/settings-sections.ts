@@ -1,7 +1,7 @@
 import { CalendarPlus, FileJson, FilePlus2, History, ListChecks, ListPlus, PanelLeft, Timer, Bell, BookOpen, Compass, Database, Download, SlidersHorizontal, Smartphone, MessagesSquare, Sun, UserRound } from "lucide-react"
 
 export const SETTINGS_SECTIONS = [
-  { id: "account", group: "You", label: "Account", icon: UserRound, keywords: ["sign in", "sync", "password", "MCP", "tokens", "integrations"] },
+  { id: "account", group: "You", label: "Account", icon: UserRound, keywords: ["sign in", "sync", "password", "MCP", "tokens", "integrations", "delete account"] },
   { id: "notifications", group: "You", label: "Notifications", icon: Bell, keywords: ["reminders", "timer alerts"] },
   { id: "subjects", group: "Study", label: "Subjects", icon: BookOpen, keywords: ["add subject", "archive subject", "default subject", "completed", "resume", "study score", "finish a year"] },
   { id: "difficulty", group: "Study", label: "Difficulty calibration", icon: SlidersHorizontal, keywords: ["paper difficulty", "providers"] },

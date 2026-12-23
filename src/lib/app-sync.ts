@@ -14,6 +14,7 @@ const ROWS = "rows"
 const META = "meta"
 const APP_ENTITIES = new Set(["attempts", "mistakes", "user_state", "events", "timetable_config"])
 const OWNER_META_KEY = "owner"
+export const OWNER_KEY = "examtrack:sync:owner:v1"
 const TOMBSTONE_KEY = "examtrack:sync:tombstones:v1"
 // A change the server refuses for good is almost always a deployment gap (a migration not
 // applied yet), so it is parked and retried rather than dropped.
@@ -58,14 +59,14 @@ function appSyncDeviceId(): string {
   return value
 }
 
-const openDatabase = () => openIndexedDb(DB_NAME, DB_VERSION, { [OUTBOX]: { keyPath: "changeId" }, [ROWS]: { keyPath: "key" }, [META]: { keyPath: "key" } })
+export const openDatabase = () => openIndexedDb(DB_NAME, DB_VERSION, { [OUTBOX]: { keyPath: "changeId" }, [ROWS]: { keyPath: "key" }, [META]: { keyPath: "key" } })
 
 const accountMetaKey = (accountId: string) => `account:${accountId}`
 
 // Older builds shared one snapshot. Only its recorded owner may open that key.
 // IDB can retain the owner even if a browser has lost the localStorage marker.
 export async function legacyAppOwner() {
-  const owner = localStorage.getItem("examtrack:sync:owner:v1")
+  const owner = localStorage.getItem(OWNER_KEY)
   if (owner || typeof indexedDB === "undefined") return owner
   const transaction = (await openDatabase()).transaction(META, "readonly")
   const saved = await requestResult(transaction.objectStore(META).get(OWNER_META_KEY) as IDBRequest<OwnerMeta | undefined>)

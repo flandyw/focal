@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react"
 import type { User } from "@supabase/supabase-js"
 import { copyGuestData, saveAppData } from "./storage"
-import { workspaceUser } from "./workspace"
+import { ERASE_ACCOUNT_KEY, workspaceUser } from "./workspace"
 import { isAppView } from "./app-view"
 import { routePath } from "./routes"
 import type { AppData } from "./exam-data"
 import { passwordRecoveryRequested, requiresSignIn, supabase } from "./supabase"
 import { onAnnounce } from "./outbox"
 import { copyGuestSessions } from "./study-session-sync"
+import { MISTAKE_ATTACHMENTS_BUCKET } from "./mistake-attachment-validation"
 import { appSyncHealth, diffAppData, pushAppChanges, syncAppData } from "./app-sync"
 
 // Remount the whole document when the identity changes, including portals, form
@@ -273,6 +274,30 @@ export function useSupabaseSync(data: AppData, setData: Dispatch<SetStateAction<
       const { error } = await supabase.auth.updateUser({ password })
       if (error) throw error
       finishPasswordRecovery()
+    },
+    deleteAccount: async (password: string) => {
+      if (!supabase || !user?.email) throw new Error("Sign in again to delete your account.")
+      // The server only accepts a session whose password was just entered.
+      const { data: signedIn, error: authError } = await supabase.auth.signInWithPassword({ email: user.email, password })
+      if (authError) throw authError.code === "invalid_credentials" ? new Error("That password is incorrect.") : authError
+      if (signedIn.user.id !== user.id) throw new Error("Account changed. Sign in again.")
+      for (;;) {
+        const { data: files, error } = await supabase.rpc("delete_account", { p_expected_user_id: user.id })
+        if (error) throw error
+        if (!files.length) break
+        const { data: removed, error: storageError } = await supabase.storage.from(MISTAKE_ATTACHMENTS_BUCKET).remove(files)
+        if (storageError) throw storageError
+        if (!removed.length) throw new Error("Could not remove your saved images, so your account was not deleted. Try again.")
+      }
+      signingOut.current = true
+      try {
+        localStorage.setItem(ERASE_ACCOUNT_KEY, user.id)
+        sessionStorage.setItem("focal:account-deleted", "1")
+        const { error } = await supabase.auth.signOut({ scope: "local" })
+        if (error) throw error
+      } catch {
+        throw new Error("Your account was deleted, but this device is still signed in. Sign out to finish.")
+      } finally { signingOut.current = false }
     },
     signOut: async () => {
       if (!supabase) return

@@ -775,7 +775,7 @@ async function rememberCanonicalTiming(accountId: string, sessions: readonly Can
   return true
 }
 
-const openOutboxDatabase = () => openIndexedDb(OUTBOX_DB, 3, {
+export const openOutboxDatabase = () => openIndexedDb(OUTBOX_DB, 3, {
   [META_STORE]: { keyPath: "key" }, [TIMING_STORE]: { keyPath: "key" }, [SESSION_OUTBOX]: { keyPath: "seq", autoIncrement: true },
 })
 

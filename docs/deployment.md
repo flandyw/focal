@@ -14,6 +14,7 @@ For password resets, set Supabase Authentication's **Site URL** to your hosted f
 
 - **Friends:** requires `0029_friends.sql` through `0044_friend_blocks.sql`, including `0031_friends_competition.sql`, `0037_friend_usernames.sql`, `0043_friend_study_sessions.sql` (open desks, focus rounds, scheduled sessions), and `0044_friend_blocks.sql` (blocking and default friend-request opt-in for new profiles without changing existing accounts).
 - **Sync performance:** `0045_sync_log_lamport.sql` indexes `(user_id, lamport)` on `sync_log`.
+- **Account deletion:** `0046_delete_account.sql` adds the `delete_account` RPC behind **Settings -> Account -> Delete account**, and lets users with exams or mistakes be deleted from the Supabase dashboard. Apply it before deploying the frontend. Dashboard deletions do not remove files in the `mistake-attachments` bucket.
 - Read [Sync protocol](sync-protocol.md) before modifying shared tables or session lifecycles.
 
 ## Web Hosting

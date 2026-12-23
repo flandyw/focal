@@ -103,7 +103,7 @@ export function PaperPlanDialog({ subject, papers, events, plannedCount, examDat
             <Field>
               <FieldLabel htmlFor="paper-plan-count">Papers</FieldLabel>
               <Input id="paper-plan-count" type="number" min="1" max={papers.length} step="1" value={howMany} onChange={(event) => setHowMany(event.target.value)} />
-              <FieldDescription>Newest {count(papers.length, "unfinished paper")} first.</FieldDescription>
+              <FieldDescription>Newest {count(papers.length, "unfinished paper")} first, Northern Hemisphere papers last.</FieldDescription>
             </Field>
             <Field>
               <FieldLabel htmlFor="paper-plan-finish">Finish by</FieldLabel>

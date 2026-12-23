@@ -15,7 +15,7 @@ Signed-in users can toggle each alert type independently:
 
 - **Planned study:** 0 to 60 minutes of notice before a planned block. Already-started, finished, or cancelled sessions are skipped. Plans created in Folio are included once synced.
 - **Calendar deadlines and SACs:** same-day, 1-day, 3-day, or 7-day notice at your chosen time (or at the event's start time if earlier). Starts disabled by default.
-- **Daily study nudge:** starts disabled by default and skips itself automatically once you start a study session that day.
+- **Daily study nudge:** starts disabled by default and skips itself automatically once you start a study session that day. During your first seven study days, Today and Study timer suggest it until you dismiss the suggestion or turn on reminders.
 - **Friends:** alerts when friends start studying, send cheers, or invite you to shared study sessions (requires `0043_friend_study_sessions.sql`). Accepted scheduled group sessions use your normal planned-study reminders.
 - **Timer endings:** separate toggles for focus, break, exam reading, exam writing, and SAC time-up alerts. Focus and break alerts also respect **Study timer -> Pomodoro settings -> Alerts and flow -> Notifications**.
 

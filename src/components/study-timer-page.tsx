@@ -53,7 +53,7 @@ import type { StudySessionEdit, SubjectSwitch } from "../lib/sync/sessionContrac
 import type { FocusSessionSink } from "../lib/focus-session"
 import { continuableToday, sessionItem, sessionsOnDay } from "../lib/day-plan"
 import { localDate } from "../lib/local-date"
-import { isPaused, isRunning, isPlanned, studySessionPlan, studySessionSubjects, studySessionSwitches, studySessionActiveMilliseconds, withSubjectSwitch, type StudySessionAction, type CanonicalStudySession } from "../lib/sync/sessionContract"
+import { isDeleted, isPaused, isRunning, isPlanned, studySessionPlan, studySessionSubjects, studySessionSwitches, studySessionActiveMilliseconds, withSubjectSwitch, type StudySessionAction, type CanonicalStudySession } from "../lib/sync/sessionContract"
 import { useTickingNow } from "../hooks/use-ticking-now"
 import type { CalendarEvent, TimetableConfig } from "../lib/types"
 import { classPeriodsOn, subjectNameFor } from "../lib/class-timetable"
@@ -1026,6 +1026,9 @@ export function StudyTimerPage({
   embedded?: boolean
 }) {
   const { showTimeline } = useAppearance()
+  const [timelineOpened, setTimelineOpened] = useState(false)
+  // An empty timeline is only tools with nothing to use them on, so it waits for a session or class unless opened.
+  const timelineOpen = showTimeline && (timelineOpened || !!classTimetable || !!sessions?.some((session) => !isDeleted(session)))
   return (
     <WorkspacePage>
       <Tabs className="gap-4" onValueChange={(value) => onModeChange(value as StudyTimerMode)} value={embedded ? "exam" : mode}>
@@ -1039,8 +1042,8 @@ export function StudyTimerPage({
         {!embedded && <TabsContent className="mt-0" value="focus">
           {company}
           <FocusBlocks settingsOpen={settingsOpen} setSettingsOpen={setSettingsOpen} preferredSubjects={preferredSubjects} subjects={subjects} onSessionChange={onFocusSessionChange} preset={focusPreset} onPresetUsed={onPresetUsed} sessions={sessions} onControlSession={onControlSession} plannedActions={plannedActions} examActive={!!exam.activeSession} />
-          {plannedActions && sessions && <Collapsible className="mt-5" open={showTimeline} onOpenChange={(open) => changeLayout({ showTimeline: open }, open ? "Timeline shown" : "Timeline collapsed")}>
-            <CollapsibleTrigger render={<Button variant="ghost" size="sm" />}><ChevronDown className={showTimeline ? "" : "-rotate-90"} />Study timeline</CollapsibleTrigger>
+          {plannedActions && sessions && <Collapsible className="mt-5" open={timelineOpen} onOpenChange={(open) => { setTimelineOpened(open); if (open !== showTimeline) changeLayout({ showTimeline: open }, open ? "Timeline shown" : "Timeline collapsed") }}>
+            <CollapsibleTrigger render={<Button variant="ghost" size="sm" />}><ChevronDown className={timelineOpen ? "" : "-rotate-90"} />Study timeline</CollapsibleTrigger>
             <CollapsibleContent><DayTimeline actions={plannedActions} classTimetable={classTimetable} events={events} onStartFocus={onStartFocus} sessions={sessions} subjects={preferredSubjects} /></CollapsibleContent>
           </Collapsible>}
         </TabsContent>}

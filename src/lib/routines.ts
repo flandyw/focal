@@ -16,7 +16,7 @@ const options = z.discriminatedUnion("kind", [
     readingMinutes: z.int().min(0).max(180), writingMinutes: z.int().min(1).max(360), marks: z.number().min(1).max(500),
   }),
   z.object({
-    kind: z.literal("library"), subject: text, query: text, savedOnly: z.boolean(),
+    kind: z.literal("library"), subject: text, mine: z.boolean().optional(), query: text, savedOnly: z.boolean(),
     session: z.enum(["all", "VCAA", "VCAA NHT"]), completion: z.enum(["all", "todo", "completed"]), sort: z.enum(["newest", "oldest"]),
   }),
   z.object({

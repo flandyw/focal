@@ -1,6 +1,6 @@
 import { useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { count } from "../lib/utils"
-import { ArrowUp, BarChart3, Bookmark, CalendarPlus, Check, CircleCheck, ExternalLink, FileCheck2, Library, NotebookPen, Play, Search, X } from "lucide-react"
+import { ArrowUp, BarChart3, Bookmark, CalendarPlus, Check, CircleCheck, ExternalLink, FileCheck2, Library, NotebookPen, Play, Plus, Search, X } from "lucide-react"
 import { toast } from "sonner"
 import { Badge } from "./ui/badge"
 import { Button } from "./ui/button"
@@ -17,7 +17,7 @@ import { ArchivedItems } from "./workspace-layout"
 import { analyseAttempt, formatOrdinal, normaliseComparisonName, type AssessmentReference, type ExamAttempt } from "../lib/exam-data"
 import type { ExamTimerPreset } from "./exam-timer-mode"
 import type { ExamPaperDraft } from "./exam-sheet"
-import { prioritiseSubjects } from "../lib/subjects"
+import { isPreferredSubject, prioritiseSubjects } from "../lib/subjects"
 import { getKnownExamConditions } from "../lib/exam-conditions"
 import { getExamStart, isUpcoming, type Timetable } from "../lib/timetable"
 import { localDate } from "../lib/local-date"
@@ -45,6 +45,15 @@ type CompletionFilter = "all" | "todo" | "completed"
 function paperOrder(exam: VcaaExamResource) {
   return Number(getVcaaExamPaper(exam).match(/\d+/)?.[0] ?? Number.MAX_SAFE_INTEGER)
 }
+
+/** Papers most students sit come first, newest first; Northern Hemisphere papers follow. */
+const recommendedOrder = (first: VcaaExamResource, second: VcaaExamResource) =>
+  Number(getVcaaExamProvider(first) === "VCAA NHT") - Number(getVcaaExamProvider(second) === "VCAA NHT") ||
+  (second.year ?? 0) - (first.year ?? 0) || paperOrder(first) - paperOrder(second)
+
+/** Whether the library lists only my subjects: "1" yes, "0" no, absent until the student is asked. */
+const MINE_KEY = "focal:library-mine:v1"
+function readMine() { try { return localStorage.getItem(MINE_KEY) } catch { return "0" } }
 
 function resourceLabel(resource: VcaaResource) {
   if (/assessment guide/i.test(resource.label)) return "Assessment guide"
@@ -105,7 +114,14 @@ export function ExamLibrary({
   events,
   examTimetable,
   onPlanPapers,
+  askSubjects,
+  availableSubjects,
+  onSubjectsChange,
 }: {
+  /** This student has never set subjects, so the library asks once. */
+  askSubjects: boolean
+  availableSubjects: string[]
+  onSubjectsChange: (subjects: string[]) => void
   events: CalendarEvent[]
   examTimetable: Timetable | null
   onPlanPapers: (events: CalendarEvent[]) => void
@@ -155,10 +171,20 @@ export function ExamLibrary({
   const exams = useMemo(() => getCachedVcaaExams(studies), [studies])
   const subjects = useMemo(() => prioritiseSubjects(exams.map((exam) => exam.studyName), preferredSubjects), [exams, preferredSubjects])
   const subject = subjects.find((name) => sameStudySubject(name, selectedSubject)) ?? selectedSubject
+  const [mineChoice, setMineChoice] = useState(() => saved ? saved.mine ? "1" : "0" : readMine())
+  const [picking, setPicking] = useState(false)
+  const mine = mineChoice === "1" && subject === "all" && !savedOnly && preferredSubjects.length > 0
+  const asking = !selectedPaperId && !savedOnly && subject === "all" && (picking || (askSubjects && mineChoice === null))
+  function showMine(next: boolean) {
+    setMineChoice(next ? "1" : "0")
+    try { localStorage.setItem(MINE_KEY, next ? "1" : "0") } catch { /* Lasts until the page closes. */ }
+    resetPaging()
+  }
   function setSubject(name: string) {
     onSubjectChange(name)
     resetPaging()
   }
+  const showAllSubjects = () => { showMine(false); setSubject("all") }
   const [query, setQuery] = useState(saved?.query ?? "")
   const deferredQuery = useDeferredValue(query)
   const [completion, setCompletion] = useState<CompletionFilter>(saved?.completion ?? "all")
@@ -185,20 +211,27 @@ export function ExamLibrary({
       if (selectedPaperId) return exam.url === selectedPaperId
       const done = completedUrls.has(exam.url)
       return (!savedOnly || savedPapers.has(exam.url)) &&
-        (subject === "all" || exam.studyName === subject) &&
+        (mine ? isPreferredSubject(exam.studyName, preferredSubjects) : subject === "all" || exam.studyName === subject) &&
         (session === "all" || getVcaaExamProvider(exam) === session) &&
         (completion === "all" || (completion === "completed" ? done : !done)) &&
         terms.every((term) => `${exam.studyName} ${exam.year ?? ""} ${exam.label} ${getVcaaExamPaper(exam)} ${getVcaaExamProvider(exam)}${getVcaaExamProvider(exam) === "VCAA NHT" ? " Northern Hemisphere" : ""}`.toLowerCase().includes(term))
     }).toSorted((first, second) =>
       Number(first.year === null) - Number(second.year === null) ||
+      Number(getVcaaExamProvider(first) === "VCAA NHT") - Number(getVcaaExamProvider(second) === "VCAA NHT") ||
       (sort === "oldest" ? (first.year ?? 0) - (second.year ?? 0) : (second.year ?? 0) - (first.year ?? 0)) ||
       (priorities.get(normaliseComparisonName(first.studyName)) ?? Infinity) - (priorities.get(normaliseComparisonName(second.studyName)) ?? Infinity) ||
       paperOrder(first) - paperOrder(second) || first.label.localeCompare(second.label))
-  }, [selectedPaperId, completedUrls, completion, exams, preferredSubjects, deferredQuery, subject, sort, session, savedOnly, savedPapers])
+  }, [selectedPaperId, completedUrls, completion, exams, preferredSubjects, deferredQuery, subject, mine, sort, session, savedOnly, savedPapers])
 
+  function addSubject(name: string) {
+    if (!availableSubjects.includes(name)) return
+    setPicking(true)
+    showMine(true)
+    onSubjectsChange([...preferredSubjects, name])
+  }
   const clearFilters = () => { setQuery(""); setSubject("all"); setCompletion("all"); setSession("all"); setSort("newest"); resetPaging() }
   const narrowed = query || completion !== "all" || session !== "all"
-  const backLabel = savedOnly ? "Back to saved papers" : narrowed ? "Back to filtered papers" : subject === "all" ? "Back to all papers" : `Back to ${subject} papers`
+  const backLabel = savedOnly ? "Back to saved papers" : narrowed ? "Back to filtered papers" : mine ? "Back to my papers" : subject === "all" ? "Back to all papers" : `Back to ${subject} papers`
   const showMore = (kind: "pending" | "completed", shown: number, total: number, setShown: (next: number) => void) => total > shown ? <div className="flex flex-wrap items-center justify-center gap-3 px-4 py-3">
     <p role="status" className="text-xs tabular-nums text-muted-foreground">Showing {shown} of {count(total, kind === "completed" ? "completed paper" : "exam")}</p>
     <Button variant="outline" onClick={() => {
@@ -266,7 +299,7 @@ export function ExamLibrary({
   const recentExams = focusExams.filter((exam) => (exam.year ?? 0) >= latestYear - 4)
   const recentCompleted = recentExams.filter(isCompleted).length
   const nextExam = recentExams.filter((exam) => !isCompleted(exam))
-    .toSorted((first, second) => (second.year ?? 0) - (first.year ?? 0) || paperOrder(first) - paperOrder(second))[0]
+    .toSorted(recommendedOrder)[0]
   const nextReference = nextExam ? findVcaaExamReference(nextExam, references) : undefined
   const nextPreset = nextExam ? timerPreset(nextExam, nextReference) : null
   const nextDraft = nextExam ? paperDraft(nextExam) : null
@@ -285,7 +318,7 @@ export function ExamLibrary({
     return map
   }, [events, today])
   const unfinishedFocus = focusExams.filter((exam) => !isCompleted(exam))
-    .toSorted((first, second) => (second.year ?? 0) - (first.year ?? 0) || paperOrder(first) - paperOrder(second))
+    .toSorted(recommendedOrder)
   const plannablePapers = unfinishedFocus.filter((exam) => !plannedUrls.has(exam.url)).map((exam) => {
     const paper = getVcaaExamPaper(exam)
     const conditions = getKnownExamConditions(exam.studyName, paper)
@@ -315,8 +348,22 @@ export function ExamLibrary({
       </PageHeader>
       {selectedPaperId ? <Button variant="outline" className="justify-self-start" onClick={onClosePaper}>{backLabel}</Button> : null}
       {savedOnly && !selectedPaperId ? <p className="text-sm text-muted-foreground">Saved on this device</p> : null}
+      {asking ? <section aria-labelledby="library-subjects" className="grid gap-3 rounded-xl border bg-card p-4">
+        <div>
+          <h2 id="library-subjects" className="font-semibold">What are you studying?</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Add your subjects to see only their papers. You can change them later in Settings.</p>
+        </div>
+        {preferredSubjects.length ? <div className="flex flex-wrap gap-2">
+          {preferredSubjects.map((name) => <Button key={name} size="sm" variant="secondary" aria-label={`Remove ${name}`} onClick={() => onSubjectsChange(preferredSubjects.filter((item) => item !== name))}>{name}<X /></Button>)}
+        </div> : null}
+        <SubjectCombobox key={preferredSubjects.length} subjects={availableSubjects} preferredSubjects={[]} value="" onValueChange={addSubject} className="w-full sm:w-72" placeholder="Search for a subject to add" />
+        <div className="flex flex-wrap gap-2">
+          {preferredSubjects.length ? null : ["English", "Mathematical Methods", "Chemistry"].filter((name) => availableSubjects.includes(name)).map((name) => <Button key={name} size="sm" variant="outline" onClick={() => addSubject(name)}><Plus />{name}</Button>)}
+          {preferredSubjects.length ? <Button size="sm" onClick={() => setPicking(false)}>Done</Button> : <Button size="sm" variant="ghost" onClick={() => { setPicking(false); showMine(false) }}>Browse all papers</Button>}
+        </div>
+      </section> : null}
       {!selectedPaperId ? <div className="flex min-w-0 flex-wrap gap-3 rounded-xl border bg-card p-4 [&>*]:max-w-full">
-        <SubjectCombobox subjects={subjects} preferredSubjects={preferredSubjects} value={subject} onValueChange={(value) => setSubject(value || "all")} includeAll className="w-full sm:w-72" placeholder="Search subjects" />
+        <SubjectCombobox subjects={subjects} preferredSubjects={preferredSubjects} value={mine ? "mine" : subject} onValueChange={(value) => { if (value === "mine") { showMine(true); setSubject("all") } else if (!value || value === "all") showAllSubjects(); else setSubject(value) }} includeAll includeMine={!savedOnly && preferredSubjects.length > 0} className="w-full sm:w-72" placeholder="Search subjects" />
         <Input ref={searchRef} type="search" className="order-first min-w-0 w-full sm:flex-1 sm:basis-64" value={query} onChange={(event) => { setQuery(event.target.value); resetPaging() }} placeholder="Search by subject, year or paper" aria-label="Search exam library" />
         <Select value={completion} onValueChange={(value) => { setCompletion((value ?? "all") as CompletionFilter); resetPaging() }}>
           <SelectTrigger className="min-w-0 flex-1 basis-36" aria-label="Filter by completion"><SelectValue>{completion === "todo" ? "Not completed" : completion === "completed" ? "Completed" : "All papers"}</SelectValue></SelectTrigger>
@@ -330,12 +377,13 @@ export function ExamLibrary({
           <SelectTrigger className="min-w-0 flex-1 basis-36" aria-label="Sort papers by year"><SelectValue>{sort === "oldest" ? "Oldest first" : "Newest first"}</SelectValue></SelectTrigger>
           <SelectContent><SelectItem value="newest">Newest first</SelectItem><SelectItem value="oldest">Oldest first</SelectItem></SelectContent>
         </Select>
-        <SavedView options={{ kind: "library", subject, query, completion, session, sort, savedOnly }}
+        <SavedView options={{ kind: "library", subject, mine, query, completion, session, sort, savedOnly }}
           summary={[query.trim() && `“${query.trim()}”`, savedOnly && "Saved papers only", completion === "todo" ? "Not completed" : completion === "completed" ? "Completed" : "All papers", session === "all" ? "All sessions" : session, sort + " first"].filter(Boolean).join(" · ")} />
         {narrowed || subject !== "all" || sort !== "newest" ? <Button variant="ghost" onClick={clearFilters}>Clear filters</Button> : null}
         <span role="status" className="w-full self-center text-xs tabular-nums text-muted-foreground">{count(filtered.length, "exam")} · {formatReferenceFreshness(generatedAt)}</span>
       </div> : null}
       {!selectedPaperId && !savedOnly && <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
+        {mine && <Button size="sm" variant="secondary" onClick={showAllSubjects} aria-label="Remove My subjects filter">My subjects<X /></Button>}
         {subject !== "all" && <Button size="sm" variant="secondary" className="max-w-full" onClick={() => setSubject("all")} aria-label={`Remove subject filter · ${subject}`}><span className="truncate">{subject}</span><X /></Button>}
         <span className="flex items-center gap-2"><CircleCheck className="size-4 text-success"/>{completed.length} of {filtered.length} completed</span>
         {focusSubject && recentExams.length>0 && <span>{focusSubject} · {recentCompleted}/{recentExams.length} in the last five years</span>}
@@ -381,7 +429,7 @@ export function ExamLibrary({
       {planning && focusSubject ? <PaperPlanDialog subject={focusSubject} events={events} papers={plannablePapers} plannedCount={unfinishedFocus.length - plannablePapers.length} examDate={focusExamDate} onOpenChange={setPlanning} onPlan={onPlanPapers} /> : null}
       {!selectedPaperId && filtered.length > 3 && (
         <div className="sticky top-[env(safe-area-inset-top)] z-10 flex min-w-0 items-center justify-between gap-2 border-b bg-background py-1 text-xs text-muted-foreground sm:hidden">
-          <span className="truncate">{count(filtered.length, "paper")}{subject !== "all" ? ` · ${subject}` : ""}</span>
+          <span className="truncate">{count(filtered.length, "paper")}{mine ? " · My subjects" : subject !== "all" ? ` · ${subject}` : ""}</span>
           <Button size="sm" variant="ghost" className="text-foreground" onClick={() => { searchRef.current?.scrollIntoView({ block: "start" }); searchRef.current?.focus({ preventScroll: true }) }}><ArrowUp />Filters</Button>
         </div>
       )}
@@ -433,7 +481,7 @@ export function ExamLibrary({
         ? <Empty role="status" className="min-h-48 border"><EmptyHeader><EmptyMedia variant="icon"><Library /></EmptyMedia><EmptyTitle>Paper unavailable</EmptyTitle><EmptyDescription>This paper isn’t in the current library. Use the back button above to return to the list.</EmptyDescription></EmptyHeader></Empty>
         : savedOnly && !hasSavedPapers
         ? <Empty className="min-h-48 border"><EmptyHeader><EmptyMedia variant="icon"><Bookmark /></EmptyMedia><EmptyTitle>No saved papers yet</EmptyTitle><EmptyDescription>Use the bookmark on any paper to keep it here for later.</EmptyDescription></EmptyHeader><Button ref={emptyActionRef} variant="outline" onClick={() => { setSavedOnly(false); savedFilterRef.current?.focus() }}>Browse all papers</Button></Empty>
-        : <Empty className="min-h-48 border"><EmptyHeader><EmptyMedia variant="icon"><Search /></EmptyMedia><EmptyTitle>No matching VCAA exams</EmptyTitle><EmptyDescription>{deferredQuery.trim() ? `Nothing matched “${deferredQuery.trim()}”${subject === "all" ? "" : ` in ${subject}`}.` : "Try a different subject or completion filter."}</EmptyDescription></EmptyHeader>{subject !== "all" && <Button onClick={() => setSubject("all")}>Search all subjects</Button>}<Button ref={emptyActionRef} variant="outline" onClick={clearFilters}>Clear filters</Button></Empty> : null}
+        : <Empty className="min-h-48 border"><EmptyHeader><EmptyMedia variant="icon"><Search /></EmptyMedia><EmptyTitle>No matching VCAA exams</EmptyTitle><EmptyDescription>{deferredQuery.trim() ? `Nothing matched “${deferredQuery.trim()}”${mine ? " in your subjects" : subject === "all" ? "" : ` in ${subject}`}.` : "Try a different subject or completion filter."}</EmptyDescription></EmptyHeader>{(mine || subject !== "all") && <Button onClick={showAllSubjects}>Search all subjects</Button>}<Button ref={emptyActionRef} variant="outline" onClick={clearFilters}>Clear filters</Button></Empty> : null}
     </div>
   )
 }

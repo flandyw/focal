@@ -53,7 +53,7 @@ export interface StudySessionCommand {
   metadata?: Record<string, unknown>
   /** Explicit time blocks, accepted by log, create and save_progress. They replace the session's blocks and are refused while it is running. */
   blocks?: { start: string; end: string }[]
-  /** save_progress only: mark the session done or not done. Done blocks must already have finished. */
+  /** create and save_progress: mark the session done or not done. Done blocks must already have finished. */
   completed?: boolean
   /** Server-clock estimate captured from a server anchor and monotonic time, never Date.now(). */
   occurred_at?: string | null

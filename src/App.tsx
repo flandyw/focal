@@ -1,6 +1,6 @@
 import { TodayPage } from "./components/today-page"
 import { setSubjects, saveSubjectResults, setSubjectStudyScore, type SubjectResult, currentSubjectWork, isCurrentSubject } from "./lib/subject-completion"
-import { isPaused, isRunning, studySessionSubjects } from "./lib/sync/sessionContract"
+import { isDeleted, isPaused, isRunning, studySessionSubjects } from "./lib/sync/sessionContract"
 import { buildPlanCalendar, buildTaskBoard, continuableToday } from "./lib/day-plan"
 import { PlanPreview } from "./components/plan-preview"
 import { proposeRevision, type PlanEntry, type PlanProposal } from "./lib/adaptive-plan"
@@ -56,7 +56,7 @@ import type { FocusTimerSession } from "./lib/ongoing-timers"
 import * as ops from "./lib/app-operations"
 import { routePath } from "./lib/routes"
 import { useAppRoute, useRouteUrl } from "./app/use-app-route"
-import { InstallNudge, OfflineChip } from "./components/shell-notices"
+import { Nudges, OfflineChip } from "./components/shell-notices"
 import { AIOverviewContext, type OverviewAction } from "./lib/ai-overview-state"
 import { loadSidebarOpen, type AppView } from "./lib/app-view"
 import { subjectWorkspace, updateSubjectLearning } from "./lib/subject-workspace"
@@ -312,7 +312,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
         if (choice) {
           sessionStorage.removeItem(key)
           toast.success(choice === "copied" ? "Guest work copied into this account" : "Your account starts separately", {
-            description: "Sign out to return to the guest workspace. Guest study sessions and timers stay there.",
+            description: choice === "copied" ? "Your study sessions came too. The original stays in the guest workspace on this device." : "Sign out to return to the guest workspace. Guest study sessions and timers stay there.",
             duration: 9000, id: "guest-copy",
           })
         }
@@ -1348,7 +1348,9 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
           <DiscardChangesDialog open={confirmingPastStudyClose} onKeep={() => setConfirmingPastStudyClose(false)} onDiscard={() => { if (!pastStudyStatus.current.busy) closePastStudy() }} />
           
           <p role="status" className="sr-only">{ALL_NAVIGATION.find((item) => item.id === view)?.label}</p>
-          {!embedded && <InstallNudge />}
+          {!embedded && !IS_PREVIEW && <Nudges sessions={studySessionSync.sessions} active={guide === null && (view === "today" || view === "focus" && timerMode === "focus")}
+            account={notificationUserId ? "signed-in" : sync.status === "signed-out" ? "guest" : null}
+            onSetUp={() => notificationUserId ? setView("settings", "notifications") : setView("settings", "account", "?returnTo=notifications")} />}
           {data.activeExamTimer && view !== "focus" ? (
             <Alert className="mb-6">
               <AlertTitle>{data.activeExamTimer.pausedAt !== undefined ? "Saved exam" : "Exam in progress"} · {data.activeExamTimer.title}</AlertTitle>
@@ -1424,12 +1426,12 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
             return { ...current, alternativeMistakeDeck: { ...deck, cards: [...(current.alternativeMistakeDeck?.cards ?? []).filter((card) => !scopedIds.has(card.sourceMistakeId)), ...deck.cards] } }
           })} /> : null}
           {view === "sacs" ? <SacPage openTimerRequest={sacTimerRequest} scopedSubject={subjectScoped ? selectedSubject : undefined} records={pageData.sacRecords} subjects={pageSubjects} preferredSubjects={pageData.subjects} activeTimer={data.activeSacTimer} onTimerChange={saveActiveSacTimer} onSave={saveSac} onDelete={deleteSac} /> : null}
-          {view === "library" ? <>{referencesLoading ? PAGE_LOADING : <ExamLibrary selectedSubject={selectedSubject} onSubjectChange={chooseSubject} key={sync.user?.id ?? "guest"} storageUserId={sync.user?.id} selectedPaperId={recordId} onSelectPaper={(id) => openRecord("library", id)} onClosePaper={closeRecord} references={references} studies={recordId || !activeSubject(selectedSubject) ? resourceStudies : currentStudies} attempts={data.attempts} completedExamIds={data.completedExamIds} generatedAt={resourcesGeneratedAt ?? referencesGeneratedAt} preferredSubjects={pageData.subjects} onToggleCompleted={toggleCompletedExam} onStart={(preset) => { setTimerPreset(preset); setTimerMode("exam"); setView("focus", undefined, "?timer=exam") }} onLogMark={(paper) => setSheet({ kind: "exam", paper })} onCompare={openVcaaComparison} events={data.events} examTimetable={timetable} onPlanPapers={planPapers} />}</> : null}
+          {view === "library" ? <>{referencesLoading ? PAGE_LOADING : <ExamLibrary selectedSubject={selectedSubject} onSubjectChange={chooseSubject} key={sync.user?.id ?? "guest"} storageUserId={sync.user?.id} selectedPaperId={recordId} onSelectPaper={(id) => openRecord("library", id)} onClosePaper={closeRecord} references={references} studies={recordId || !activeSubject(selectedSubject) ? resourceStudies : currentStudies} attempts={data.attempts} completedExamIds={data.completedExamIds} generatedAt={resourcesGeneratedAt ?? referencesGeneratedAt} preferredSubjects={pageData.subjects} onToggleCompleted={toggleCompletedExam} onStart={(preset) => { setTimerPreset(preset); setTimerMode("exam"); setView("focus", undefined, "?timer=exam") }} onLogMark={(paper) => setSheet({ kind: "exam", paper })} onCompare={openVcaaComparison} events={data.events} examTimetable={timetable} onPlanPapers={planPapers} askSubjects={!data.subjects.length && !data.completedSubjects.length && ["unconfigured", "signed-out", "synced"].includes(sync.status)} availableSubjects={availableSubjects} onSubjectsChange={saveSubjects} />}</> : null}
           {view === "predictor" ? <>{referencesStatus === "loading" || scalingStatus === "loading" ? PAGE_LOADING : <StudyScorePredictor data={pageData} references={pageReferences} scalingReferences={scalingReferences} onLogExam={openNewExam} onOpenAtar={() => setView("atar")} />}</> : null}
           {view === "atar" ? <>{referencesStatus === "loading" || scalingStatus === "loading" ? PAGE_LOADING : <AtarEstimator onLogPractice={openNewExam} data={data} references={references} scalingReferences={scalingReferences} savedEstimates={data.atarEstimates} onSaveEstimate={saveAtarEstimate} onDeleteEstimate={deleteAtarEstimate} onTargetChange={setAtarTarget} onLockScore={(subject, score) => setData((current) => setSubjectStudyScore(current, subject, score))} />}</> : null}
           {view === "vcaa" ? <>{referencesLoading ? PAGE_LOADING : <VcaaExplorer key={vcaaSelection?.key ?? "vcaa-default"} references={currentReferences} attempts={currentWork.attempts} preferredSubjects={subjectScoped ? [selectedSubject, ...currentWork.subjects] : currentWork.subjects} studies={currentStudies} initialSelection={vcaaSelection} onOpenLibrary={(subject) => { chooseSubject(subject); setView("library") }} onStart={(preset) => { setTimerPreset(preset); setTimerMode("exam"); setView("focus", undefined, "?timer=exam") }} />}</> : null}
           {view === "friends" ? <FriendsPage key={`${sync.user?.id}:${sync.status === "sign-in-required"}`} signedIn={Boolean(sync.user) && sync.status !== "sign-in-required"} userId={sync.user?.id} sessions={studySessionSync.sessions} onSignIn={() => setView("settings", "account", "?returnTo=friends")} onJoin={openFriendsTimer} /> : null}
-          {view === "settings" ? <SettingsPage onSaveReviewPreferences={saveReviewPreferences} onTryTool={(tool) => { if (tool === "focus") setTimerMode("focus"); setView(tool) }} controlRequest={controlRequest} search={routeSearch} onCommand={runCommand} section={recordId ?? null} onSection={(id, returnTo) => setView("settings", id ?? undefined, returnTo ? `?returnTo=${returnTo}` : "")} sync={sync} manager={subjectManager} onOpenSubject={(name) => startTransition(() => { chooseSubject(name); setView("subjects") })} providers={[...new Set(data.attempts.map((attempt) => attempt.provider))]} examDifficulty={data.examDifficulty} onSubjectsChange={saveSubjects} onExamDifficultyChange={saveExamDifficulty} onExport={() => { void Promise.resolve(downloadAppData(data)).then((saved) => { if (saved) toast.success("Backup exported") }, (error: unknown) => toast.error(error instanceof Error ? error.message : "Could not export your data.")) }} onImport={importData} onReplayOnboarding={() => setGuide("onboarding")} onStartTour={startTour} recovery={<RecoveryPanel key={recoveryOwner ?? "unavailable"} owner={recoveryOwner} data={data} sessions={studySessionSync.sessions} error={recovery.error} onBackup={() => recovery.backup()} onRestore={restoreRecovery} />} /> : null}
+          {view === "settings" ? <SettingsPage onSaveReviewPreferences={saveReviewPreferences} onTryTool={(tool) => { if (tool === "focus") setTimerMode("focus"); setView(tool) }} controlRequest={controlRequest} search={routeSearch} onCommand={runCommand} section={recordId ?? null} onSection={(id, returnTo) => setView("settings", id ?? undefined, returnTo ? `?returnTo=${returnTo}` : "")} sync={sync} manager={subjectManager} onOpenSubject={(name) => startTransition(() => { chooseSubject(name); setView("subjects") })} providers={[...new Set(data.attempts.map((attempt) => attempt.provider))]} examDifficulty={data.examDifficulty} onSubjectsChange={saveSubjects} onExamDifficultyChange={saveExamDifficulty} onExport={() => { void Promise.resolve(downloadAppData(data)).then((saved) => { if (saved) toast.success("Backup exported") }, (error: unknown) => toast.error(error instanceof Error ? error.message : "Could not export your data.")) }} onImport={importData} onReplayOnboarding={() => setGuide("onboarding")} studySessions={studySessionSync.sessions.filter((session) => !isDeleted(session)).length} onStartTour={startTour} recovery={<RecoveryPanel key={recoveryOwner ?? "unavailable"} owner={recoveryOwner} data={data} sessions={studySessionSync.sessions} error={recovery.error} onBackup={() => recovery.backup()} onRestore={restoreRecovery} />} /> : null}
           </motion.div>
           </Suspense>
         </main>

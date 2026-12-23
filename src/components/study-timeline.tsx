@@ -65,14 +65,16 @@ function isoAt(date: string, minute: number) {
   return new Date(y, m - 1, d, 0, minute).toISOString()
 }
 
-const hhmm = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(Math.round(minute % 60)).padStart(2, "0")}`
+// Round before splitting into hours, or 7:59.6 reads as 7:60.
+const hhmm = (minute: number) => { const at = Math.round(minute); return `${String(Math.floor(at / 60)).padStart(2, "0")}:${String(at % 60).padStart(2, "0")}` }
 const parseHhmm = (value: string) => {
   const [h, m] = value.split(":").map(Number)
   return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : NaN
 }
 const clock = (minute: number, showMinutes = false) => {
-  const h = Math.floor(minute / 60) % 24
-  const m = Math.round(minute % 60)
+  const at = Math.round(minute)
+  const h = Math.floor(at / 60) % 24
+  const m = at % 60
   return `${h % 12 || 12}${m || showMinutes ? `:${String(m).padStart(2, "0")}` : ""}${h < 12 ? "am" : "pm"}`
 }
 const duration = (minutes: number) => {

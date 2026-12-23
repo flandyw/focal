@@ -38,8 +38,9 @@ const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const satisfies rea
 const EFFORT_LABELS: Record<(typeof EFFORTS)[number], string> = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max" }
 const STRENGTHS = { light: ["Light", 1], balanced: ["Balanced", 1.5], strong: ["Strong", 2] } as const
 
-export function SettingsPage({ onSaveReviewPreferences, onTryTool, controlRequest, search, onCommand, sync, manager, onOpenSubject, providers, examDifficulty, onSubjectsChange, onExamDifficultyChange, onExport, onImport, onReplayOnboarding, onStartTour, section, onSection, recovery }: {
+export function SettingsPage({ onSaveReviewPreferences, onTryTool, controlRequest, search, onCommand, sync, manager, onOpenSubject, providers, examDifficulty, onSubjectsChange, onExamDifficultyChange, onExport, onImport, onReplayOnboarding, onStartTour, section, onSection, recovery, studySessions }: {
   recovery: ReactNode
+  studySessions: number
   onSaveReviewPreferences: (settings: MistakeReviewPreferences) => void
   onTryTool: (tool: "focus" | "library" | "atar") => void
   controlRequest: number
@@ -149,7 +150,7 @@ export function SettingsPage({ onSaveReviewPreferences, onTryTool, controlReques
           <header className="mb-6">
             <h2 id="settings-section-title" tabIndex={-1} className="font-heading text-2xl font-semibold tracking-tight outline-none">{activeSection.label}</h2>
           </header>
-          {active === "account" ? <AccountSection destination={params.get("returnTo")} sync={sync} syncLabel={syncLabel} onExport={onExport} /> : null}
+          {active === "account" ? <AccountSection destination={params.get("returnTo")} sync={sync} syncLabel={syncLabel} onExport={onExport} studySessions={studySessions} /> : null}
           {active === "notifications" ? <Panel description="Check what this device can deliver, then choose which alerts to save."><Group padded><PushSettings onSignIn={() => onSection("account", "notifications")} key={sync.status === "sign-in-required" ? "signed-out" : sync.user?.id ?? "signed-out"} userId={sync.status === "sign-in-required" ? undefined : sync.user?.id} /></Group></Panel> : null}
           {active === "subjects" ? <SubjectsSection {...{ manager, onOpenSubject, onSubjectsChange }} /> : null}
           {active === "difficulty" ? <DifficultySection attempts={manager.data.attempts} difficulty={difficulty} providers={providers} onChange={onExamDifficultyChange} /> : null}
@@ -226,12 +227,12 @@ function swap<T>(list: T[], a: number, b: number) {
   return next
 }
 
-function AccountSection({ sync, syncLabel, onExport, destination }: { destination: string | null; sync: ReturnType<typeof useSupabaseSync>; syncLabel: string; onExport: () => void }) {
-  const [bringGuest, setBringGuest] = useState(false)
+function AccountSection({ sync, syncLabel, onExport, destination, studySessions }: { studySessions: number; destination: string | null; sync: ReturnType<typeof useSupabaseSync>; syncLabel: string; onExport: () => void }) {
+  const [bringGuest, setBringGuest] = useState(true)
   const [agreed, setAgreed] = useState(false)
   const returnLabel = destination === "friends" ? "Friends" : destination === "focus" ? "Timed paper" : destination === "ai" ? "AI settings" : destination === "notifications" ? "Notifications" : null
   const guest = sync.guestData
-  const summary = guest ? Object.entries({ ...recoveryCounts(guest), subjects: guest.subjects.length, timetables: Number(Boolean(guest.classTimetable)), papers: new Set([...guest.trackedExamIds, ...guest.completedExamIds]).size })
+  const summary = guest ? Object.entries({ "study sessions": studySessions, ...recoveryCounts(guest), subjects: guest.subjects.length, timetables: Number(Boolean(guest.classTimetable)), papers: new Set([...guest.trackedExamIds, ...guest.completedExamIds]).size })
     .filter(([, amount]) => amount).map(([label, amount]) => `${amount} ${amount === 1 ? label.slice(0, -1) : label}`).join(", ") : ""
   const [email, setEmail] = useState(sync.user?.email ?? "")
   const [password, setPassword] = useState("")
@@ -275,7 +276,8 @@ function AccountSection({ sync, syncLabel, onExport, destination }: { destinatio
     if (!agreed) return setError("Agree to the terms of use and privacy policy to create an account.")
     setLoading("create")
     try {
-      if (!await sync.signUp(email.trim(), password, bringGuest)) setMessage(bringGuest ? "Check your email, then sign in on this device to finish bringing your copy." : "Check your email to confirm your account, then sign in. Guest work stays on this device.")
+      const bring = bringGuest && Boolean(summary)
+      if (!await sync.signUp(email.trim(), password, bring)) setMessage(bring ? "Check your email, then sign in on this device to finish bringing your copy." : "Check your email to confirm your account, then sign in. Guest work stays on this device.")
       else setPassword("")
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Could not create the account. Try again.")
@@ -319,7 +321,7 @@ function AccountSection({ sync, syncLabel, onExport, destination }: { destinatio
     <Panel description={recovering ? "Choose a new password for your account." : resetting ? "Enter your account email to receive a password reset link." : "Sign in to sync exams, SACs and mistakes across devices."}>
       <Group padded>
         <form aria-busy={Boolean(loading)} className="grid max-w-md gap-4 py-5" onSubmit={(event) => { event.preventDefault(); void submit() }}>
-          {!resetting && !recovering && returnLabel && <p className="rounded-md bg-muted p-3 text-sm">After signing in, you’ll return to {returnLabel}. Your guest workspace stays separate on this device.</p>}
+          {!resetting && !recovering && returnLabel && <p className="rounded-md bg-muted p-3 text-sm">After signing in, you’ll return to {returnLabel}.</p>}
           {sync.passwordRecovery === "invalid" ? <p role="alert" className="text-sm text-destructive">This reset link is invalid or has expired. Request a new link below.</p> : null}
           {!recovering && !resetting && (sync.status === "sign-in-required" ? <p role="status" className="text-sm text-destructive">Your session ended. Sign in again to resume sync. Saved work and queued changes are kept on this device.</p>
             : sync.status === "restoring" || sync.status === "reconnecting" ? <p role="status" className="text-sm text-muted-foreground">Reconnecting to your saved account. Changes stay on this device.</p> : null)}
@@ -336,9 +338,9 @@ function AccountSection({ sync, syncLabel, onExport, destination }: { destinatio
           {summary && !resetting && !recovering && <fieldset className="grid gap-2 rounded-lg border p-3 text-sm" disabled={Boolean(loading)}>
             <legend className="px-1 font-medium">Guest work on this device</legend>
             <p>{summary}</p>
-            <label className="flex items-center gap-2"><input type="radio" name="guest" checked={!bringGuest} onChange={() => setBringGuest(false)} />Leave on this device</label>
             <label className="flex items-center gap-2"><input type="radio" name="guest" checked={bringGuest} onChange={() => setBringGuest(true)} />Bring a copy when creating an account</label>
-            <p className="text-xs text-muted-foreground">The original stays visible to guests here. Signing in to an existing account keeps work separate. Study sessions and live timers stay on this device.</p>
+            <label className="flex items-center gap-2"><input type="radio" name="guest" checked={!bringGuest} onChange={() => setBringGuest(false)} />Leave on this device</label>
+            <p className="text-xs text-muted-foreground">The original stays visible to guests here. Signing in to an existing account keeps work separate. An open study timer is copied as finished study; exam and SAC timers stay on this device.</p>
             <Button type="button" variant="outline" size="sm" className="w-fit" onClick={onExport}><Download />Export guest data</Button>
           </fieldset>}
           {!recovering && !resetting ? <label className="flex items-start gap-2 text-sm text-muted-foreground">

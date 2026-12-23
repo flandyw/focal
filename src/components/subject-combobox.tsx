@@ -10,6 +10,8 @@ import {
 import { isPreferredSubject, prioritiseSubjects } from "../lib/subjects"
 
 const ALL_SUBJECTS = "All subjects"
+const MY_SUBJECTS = "My subjects"
+const GROUP_VALUES: Record<string, string> = { [ALL_SUBJECTS]: "all", [MY_SUBJECTS]: "mine" }
 
 export function SubjectCombobox({
   subjects,
@@ -19,6 +21,7 @@ export function SubjectCombobox({
   id,
   className,
   includeAll = false,
+  includeMine = false,
   allowCustom = false,
   required = false,
   placeholder = "Search subjects",
@@ -31,6 +34,7 @@ export function SubjectCombobox({
   id?: string
   className?: string
   includeAll?: boolean
+  includeMine?: boolean
   allowCustom?: boolean
   required?: boolean
   placeholder?: string
@@ -40,9 +44,10 @@ export function SubjectCombobox({
 }) {
   const items = useMemo(() => [
     ...(includeAll ? [ALL_SUBJECTS] : []),
-    ...prioritiseSubjects([...subjects, ...(!allowCustom && value && value !== "all" ? [value] : [])], preferredSubjects),
-  ], [allowCustom, includeAll, preferredSubjects, subjects, value])
-  const displayValue = includeAll && value === "all" ? ALL_SUBJECTS : value
+    ...(includeMine ? [MY_SUBJECTS] : []),
+    ...prioritiseSubjects([...subjects, ...(!allowCustom && value && value !== "all" && value !== "mine" ? [value] : [])], preferredSubjects),
+  ], [allowCustom, includeAll, includeMine, preferredSubjects, subjects, value])
+  const displayValue = includeAll && value === "all" ? ALL_SUBJECTS : includeMine && value === "mine" ? MY_SUBJECTS : value
 
   return (
     <Combobox
@@ -55,7 +60,7 @@ export function SubjectCombobox({
       }}
       onValueChange={(next, details) => {
         if (details.reason === "escape-key") { details.allowPropagation(); return details.cancel() }
-        onValueChange(includeAll && next === ALL_SUBJECTS ? "all" : (next ?? ""))
+        onValueChange(GROUP_VALUES[next ?? ""] ?? next ?? "")
       }}
       autoHighlight
     >
@@ -67,7 +72,7 @@ export function SubjectCombobox({
             <ComboboxItem
               key={item}
               value={item}
-              className={item !== ALL_SUBJECTS && isPreferredSubject(item, preferredSubjects) ? "font-semibold" : undefined}
+              className={!GROUP_VALUES[item] && isPreferredSubject(item, preferredSubjects) ? "font-semibold" : undefined}
             >
               {item}
             </ComboboxItem>

@@ -8,7 +8,7 @@ import { FEED_PAGE_SIZE, readSyncPage, supabase, withSupabaseSession } from "./s
 import type { ExamTimerSession, FocusTimerSession, SacTimerSession } from "./ongoing-timers"
 import { announce, backoffMs, classifyFailure, coalesced, onAnnounce, openIndexedDb, requestResult, transactionDone, withFlushLock } from "./outbox"
 import type { PastStudyLog } from "./pastStudy"
-import { adoptRemoteFocusSession, loadFocusSession } from "./study-timer"
+import { adoptRemoteFocusSession, loadFocusSession, saveFocusSession } from "./study-timer"
 import { sessionBlocks } from "./day-plan"
 import {
   canContinue,
@@ -329,6 +329,20 @@ async function queueAccountId(): Promise<string> {
   return signedInAccount ?? commandAccountId()
 }
 
+/** Queues a copy of this browser's guest study for an account just created here. It is sent when that account
+ *  is first signed in on this device, even if its email is confirmed much later. */
+export async function copyGuestSessions(accountId: string): Promise<void> {
+  const device = deviceId()
+  await enqueueCommands(accountId, guestPastStudy().flatMap((session) => {
+    const blocks = sessionBlocks(session).flatMap(({ start, end }) => Date.parse(end) > Date.parse(start) ? [{ start, end }] : [])
+    if (!blocks.length) return []
+    // `create`, not `log`: guests can study without a subject, which `log` refuses. An open timer arrives as finished study.
+    return [{ mutation_id: session.id, session_id: session.id, expected_revision: 0, action: "create" as const,
+      app: "examtrack" as const, kind: "focus" as const, phase: "focus" as const, device_id: device,
+      title: session.title, subject_id: session.subject_id, metadata: session.metadata, blocks, completed: !isPlanned(session) }]
+  }))
+}
+
 /** What the mounted hook does with the outbox's news. */
 interface QueueSink {
   accountId: string
@@ -553,7 +567,7 @@ function overlaySessions(canonical: ReadonlyMap<string, CanonicalStudySession>, 
     try {
       if (command.action === "create" || command.action === "log") {
         if (!base) view.set(command.session_id, guestSession(command.session_id, { title: command.title ?? "", subjectId: command.subject_id ?? undefined,
-          blocks: command.blocks ?? [], completed: command.action === "log", metadata: command.metadata ?? {} }))
+          blocks: command.blocks ?? [], completed: command.completed ?? command.action === "log", metadata: command.metadata ?? {} }))
       } else if (base && command.action === "save_progress") {
         view.set(base.id, guestApply(base, command))
       } else if (base && ["start", "pause", "resume", "complete", "cancel"].includes(command.action)) {
@@ -1224,6 +1238,8 @@ export function useStudySessionSync(
     const moved = action === "start" || action === "save_progress" ? base : controlProjection(base, action, timer.pausedAt ?? estimateNow())
     const updated = { ...moved, title: timer.title, subject_id: timer.subject || null, metadata }
     saveGuest([...rows.filter((row) => row.id !== id), updated])
+    // Claim the session before publishing its row, or the timer takes it for another device's and stops itself.
+    saveFocusSession(next)
     acceptSessions([updated])
   }
 

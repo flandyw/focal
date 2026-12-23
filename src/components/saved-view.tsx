@@ -48,7 +48,7 @@ export function SavedView({ options, summary }: { options: ViewOptions; summary:
           const item = { id: existing?.id ?? crypto.randomUUID(), name: name.trim(), options, launch, bySubject: timer && Boolean(subject) && bySubject }
           if (save(withRoutine(rows, item))) { toast.success(`Saved ${item.name}`); setShow(false) }
         }}>
-          <p className="text-sm text-pretty wrap-anywhere">{subject && subject !== "all" ? subject : timer ? "Unassigned" : "All subjects"} · {summary}</p>
+          <p className="text-sm text-pretty wrap-anywhere">{options.kind === "library" && options.mine ? "My subjects" : subject && subject !== "all" ? subject : timer ? "Unassigned" : "All subjects"} · {summary}</p>
           <Label className="grid gap-2">Name<Input autoFocus value={name} maxLength={60} placeholder={timer ? "e.g. Evening focus" : "e.g. Methods papers"} onChange={(event) => setName(event.target.value)} /></Label>
           {existing && <p className="text-sm text-muted-foreground">{existing.options.kind === kind ? "Saving updates this name and its defaults." : "This name is used by another tool. Choose a different name."}</p>}
           <Label className="flex gap-2"><Checkbox checked={launch} onCheckedChange={setLaunch} />Open on launch{startup && launch && startup !== existing ? ` in place of ${startup.name}` : ""}</Label>

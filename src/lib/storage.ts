@@ -20,11 +20,10 @@ export function loadAppData(): AppData {
   }
 }
 
-/** A new account can start from an explicitly chosen copy. A sign-in never imports guest state. */
+/** Only for an account sign-up has just returned: it has never been signed in, so any copy already here is from an
+ *  earlier press of Create account and is refreshed. A sign-in never imports guest state. */
 export function copyGuestData(data: AppData, userId: string) {
-  const key = workspaceKey(STORAGE_KEY, userId)
-  if (localStorage.getItem(key) !== null) throw new Error("This account already has a workspace. Your guest data is still on this device.")
-  localStorage.setItem(key, JSON.stringify({ ...data, activeExamTimer: undefined, activeSacTimer: undefined }))
+  localStorage.setItem(workspaceKey(STORAGE_KEY, userId), JSON.stringify({ ...data, activeExamTimer: undefined, activeSacTimer: undefined }))
 }
 
 let storageFullWarned = false

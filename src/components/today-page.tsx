@@ -119,8 +119,10 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
   const finished = (item: typeof items[number]) => isDayItemDone(item) && !(item.kind === "session" && item.live)
   items.sort((a, b) => Number(finished(a)) - Number(finished(b)))
 
+  const { preferences } = data.learning
+  const { studyDays } = preferences
   // Past days only change when the data does, so they skip the per-tick `now`.
-  const { week, streak } = useMemo(() => {
+  const { week, streak, firstActive } = useMemo(() => {
     // Only work contributes minutes. Skip review schedules and calendar markers.
     const dates = Array.from({ length: 60 }, (_, index) => {
       const date = new Date(`${today}T12:00:00`)
@@ -130,16 +132,20 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
     const history = buildDayPlans(dates.map(localDate), work, null)
     const week = dates.slice(0, 6).map((date, index) => ({ date, minutes: history[index].completedMinutes })).reverse()
     let streak = 0
-    while (history[streak]?.completedMinutes > 0) streak++
-    return { week, streak }
-  }, [today, work])
+    for (const [index, day] of history.entries()) {
+      if (day.completedMinutes > 0) streak++
+      // A planned rest day neither adds to the streak nor ends it.
+      else if (!studyDays.length || studyDays.includes(dates[index].getDay())) break
+    }
+    return { week, streak, firstActive: history.findLastIndex((day) => day.completedMinutes > 0) }
+  }, [today, work, studyDays])
   const todayMinutes = plan.completedMinutes
   const days = [...week, { date: new Date(now), minutes: todayMinutes }]
   const weekMinutes = days.reduce((sum, day) => sum + day.minutes, 0)
-  const { preferences } = data.learning
   const targetFor = (date: Date) => preferences.studyDays.includes(date.getDay()) ? preferences.dailyMinutes : 0
   const todayTarget = targetFor(new Date(now))
-  const targetDays = days.filter((day) => targetFor(day.date))
+  // Days before someone's first study were never theirs to miss.
+  const targetDays = firstActive < 0 ? [] : days.filter((day, index) => index >= 5 - firstActive && targetFor(day.date))
   const onTarget = targetDays.filter((day) => day.minutes >= targetFor(day.date)).length
   const peak = Math.max(30, ...days.map((day) => Math.max(day.minutes, targetFor(day.date))))
   const totalStreak = streak + (todayMinutes > 0 ? 1 : 0)
@@ -231,7 +237,7 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
     review: (
       <button className={cn(section, "focal-row-action flex items-center gap-3 p-4 text-left sm:p-5")} onClick={onReview}>
         <span className="grid size-5 shrink-0 place-items-center text-muted-foreground"><Layers aria-hidden className="size-5" /></span>
-        <span className="flex-1 text-sm font-medium">{dueMistakes ? `${count(dueMistakes, "mistake")} to review` : "Reviews complete"}</span>
+        <span className="flex-1 text-sm font-medium">{dueMistakes ? `${count(dueMistakes, "mistake")} to review` : data.mistakes.length ? "Reviews complete" : "Save a missed question to review later"}</span>
         <ArrowRight className="size-4 text-primary" />
       </button>
     ),
@@ -242,10 +248,7 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
           <Button className={link} variant="ghost" size="icon-sm" aria-label="View progress" onClick={() => onNavigate("progress")}><ArrowRight /></Button>
         </header>
         <div className="px-4 pb-5 sm:px-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <strong className="text-2xl font-semibold tracking-tight">{hours(weekMinutes)}</strong>
-            {!!totalStreak && <span className="flex items-center gap-1.5 text-xs font-medium"><Flame className="size-4 fill-orange-200 text-orange-700 dark:fill-orange-900 dark:text-orange-300" />{totalStreak} active {totalStreak === 1 ? "day" : "days in a row"}</span>}
-          </div>
+          <strong className="text-2xl font-semibold tracking-tight">{hours(weekMinutes)}</strong>
           <ol className="mt-4 flex h-28 items-end gap-1 sm:gap-2">
             {days.map((day, index) => {
               const target = targetFor(day.date)
@@ -324,7 +327,10 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
             <span className="text-sm text-muted-foreground sm:text-lg">{todayTarget ? `/ ${hours(todayTarget)}` : "studied"}</span>
           </div>
           {todayTarget ? <Meter value={todayMinutes} max={todayTarget} className="mt-3 h-2 w-[40cqw] max-w-96 bg-primary/15 sm:w-[34cqw]" /> : null}
-          <p className="mt-2 text-xs font-medium text-muted-foreground sm:text-sm">{todayTarget ? remaining > 0 ? `${hours(remaining)} to go` : "Goal reached" : "Rest day"}</p>
+          <p className="mt-2 flex flex-wrap items-center gap-x-3 text-xs font-medium text-muted-foreground sm:text-sm">
+            {todayTarget ? remaining > 0 ? `${hours(remaining)} to go` : "Goal reached" : "Rest day"}
+            {!!totalStreak && <span title={studyDays.length ? "Study days in a row. Rest days don’t break it." : undefined} className="flex items-center gap-1 text-foreground"><Flame aria-hidden className="size-4 fill-orange-200 text-orange-700 dark:fill-orange-900 dark:text-orange-300" />{totalStreak}-day streak</span>}
+          </p>
         </div>
       </section>
       {(items.length > 0 || taskCount > 0 || dueMistakes > 0 || todayMinutes > 0 || next) && <AIOverview area="today" fingerprint={`${dueMistakes}:${taskCount}:${board.done.length}:${items.length}:${next?.id ?? ""}`} />}

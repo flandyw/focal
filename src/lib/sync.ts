@@ -7,6 +7,7 @@ import { routePath } from "./routes"
 import type { AppData } from "./exam-data"
 import { passwordRecoveryRequested, requiresSignIn, supabase } from "./supabase"
 import { onAnnounce } from "./outbox"
+import { copyGuestSessions } from "./study-session-sync"
 import { appSyncHealth, diffAppData, pushAppChanges, syncAppData } from "./app-sync"
 
 // Remount the whole document when the identity changes, including portals, form
@@ -240,7 +241,10 @@ export function useSupabaseSync(data: AppData, setData: Dispatch<SetStateAction<
         if (error) throw error
         // Use the new account id, never an email address or a previous owner's backup.
         if (bringGuest && created.user && (created.session || created.user.identities?.length)) {
-          try { copyGuestData(data, created.user.id) }
+          try {
+            await copyGuestSessions(created.user.id)
+            copyGuestData(data, created.user.id)
+          }
           catch {
             if (!created.session) throw new Error("Account created. Your guest work could not be copied. Export it here before signing in.")
             // Never strand a signed-in account on the guest document if storage is full.

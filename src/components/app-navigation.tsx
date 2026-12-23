@@ -218,13 +218,23 @@ export function AppSidebar({
   const pinned = appearance.pinnedLinks.includes(view)
   const pinLabel = `${pinned ? "Unpin" : "Pin"} ${NAVIGATION_GROUPS.flatMap((group) => group.items).find((item) => item.id === view)?.label} ${pinned ? "from" : "to"} sidebar`
   const navigation = useRef<HTMLDivElement>(null)
+  const [toolsFit, setToolsFit] = useState(false)
   useEffect(() => {
     const content = navigation.current
     if (!content || isMobile) return
-    const observer = new ResizeObserver(() => content.querySelector<HTMLElement>('[data-active="true"], [aria-current="page"]')?.scrollIntoView({ block: "nearest" }))
+    const observer = new ResizeObserver(() => {
+      // Tools is the last group, so its top edge is the same expanded or collapsed. The extra row covers its label.
+      const tools = content.querySelector<HTMLElement>("[data-tools]")
+      if (tools) {
+        const top = tools.getBoundingClientRect().top - content.getBoundingClientRect().top + content.scrollTop
+        const row = tools.querySelector("button")!.offsetHeight
+        setToolsFit(top + (Number(tools.dataset.tools) + 1) * row + parseFloat(getComputedStyle(content).paddingBottom) <= content.clientHeight)
+      }
+      content.querySelector<HTMLElement>('[data-active="true"], [aria-current="page"]')?.scrollIntoView({ block: "nearest" })
+    })
     observer.observe(content)
     return () => observer.disconnect()
-  }, [isMobile, view, appearance])
+  }, [isMobile, view, appearance, toolsFit])
   const accountLabel = user?.email || (IS_PREVIEW ? "Sample" : "Guest")
   const accountStatus = syncStatus === "sign-in-required" ? "Sign in again" : syncStatus === "restoring" ? "Restoring account…"
     : syncStatus === "reconnecting" ? "Reconnecting…" : syncStatus === "error" ? "Sync failed" : syncStatus === "syncing" ? "Syncing…"
@@ -289,9 +299,9 @@ export function AppSidebar({
         {(isMobile ? NAVIGATION_GROUPS : sidebarGroups(appearance)).map((group) => {
           const items = group.items.filter((item) => isMobile ? !appearance.phoneTabs.some((id) => id === item.id) : !appearance.hiddenLinks.includes(item.id))
           if (!items.length) return null
-          if (!isMobile && group.label === "Tools") {
+          if (!isMobile && !toolsFit && group.label === "Tools") {
             const active = items.find((item) => item.id === view)
-            return <SidebarMenu key={group.label}><SidebarMenuItem>
+            return <SidebarMenu key={group.label} data-tools={items.length}><SidebarMenuItem>
               <DropdownMenu>
                 <DropdownMenuTrigger render={<SidebarMenuButton className="h-9 gap-2.5 px-3" tooltip="Tools" isActive={!!active} aria-label={active ? `Tools, current page: ${active.label}` : "Tools"} />}>
                   <LayoutGrid aria-hidden /><span className="flex-1 truncate">Tools</span><ChevronDown className="size-3.5! group-data-[collapsible=icon]:hidden" aria-hidden />
@@ -305,7 +315,7 @@ export function AppSidebar({
               </DropdownMenu>
             </SidebarMenuItem></SidebarMenu>
           }
-          return <SidebarGroup className="p-0" key={group.label}>
+          return <SidebarGroup className="p-0" key={group.label} data-tools={group.label === "Tools" ? items.length : undefined}>
           {isMobile || (appearance.sidebarLabels && group.label !== "Workspace") ? <SidebarGroupLabel className="mb-2 h-5 px-3 text-xs font-medium text-muted-foreground group-data-[collapsible=icon]:hidden">{group.label}</SidebarGroupLabel> : null}
           <SidebarGroupContent>
             <SidebarMenu>

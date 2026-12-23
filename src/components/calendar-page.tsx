@@ -5,6 +5,7 @@ import { Archive, ArrowDown, ArrowUp, CalendarDays, CalendarPlus, CalendarSearch
 import { toast } from "sonner"
 import { useTickingNow } from "../hooks/use-ticking-now"
 
+import { PageHeader } from "./page-header"
 import { Badge } from "./ui/badge"
 import { Button } from "./ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu"
@@ -389,17 +390,18 @@ export function CalendarPage({
 
   return (
     <WorkspacePage className={cn("gap-5 lg:gap-6", customLayout && "calendar-custom")}>
-      <header data-slot="page-header" className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="min-w-0">
-          <p className="text-[0.6875rem] font-medium text-muted-foreground compact:hidden">Calendar</p>
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <h1 className="focal-page-title" aria-live="polite">{periodLabel}</h1>
+      <PageHeader title={periodLabel} keepTitle
+        description={<span className="tabular-nums max-sm:sr-only">
+            {summary.minutes ? `${formatMinutes(summary.minutes)} of study logged or planned across ${summary.studyDays} day${summary.studyDays === 1 ? "" : "s"}` : `No study in this ${period}`}
+            {summary.assessments ? ` · ${summary.assessments} assessment${summary.assessments === 1 ? "" : "s"}` : ""}
+        </span>}
+        controls={<>
             <div className="flex items-center gap-0.5">
               <Button aria-label={`Previous ${period}`} title={`Previous ${period}`} onClick={() => navigatePeriod(-1)} size="icon-sm" variant="ghost"><ChevronLeft /></Button>
               <Button aria-label={`Next ${period}`} title={`Next ${period}`} onClick={() => navigatePeriod(1)} size="icon-sm" variant="ghost"><ChevronRight /></Button>
-              <Button className="ml-1" disabled={selected === localDate(now)} onClick={() => selectDay(today())} size="sm" variant="outline" aria-label="Today" title="Back to today"><RotateCcw /><span className="hidden sm:inline">Today</span></Button>
+              <Button className="ml-1" disabled={selected === localDate(now)} onClick={() => selectDay(today())} variant="outline" aria-label="Today" title="Back to today"><RotateCcw /><span className="hidden sm:inline">Today</span></Button>
               <Popover open={dateJumpOpen} onOpenChange={setDateJumpOpen}>
-                <PopoverTrigger render={<Button size="sm" variant="outline" className="ml-1" />} aria-label="Jump to date" title="Jump to date">
+                <PopoverTrigger render={<Button variant="outline" className="ml-1" />} aria-label="Jump to date" title="Jump to date">
                   <CalendarSearch /><span className="hidden sm:inline">Jump to date</span>
                 </PopoverTrigger>
                 <PopoverContent align="start">
@@ -420,32 +422,25 @@ export function CalendarPage({
                 </PopoverContent>
               </Popover>
             </div>
-            <ToggleGroup size="sm" variant="outline" spacing={0} aria-label="Calendar view" className="[&>button[aria-pressed=true]]:bg-primary [&>button[aria-pressed=true]]:text-primary-foreground" value={[period]} onValueChange={([value]) => { if (value) setWeekView(value === "week") }}>
+            <ToggleGroup variant="outline" spacing={0} aria-label="Calendar view" className="[&>button[aria-pressed=true]]:bg-primary [&>button[aria-pressed=true]]:text-primary-foreground" value={[period]} onValueChange={([value]) => { if (value) setWeekView(value === "week") }}>
               <ToggleGroupItem value="month">Month</ToggleGroupItem>
               <ToggleGroupItem value="week">Week</ToggleGroupItem>
             </ToggleGroup>
-          </div>
-          <p className="mt-2 text-sm text-muted-foreground tabular-nums max-sm:sr-only">
-            {summary.minutes ? `${formatMinutes(summary.minutes)} of study logged or planned across ${summary.studyDays} day${summary.studyDays === 1 ? "" : "s"}` : `No study in this ${period}`}
-            {summary.assessments ? ` · ${summary.assessments} assessment${summary.assessments === 1 ? "" : "s"}` : ""}
-          </p>
-        </div>
-        <div data-tour="page-actions" className="flex flex-wrap gap-2 [&>button]:max-sm:h-11 [&>button:not([aria-label])]:max-sm:flex-1">
-          {arranging ? <Button onClick={() => setTool(null)}><Check />Done arranging</Button> :
-            <Button variant="outline" aria-label="Arrange calendar layout" title="Arrange calendar layout" className="max-sm:size-11 max-sm:px-0" onClick={() => setTool("calendarLayout")}><LayoutGrid /><span className="max-sm:sr-only">Arrange</span></Button>}
-          <Button onClick={onAutoPlan} title="Schedule prep before upcoming assessments and revision for red, amber and re-check items across your study days and free periods" variant="outline" aria-label="Auto-plan"><CalendarPlus />Auto-plan</Button>
-          <Button data-tour="event" onClick={() => setEventDialog({ event: null, key: Date.now() })}><Plus />Add event</Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger render={<Button aria-label="More calendar actions" title="More calendar actions" size="icon" variant="outline" className="max-sm:w-11" />}><MoreHorizontal /></DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuItem onClick={() => editHoliday(null)}><Sun />Add holiday</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setTool("importEvents")} title="Import from a calendar (.ics) file or chatbot reply"><ClipboardPaste />Import events</DropdownMenuItem>
-              <DropdownMenuItem onClick={onExport} title="Download upcoming tasks, study, SACs, events, tracked exams and school holidays as an .ics file for your phone or school calendar"><Download />Export as .ics</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-        <CalendarChatbotImportDialog open={tool === "importEvents"} subjects={subjects} onOpenChange={(open) => setTool(open ? "importEvents" : null)} onImport={importDrafts} />
-      </header>
+        </>}>
+        {arranging ? <Button onClick={() => setTool(null)}><Check />Done arranging</Button> :
+          <Button variant="outline" aria-label="Arrange calendar layout" title="Arrange calendar layout" className="max-sm:flex-none!" onClick={() => setTool("calendarLayout")}><LayoutGrid /><span className="max-sm:sr-only">Arrange</span></Button>}
+        <Button onClick={onAutoPlan} title="Schedule prep before upcoming assessments and revision for red, amber and re-check items across your study days and free periods" variant="outline" aria-label="Auto-plan"><CalendarPlus />Auto-plan</Button>
+        <Button data-tour="event" onClick={() => setEventDialog({ event: null, key: Date.now() })}><Plus />Add event</Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button aria-label="More calendar actions" title="More calendar actions" size="icon" variant="outline" />}><MoreHorizontal /></DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuItem onClick={() => editHoliday(null)}><Sun />Add holiday</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setTool("importEvents")} title="Import from a calendar (.ics) file or chatbot reply"><ClipboardPaste />Import events</DropdownMenuItem>
+            <DropdownMenuItem onClick={onExport} title="Download upcoming tasks, study, SACs, events, tracked exams and school holidays as an .ics file for your phone or school calendar"><Download />Export as .ics</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </PageHeader>
+      <CalendarChatbotImportDialog open={tool === "importEvents"} subjects={subjects} onOpenChange={(open) => setTool(open ? "importEvents" : null)} onImport={importDrafts} />
 
       {eventDialog ? (
         <EventDialog
@@ -495,7 +490,7 @@ export function CalendarPage({
           {holidays.length ? (
             <div className="flex flex-wrap gap-x-3 border-b bg-chart-4/10 px-1 py-0.5">
               {holidays.map((holiday, index) => (
-                <Button key={index} variant="ghost" size="sm" className="h-auto min-h-8 max-w-full flex-wrap justify-start gap-x-2 gap-y-0 px-2 py-1 text-xs"
+                <Button key={index} variant="ghost" size="sm" className="h-auto min-h-9 max-w-full flex-wrap justify-start gap-x-2 gap-y-0 px-2 py-1 text-xs"
                   title={`Edit ${holiday.name}`} onClick={() => editHoliday(holiday)}>
                   <Sun aria-hidden className="text-chart-4" />
                   <span className="min-w-0 truncate">{holiday.name}</span>
@@ -808,8 +803,8 @@ function CalendarModules({ modules, arranging, weekView }: { modules: Record<Cal
         {arranging ? (
           <div className="absolute -top-3.5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-0.5 rounded-md border bg-popover py-0.5 pr-0.5 pl-2 text-xs font-medium whitespace-nowrap shadow-sm">
             {label}
-            <Button aria-label={`Move ${label} earlier`} disabled={index === 0} onClick={() => move(id, -1)} size="icon-xs" variant="ghost"><ArrowUp /></Button>
-            <Button aria-label={`Move ${label} later`} disabled={index === order.length - 1} onClick={() => move(id, 1)} size="icon-xs" variant="ghost"><ArrowDown /></Button>
+            <Button aria-label={`Move ${label} earlier`} disabled={index === 0} onClick={() => move(id, -1)} size="icon-sm" variant="ghost"><ArrowUp /></Button>
+            <Button aria-label={`Move ${label} later`} disabled={index === order.length - 1} onClick={() => move(id, 1)} size="icon-sm" variant="ghost"><ArrowDown /></Button>
           </div>
         ) : null}
         {modules[id]}

@@ -7,6 +7,7 @@ import { formatTimer, loadFocusSession } from "../lib/study-timer"
 import { useTickingNow } from "../hooks/use-ticking-now"
 import { parseISO } from "date-fns"
 import { ArrowRight, CalendarDays, Check, ChevronRight, FileText, Flame, Layers, ListChecks, Pencil, Play, Plus, Sun, Target } from "lucide-react"
+import { PageHeader } from "./page-header"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./ui/dialog"
 import { StudyLandscape } from "./study-landscape"
 import { subjectColor } from "../lib/studySubjects"
@@ -201,8 +202,8 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
                   <p className="mt-0.5 text-xs wrap-anywhere text-muted-foreground">{"startTime" in item ? [item.startTime, item.detail].filter(Boolean).join(" · ") : item.detail}</p>
                 </div>
                 <span className="shrink-0 text-xs text-muted-foreground tabular-nums sm:text-sm">{item.minutes ? hours(item.minutes) : ""}</span>
-                {start ? <Button variant="secondary" size="icon-sm" className="size-9 rounded-md bg-transparent text-muted-foreground hover:bg-accent hover:text-primary" title={action} aria-label={`${action} ${item.title}`} onClick={start}><Play className="size-3.5 fill-current" /></Button>
-                  : <Button variant="ghost" size="icon-sm" className="size-8" aria-label={`Open ${item.title}`} onClick={() => item.kind === "sac" ? onOpenSac(item.id) : item.kind === "logged-exam" ? onOpenAttempt(item.id) : item.kind === "event" ? onOpenEvent(item.id) : onNavigate("calendar")}><ChevronRight /></Button>}
+                {start ? <Button variant="secondary" size="icon-sm" className="bg-transparent text-muted-foreground hover:bg-accent hover:text-primary" title={action} aria-label={`${action} ${item.title}`} onClick={start}><Play className="size-3.5 fill-current" /></Button>
+                  : <Button variant="ghost" size="icon-sm" aria-label={`Open ${item.title}`} onClick={() => item.kind === "sac" ? onOpenSac(item.id) : item.kind === "logged-exam" ? onOpenAttempt(item.id) : item.kind === "event" ? onOpenEvent(item.id) : onNavigate("calendar")}><ChevronRight /></Button>}
               </li>
             )
           })}</ul>
@@ -292,30 +293,24 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
   }
   const renderPanel = (id: keyof typeof panels) => <Fragment key={id}>{panels[id]}</Fragment>
   return (
-    <div className="@container flex flex-col gap-5 sm:gap-6">
-      <header className="flex flex-wrap items-center justify-between gap-3 max-sm:grid max-sm:grid-cols-[1fr_auto] max-sm:gap-y-1.5">
-        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-4 gap-y-0.5 max-sm:contents">
-          <h1 className="focal-page-title">Today</h1>
-          <div className="flex min-w-0 items-center gap-2 max-sm:order-last max-sm:col-span-2 sm:contents">
-          <time dateTime={today} className="shrink-0 text-sm text-muted-foreground sm:text-base">
+    <div className="@container flex flex-col gap-5 lg:gap-6">
+      <PageHeader title="Today" keepTitle description={<div className="flex min-w-0 items-center gap-2">
+          <time dateTime={today} className="shrink-0">
             <span className="hidden @sm:inline">{currentTime.toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long" })}</span>
             <span className="@sm:hidden">{currentTime.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" })}</span>
           </time>
           {holiday ? (
-            <Button variant="ghost" size="sm" className="max-w-full min-w-0 bg-chart-4/10 max-sm:-my-2.5 max-sm:bg-transparent max-sm:px-1 sm:self-center" onClick={() => onNavigate("calendar")} title={holiday}>
+            <Button variant="ghost" size="sm" className="-my-2.5 max-w-full min-w-0 px-1" onClick={() => onNavigate("calendar")} title={holiday}>
               <Sun aria-hidden className="text-chart-4" />
               <span className="truncate">{holiday}</span>
             </Button>
           ) : null}
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
+        </div>}>
         <ArrangePanels group="today" />
-        <Button onClick={() => localTimer ? onNavigate("focus") : focusSession ? onStartFocus(undefined, focusSession.title, focusSession.id) : onStartFocus(undefined, "")} title={focusSession?.title} className="gap-2 max-sm:px-3">
+        <Button onClick={() => localTimer ? onNavigate("focus") : focusSession ? onStartFocus(undefined, focusSession.title, focusSession.id) : onStartFocus(undefined, "")} title={focusSession?.title}>
           <Play aria-hidden className="size-3.5 fill-current" />{localTimer ? <OpenClock /> : focusSession ? isRunning(focusSession) ? <OpenClock session={focusSession} /> : "Resume study" : "Start studying"}
         </Button>
-        </div>
-      </header>
+      </PageHeader>
 
       <section aria-label="Study time today" className="relative isolate overflow-hidden rounded-xl bg-primary/[0.075] px-5 py-4 sm:px-6 sm:py-5">
         <StudyLandscape />

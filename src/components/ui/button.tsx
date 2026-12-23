@@ -21,16 +21,16 @@ const buttonVariants = cva(
       },
       size: {
         default:
-          "h-10 gap-2 px-3",
+          "h-9 gap-2 px-3",
+        // Every size is one height; `xs` is only for controls nested inside a field or line of text.
         xs: "h-6 gap-1 rounded-[min(var(--radius-md),6px)] px-2 text-xs [&_svg:not([class*='size-'])]:size-3",
-        sm: "h-8 gap-1.5 rounded-[min(var(--radius-md),8px)] px-2.5 text-[0.8125rem] [&_svg:not([class*='size-'])]:size-3.5",
-        lg: "h-11 gap-2 px-4",
-        icon: "size-10",
+        sm: "h-9 gap-1.5 px-2.5 text-[0.8125rem] [&_svg:not([class*='size-'])]:size-3.5",
+        lg: "h-9 gap-2 px-4",
+        icon: "size-9",
         "icon-xs":
           "size-6 rounded-[min(var(--radius-md),6px)] [&_svg:not([class*='size-'])]:size-3",
         "icon-sm":
-          "size-8 rounded-[min(var(--radius-md),8px)] [&_svg:not([class*='size-'])]:size-3.5",
-        "icon-lg": "size-11",
+          "size-9 [&_svg:not([class*='size-'])]:size-3.5",
       },
     },
     defaultVariants: {

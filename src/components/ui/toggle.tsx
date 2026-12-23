@@ -13,9 +13,9 @@ const toggleVariants = cva(
         outline: "border border-input bg-transparent hover:bg-muted",
       },
       size: {
-        default: "h-10 min-w-10 px-3",
-        sm: "h-8 min-w-8 gap-1.5 rounded-[min(var(--radius-md),8px)] px-2.5 text-[0.8125rem] [&_svg:not([class*='size-'])]:size-3.5",
-        lg: "h-11 min-w-11 px-4",
+        default: "h-9 min-w-9 px-3",
+        sm: "h-9 min-w-9 gap-1.5 px-2.5 text-[0.8125rem] [&_svg:not([class*='size-'])]:size-3.5",
+        lg: "h-9 min-w-9 px-4",
       },
     },
     defaultVariants: {

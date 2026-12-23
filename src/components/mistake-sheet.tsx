@@ -83,8 +83,8 @@ function MarkdownField({ id, label, hint, value, rows, placeholder, onChange, re
       <div className="flex items-center justify-between gap-2">
         <FieldLabel htmlFor={id}>{label}</FieldLabel>
         <div className="flex rounded-md bg-muted p-0.5" role="group" aria-label={`${label} mode`}>
-          <Button type="button" size="xs" variant={preview ? "ghost" : "secondary"} aria-pressed={!preview} onClick={() => setPreview(false)}>Write</Button>
-          <Button type="button" size="xs" variant={preview ? "secondary" : "ghost"} aria-pressed={preview} onClick={() => setPreview(true)}>Preview</Button>
+          <Button type="button" size="sm" variant={preview ? "ghost" : "secondary"} aria-pressed={!preview} onClick={() => setPreview(false)}>Write</Button>
+          <Button type="button" size="sm" variant={preview ? "secondary" : "ghost"} aria-pressed={preview} onClick={() => setPreview(true)}>Preview</Button>
         </div>
       </div>
       {preview ? (
@@ -514,7 +514,7 @@ export function MistakeSheet({
                     </Button>
                   </div>
                   <FieldDescription>{importMode === "batch" ? "Optionally choose a shared exam, then add 2–10 images. Each image becomes a separate mistake in the same order; each can be up to 3 MB and the batch up to 15 MB." : "Optionally choose an exam, then upload one or more related images totalling up to 3 MB. Matching VCAA attempts also include the official exam PDF for context."}</FieldDescription>
-                  {images.map((file, index) => <div key={index} className="flex items-center justify-between gap-2 text-sm"><span className="truncate">{index + 1}. {file.name}</span><Button type="button" size="icon-xs" variant="ghost" disabled={saving || analysing || batchDrafts.length > 0} aria-label={"Remove AI image " + (index + 1)} onClick={() => setImages((files) => files.filter((_, i) => i !== index))}><X /></Button></div>)}
+                  {images.map((file, index) => <div key={index} className="flex items-center justify-between gap-2 text-sm"><span className="truncate">{index + 1}. {file.name}</span><Button type="button" size="icon-sm" variant="ghost" disabled={saving || analysing || batchDrafts.length > 0} aria-label={"Remove AI image " + (index + 1)} onClick={() => setImages((files) => files.filter((_, i) => i !== index))}><X /></Button></div>)}
                   {images.length ? (
                     <Label className="items-start rounded-lg border p-3 text-sm leading-normal">
                       <Checkbox className="mt-0.5" checked={saveImages} disabled={!storageUserId} onCheckedChange={(checked) => { setSaveImages(checked); setError(null) }} />
@@ -576,7 +576,7 @@ export function MistakeSheet({
                 {!storageUserId ? <FieldDescription>Sign in to Focal sync in Settings to save question images.</FieldDescription> : null}
                 {importMode === "batch" ? <FieldDescription>Switch to One mistake to attach multiple images to the same question.</FieldDescription> : null}
                 {questionImages.map((file, index) => <div key={index} className="grid gap-2 rounded-xl border p-3">
-                  <div className="flex items-center justify-between gap-2"><span className="truncate text-sm">{index + 1}. {file.name}</span><Button type="button" size="icon-xs" variant="ghost" disabled={saving || analysing} aria-label={"Remove question image " + (index + 1) + ": " + file.name} onClick={() => setQuestionImages((files) => files.filter((_, i) => i !== index))}><X /></Button></div>
+                  <div className="flex items-center justify-between gap-2"><span className="truncate text-sm">{index + 1}. {file.name}</span><Button type="button" size="icon-sm" variant="ghost" disabled={saving || analysing} aria-label={"Remove question image " + (index + 1) + ": " + file.name} onClick={() => setQuestionImages((files) => files.filter((_, i) => i !== index))}><X /></Button></div>
                   <img ref={(node) => {
                     if (!node) return
                     const url = URL.createObjectURL(file)
@@ -591,7 +591,7 @@ export function MistakeSheet({
                       {savedAttachments.map((attachment) => (
                         <div key={attachment.id} className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                           <span className="truncate">{attachment.name}</span>
-                          <Button type="button" size="icon-xs" variant="ghost" aria-label={`Remove ${attachment.name}`} disabled={!storageUserId || saving || analysing} onClick={() => setSavedAttachments((items) => items.filter(({ id }) => id !== attachment.id))}><X /></Button>
+                          <Button type="button" size="icon-sm" variant="ghost" aria-label={`Remove ${attachment.name}`} disabled={!storageUserId || saving || analysing} onClick={() => setSavedAttachments((items) => items.filter(({ id }) => id !== attachment.id))}><X /></Button>
                         </div>
                       ))}
                     </div>

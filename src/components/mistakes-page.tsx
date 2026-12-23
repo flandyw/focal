@@ -941,7 +941,7 @@ export function MistakesPage({ now, tool: requestedTool, setTool, onSaveLearning
               </fieldset>
             </section> : null}
             {activeFilters.length ? <div className="flex min-w-0 flex-wrap items-center gap-2" aria-label="Active filters">
-              {activeFilters.map((filter) => <Button key={filter.key} size="sm" variant="secondary" className="h-auto min-h-7 max-w-full py-1" onClick={() => { filter.clear(); clearSelection() }} aria-label={`Remove filter: ${filter.label}`}><span className="truncate">{filter.label}</span><X className="size-3" /></Button>)}
+              {activeFilters.map((filter) => <Button key={filter.key} size="sm" variant="secondary" className="h-auto min-h-9 max-w-full py-1" onClick={() => { filter.clear(); clearSelection() }} aria-label={`Remove filter: ${filter.label}`}><span className="truncate">{filter.label}</span><X className="size-3" /></Button>)}
               <Button size="sm" variant="ghost" onClick={clearAllFilters}>Clear all</Button>
             </div> : null}
             </>}

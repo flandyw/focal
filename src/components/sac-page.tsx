@@ -258,7 +258,7 @@ export function SacPage({ openTimerRequest = 0, scopedSubject, records, subjects
   }
 
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-5">
+    <div className="grid min-w-0 grid-cols-1 gap-5 lg:gap-6">
       <PageHeader title="Assessments">
         {activeTimer && <Button variant="outline" onClick={() => setTab("timer")}><Clock3 />{activeTimer.pausedAt ? "Timer paused" : "Timer running"}</Button>}
         {!activeTimer && records.length > 0 && tab !== "timer" && <Button variant="outline" onClick={() => startTimer()}><Clock3 />Start timer</Button>}

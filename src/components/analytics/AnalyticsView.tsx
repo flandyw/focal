@@ -355,7 +355,7 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  // First use: nothing has ever been studied or logged. An empty period or subject selection is different and
  // keeps its controls so the selection can be changed.
  const firstUse = !data.hasData && attempts.length === 0
- if (firstUse && completedSubject) return <Panel title="Study history"><p className="text-sm text-muted-foreground">No sessions or practice papers recorded for {subject}.</p></Panel>
+ if (firstUse && completedSubject) return <div className="space-y-5"><PageHeader title="Progress" /><Panel title="Study history"><p className="text-sm text-muted-foreground">No sessions or practice papers recorded for {subject}.</p></Panel></div>
  if (firstUse && coverageSubjects.length === 0) {
  return (
  <div className="h-full">
@@ -464,33 +464,32 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  transition={reduceMotion ? REDUCED_TRANSITION : TRANSITION.view}
  >
  <motion.div
- className="space-y-5"
+ className="space-y-5 lg:space-y-6"
  variants={staggerContainer(0.06, 0.05)}
  initial={reduceMotion ? false :"initial"}
  animate={reduceMotion ? undefined :"animate"}
  >
  {/* Header row */}
- <motion.div variants={staggerItem}>
  <PageHeader title="Progress">
-<div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 max-sm:w-full">
  {!firstUse && <><ArrangePanels group={chartGroup} />
  <SavedView options={{ kind: "progress", subject: subject ?? "all", section: chartGroup, range, picked, selected: selectedSubjects ? [...selectedSubjects] : null }}
    summary={[chartGroup === "results" ? "Exam results" : "Study habits", picked ? formatPeriod(periodDays, periodEnd) : range === 0 ? "All time" : `Rolling ${range} days`, selectedSubjects && [...selectedSubjects].map((id) => id === "_unassigned" ? "Unassigned" : getSubjectById(id)?.name ?? id).join(", ")].filter(Boolean).join(" · ")} />
  </>}
  <Button
  type="button"
- size="sm"
  variant="outline"
  onClick={handleExport}
  disabled={filteredTimeTrends.length === 0}
  >
  <Download /><span className="max-sm:sr-only">Export study CSV</span>
  </Button>
+ </PageHeader>
+ <motion.div variants={staggerItem} className="flex flex-wrap items-center justify-between gap-2">
  {range !== 0 && (
 <div className="flex min-w-0 max-w-full flex-wrap items-center justify-between gap-1 max-sm:w-full">
  <Button type="button" size="icon-sm" variant="outline" onClick={() => pick(stepPicked(range, period && picked, today, -1))} aria-label={`Previous ${stepUnit}`}><ChevronLeft /></Button>
 <span className="min-w-0 px-1 text-center text-xs tabular-nums text-muted-foreground">{formatPeriod(periodDays, periodEnd)}</span>
- <Label className="relative size-7 shrink-0 cursor-pointer justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-within:bg-muted focus-within:text-foreground focus-within:ring-[3px] focus-within:ring-ring/50" title={`Pick a ${unit ?? "period end date"}`}>
+ <Label className="relative size-9 shrink-0 cursor-pointer justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-within:bg-muted focus-within:text-foreground focus-within:ring-[3px] focus-within:ring-ring/50" title={`Pick a ${unit ?? "period end date"}`}>
  <CalendarDays className="size-4" />
  <Input
  type="date"
@@ -502,13 +501,11 @@ const AnalyticsViewInner = memo(function AnalyticsViewInner({
  onChange={(event) => pick(event.target.value ? { day: event.target.value, calendar: true } : null)}
  />
  </Label>
- {period && <Button type="button" size="xs" variant="ghost" onClick={() => setPicked(null)} title={`Back to the rolling ${range} days ending today`}>Today</Button>}
+ {period && <Button type="button" size="sm" variant="ghost" onClick={() => setPicked(null)} title={`Back to the rolling ${range} days ending today`}>Today</Button>}
  <Button type="button" size="icon-sm" variant="outline" disabled={!period || period.current} onClick={() => pick(stepPicked(range, picked, today, 1))} aria-label={`Next ${stepUnit}`}><ChevronRight /></Button>
  </div>
  )}
  <RangeToggle value={range} onChange={(next) => { setRange(next); setPicked(null) }} reduceMotion={reduceMotion} />
- </div>
- </PageHeader>
  </motion.div>
  {/* Subject filter chips */}
  {!subject && allSubjectIds.length > 0 && (
@@ -619,7 +616,7 @@ function RangeToggle({
  : { duration: MOTION_DURATION.fast, ease: MOTION_EASE }
  }
  className={cn(
-"border-b-2 border-transparent px-1 py-2 text-xs font-medium whitespace-nowrap transition-colors",
+"border-b-2 border-transparent min-h-9 px-1 text-xs font-medium whitespace-nowrap transition-colors",
  isActive
  ?"border-primary text-primary"
  :"text-muted-foreground hover:text-foreground",
@@ -770,7 +767,7 @@ function FilterChip({
  : { duration: MOTION_DURATION.fast, ease: MOTION_EASE }
  }
  className={cn(
-"inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-xs border px-2.5 py-1 text-left text-xs font-medium wrap-anywhere transition-colors pointer-fine:min-h-0",
+"inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-xs border px-2.5 py-1 text-left text-xs font-medium wrap-anywhere transition-colors",
  active
  ?"border-primary/45 bg-primary/10 text-primary"
  :"border-border bg-background text-muted-foreground hover:text-foreground",

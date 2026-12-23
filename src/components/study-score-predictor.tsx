@@ -203,7 +203,7 @@ export function StudyScorePredictor({
     : 0
 
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-5 lg:gap-6">
       <PageHeader title="Study score" description="Estimate your raw and scaled scores from practice exams and SACs.">
         {subjects.length > 0 && <div className="min-w-0 sm:w-72"><Field>
                   <FieldLabel className="sr-only" htmlFor="predictor-subject">Subject</FieldLabel>

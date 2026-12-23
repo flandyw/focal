@@ -163,7 +163,7 @@ export function AtarEstimator({
   }
 
   return (
-    <div className="@container/atar grid min-w-0 grid-cols-1 gap-4">
+    <div className="@container/atar grid min-w-0 grid-cols-1 gap-5 lg:gap-6">
       <PageHeader title="ATAR calculator" description="See how your scaled study scores add up to an estimated ATAR.">
         <Select value={String(year)} onValueChange={(value) => setYear(Number(value))}>
           <SelectTrigger className="w-32" aria-label="VTAC report year"><SelectValue>{year} VTAC</SelectValue></SelectTrigger>

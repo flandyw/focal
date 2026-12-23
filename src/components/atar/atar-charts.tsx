@@ -172,7 +172,7 @@ export function StudyBreakdown({ model, blanks, onFill }: { model: AtarModel; bl
             ))}
           </ul>
         ) : <p className="text-sm text-muted-foreground">{mode === "gain" ? "All scored studies are locked or at 50." : "Choose a study to see its scaled score."}</p>}
-        {mode === "scaling" && blanks ? <Button variant="outline" size="sm" className="h-auto py-2 whitespace-normal" onClick={() => onFill(raw)}>Set {blanks} unscored {blanks === 1 ? "study" : "studies"} to {raw}</Button> : null}
+        {mode === "scaling" && blanks ? <Button variant="outline" size="sm" className="h-auto min-h-9 py-1 whitespace-normal" onClick={() => onFill(raw)}>Set {blanks} unscored {blanks === 1 ? "study" : "studies"} to {raw}</Button> : null}
         {mode === "points" && estimate ? (
           <div className="grid gap-1.5 border-t pt-3 text-muted-foreground">
             <p className="flex justify-between">Primary four <span>{primary.toFixed(2)}</span></p>

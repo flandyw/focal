@@ -108,7 +108,7 @@ export function VcaaExplorer({ references, attempts, preferredSubjects, studies 
 
   if (!references.length) {
     return (
-      <div className="grid gap-5">
+      <div className="grid gap-5 lg:gap-6">
         <PageHeader title="Benchmarks" description="Compare a mark with official VCAA grade distributions" />
         <Card><CardContent className="grid justify-items-center gap-3 py-10 text-center text-sm text-muted-foreground"><p>Couldn’t load the VCAA reference data. Check your connection and try reloading.</p><Button variant="outline" onClick={() => window.location.reload()}>Reload</Button></CardContent></Card>
       </div>
@@ -116,7 +116,7 @@ export function VcaaExplorer({ references, attempts, preferredSubjects, studies 
   }
 
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-5 lg:gap-6">
       <PageHeader title="Benchmarks" description="Compare a mark with official VCAA grade distributions">
         {onOpenLibrary ? <Button variant="outline" onClick={() => onOpenLibrary(subject)}>Paper library</Button> : null}
       </PageHeader>

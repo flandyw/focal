@@ -33,7 +33,7 @@ export function SavedView({ options, summary }: { options: ViewOptions; summary:
   const startup = rows.find((item) => item.launch)
 
   return <>
-    <Button type="button" variant="outline" size="sm" title={label} aria-label={label} onClick={() => { setName(""); setBySubject(false); setLaunch(false); setShow(true) }}>
+    <Button type="button" variant="outline" title={label} aria-label={label} onClick={() => { setName(""); setBySubject(false); setLaunch(false); setShow(true) }}>
       <BookmarkPlus /><span className="max-sm:sr-only">{label}</span>
     </Button>
     <Dialog open={show} onOpenChange={setShow}>

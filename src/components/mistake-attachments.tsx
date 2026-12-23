@@ -105,7 +105,7 @@ export function MistakeAttachments({ attachments }: { attachments?: MistakeAttac
   if (!attachments?.length) return null
   if (currentResult?.failed) return (
     <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
-      Saved images could not be loaded.<Button onClick={retry} size="xs" type="button" variant="outline">Retry</Button>
+      Saved images could not be loaded.<Button onClick={retry} size="sm" type="button" variant="outline">Retry</Button>
     </p>
   )
 

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { subjectColor } from "../lib/studySubjects"
-import { ArrowRight, CalendarClock, CalendarRange, ChevronLeft, ChevronRight, ClipboardCheck, ClipboardCopy, ClipboardPaste, Download, Plus, Printer, RotateCcw, Settings2, Trash2, TriangleAlert } from "lucide-react"
+import { ArrowRight, CalendarClock, ChevronLeft, ChevronRight, ClipboardCheck, ClipboardCopy, ClipboardPaste, Download, Plus, Printer, RotateCcw, Settings2, Trash2, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
 import { sameValue } from "../lib/app-rows"
 import { useTickingNow } from "../hooks/use-ticking-now"
 
+import { PageHeader } from "./page-header"
 import { Badge } from "./ui/badge"
 import { Button } from "./ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card"
@@ -184,30 +185,21 @@ export function ClassTimetablePage({ config, subjects, activeSubject, onChange }
 
   return (
     <WorkspacePage className="gap-5 lg:gap-6">
-      {/* Same header as the calendar: where you are in the cycle, how to move, what you can add. */}
-      <header data-slot="page-header" className="flex flex-col gap-3 border-b border-border pb-4 lg:flex-row lg:items-end lg:justify-between">
-        <div className="flex min-w-0 items-center gap-3">
-          <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary compact:hidden"><CalendarRange className="size-5" strokeWidth={1.5} /></span>
-          <div className="min-w-0">
-          <p className="text-[0.6875rem] font-medium text-muted-foreground compact:hidden">{config ? "Class timetable" : ""}</p>
-          <div className="mt-1 flex flex-wrap items-center gap-3">
-            <h1 className="focal-page-title" aria-live="polite">{!config ? "Class timetable" : days.length > 1 ? `Days ${firstDay}–${days.at(-1)}` : `Day ${firstDay}`}</h1>
-            {config ? (
-              <div className="flex items-center gap-0.5">
-                <Button aria-label="Previous day" disabled={day === 1} onClick={() => step(-1)} size="icon-sm" variant="ghost"><ChevronLeft /></Button>
-                <Button disabled={!today || day === today} onClick={() => today && setSelectedDay(today)} variant="outline" size="sm"><RotateCcw />Today</Button>
-                <Button aria-label="Next day" disabled={day === cycleLength} onClick={() => step(1)} size="icon-sm" variant="ghost"><ChevronRight /></Button>
-              </div>
-            ) : null}
+      <PageHeader
+        title={!config ? "Class timetable" : days.length > 1 ? `Days ${firstDay}–${days.at(-1)}` : `Day ${firstDay}`}
+        keepTitle={!!config}
+        description={config
+          ? `${cycleLength}-day cycle · ${totalPeriods} ${totalPeriods === 1 ? "period" : "periods"} · ${config.weekendTimetables ? "weekends included" : "weekdays only"} · ${today ? `today is Day ${today}` : "no school today"}`
+          : "Classes and breaks"}
+        controls={config ? (
+          <div className="flex items-center gap-0.5">
+            <Button aria-label="Previous day" disabled={day === 1} onClick={() => step(-1)} size="icon-sm" variant="ghost"><ChevronLeft /></Button>
+            <Button aria-label="Next day" disabled={day === cycleLength} onClick={() => step(1)} size="icon-sm" variant="ghost"><ChevronRight /></Button>
+            <Button className="ml-1" disabled={!today || day === today} onClick={() => today && setSelectedDay(today)} variant="outline"><RotateCcw />Today</Button>
           </div>
-          <p className="mt-2 text-sm text-muted-foreground tabular-nums">
-            {config
-              ? `${cycleLength}-day cycle · ${totalPeriods} ${totalPeriods === 1 ? "period" : "periods"} · ${config.weekendTimetables ? "weekends included" : "weekdays only"} · ${today ? `today is Day ${today}` : "no school today"}`
-              : "Classes and breaks"}
-          </p>
-          </div>
-        </div>
-        {config && <div data-tour="page-actions" className="flex flex-wrap gap-2">
+        ) : null}
+      >
+        {config && <>
           <Button onClick={addPeriod}><Plus />Add period</Button>
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button variant="outline" />}><Settings2 />Timetable options</DropdownMenuTrigger>
@@ -219,8 +211,8 @@ export function ClassTimetablePage({ config, subjects, activeSubject, onChange }
               <DropdownMenuItem disabled={!totalPeriods} onClick={() => setExportOpen(true)}><Download />Export .ics</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-        </div>}
-      </header>
+        </>}
+      </PageHeader>
 
       {!config ? (
         <section className="grid min-w-0 gap-5 rounded-xl border bg-card p-5 sm:p-8 xl:grid-cols-[2fr_3fr] xl:items-center">

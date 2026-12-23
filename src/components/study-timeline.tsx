@@ -746,14 +746,14 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
             <Button aria-label="Previous day" onClick={() => onDateChange(shiftDate(date, -1))} size="icon-sm" variant="ghost"><ChevronLeft /></Button>
             <Button aria-label="Next day" onClick={() => onDateChange(shiftDate(date, 1))} size="icon-sm" variant="ghost"><ChevronRight /></Button>
           </div>
-          {!isToday ? <Button onClick={() => onDateChange(localDate(new Date()))} size="xs" variant="outline">Today</Button> : null}
+          {!isToday ? <Button onClick={() => onDateChange(localDate(new Date()))} size="sm" variant="outline">Today</Button> : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div role="group" aria-label="Find or log time on the timeline" className="flex items-center rounded-md border bg-card p-0.5 shadow-xs">
-            <Button size="sm" variant="ghost" className="gap-2 font-normal text-muted-foreground sm:h-7" aria-haspopup="dialog" aria-expanded={searchOpen} onClick={() => setSearchOpen(true)} disabled={busy || !!adjust}>
+            <Button size="sm" variant="ghost" className="gap-2 font-normal text-muted-foreground" aria-haspopup="dialog" aria-expanded={searchOpen} onClick={() => setSearchOpen(true)} disabled={busy || !!adjust}>
               <Search />Find or log time
             </Button>
-            <Button size="icon-sm" variant="ghost" className="bg-primary/10 text-primary hover:bg-primary/20 hover:text-primary sm:size-7" title={addLabel} aria-label={addLabel} onClick={() => addStudy("")} disabled={busy || !!adjust}><Plus /></Button>
+            <Button size="icon-sm" variant="ghost" className="bg-primary/10 text-primary hover:bg-primary/20 hover:text-primary" title={addLabel} aria-label={addLabel} onClick={() => addStudy("")} disabled={busy || !!adjust}><Plus /></Button>
           </div>
           {isToday && !timerVisible && <Button onClick={() => onStartFocus(undefined, "")} size="sm"><Timer />Start timer</Button>}
         </div>
@@ -823,17 +823,17 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <div aria-label="Tool" className="flex items-center gap-0.5 rounded-md border p-0.5" role="group">
-            <Button aria-pressed={!razor && !selecting} disabled={busy || adjust !== null} onClick={() => selectionMode(false)} size="icon-xs" title="Select (V)" variant={razor || selecting ? "ghost" : "secondary"}><MousePointer2 /><span className="sr-only">Select tool</span></Button>
-            <Button aria-pressed={razor} disabled={busy || adjust !== null} onClick={() => { selectionMode(false); setRazor(true) }} size="xs" title="Split a study block (C)" variant={razor ? "secondary" : "ghost"}><Scissors />Split</Button>
-            <Button aria-pressed={selecting} disabled={busy || adjust !== null} onClick={() => selectionMode(!selecting)} size="xs" title="Select sessions to merge" variant={selecting ? "secondary" : "ghost"}><CheckCheck />Merge</Button>
+            <Button aria-pressed={!razor && !selecting} disabled={busy || adjust !== null} onClick={() => selectionMode(false)} size="icon-sm" title="Select (V)" variant={razor || selecting ? "ghost" : "secondary"}><MousePointer2 /><span className="sr-only">Select tool</span></Button>
+            <Button aria-pressed={razor} disabled={busy || adjust !== null} onClick={() => { selectionMode(false); setRazor(true) }} size="sm" title="Split a study block (C)" variant={razor ? "secondary" : "ghost"}><Scissors />Split</Button>
+            <Button aria-pressed={selecting} disabled={busy || adjust !== null} onClick={() => selectionMode(!selecting)} size="sm" title="Select sessions to merge" variant={selecting ? "secondary" : "ghost"}><CheckCheck />Merge</Button>
           </div>
           <div aria-label="Zoom" className="flex items-center gap-0.5 rounded-md border p-0.5" role="group">
-            <Button aria-label="Zoom out" disabled={span >= DAY} onClick={() => zoomBy(2)} size="icon-xs" title="Zoom out (Ctrl + scroll)" variant="ghost"><Minus /></Button>
-            <Button aria-label="Zoom in" disabled={span <= MIN_SPAN} onClick={() => zoomBy(0.5)} size="icon-xs" title="Zoom in (Ctrl + scroll)" variant="ghost"><Plus /></Button>
+            <Button aria-label="Zoom out" disabled={span >= DAY} onClick={() => zoomBy(2)} size="icon-sm" title="Zoom out (Ctrl + scroll)" variant="ghost"><Minus /></Button>
+            <Button aria-label="Zoom in" disabled={span <= MIN_SPAN} onClick={() => zoomBy(0.5)} size="icon-sm" title="Zoom in (Ctrl + scroll)" variant="ghost"><Plus /></Button>
             <span aria-hidden className="mx-0.5 h-3.5 w-px bg-border" />
-            <Button disabled={view === null} onClick={() => setView(null)} size="xs" title="Fit the day's study (0)" variant="ghost">Fit</Button>
-            <Button disabled={span >= DAY} onClick={() => setView({ start: 0, end: DAY })} size="xs" title="Show all 24 hours" variant="ghost">24h</Button>
-            {isToday ? <Button onClick={() => setView(clampWindow({ start: now - span / 2, end: now + span / 2 }))} size="xs" title="Centre on the current time" variant="ghost"><Crosshair />Now</Button> : null}
+            <Button disabled={view === null} onClick={() => setView(null)} size="sm" title="Fit the day's study (0)" variant="ghost">Fit</Button>
+            <Button disabled={span >= DAY} onClick={() => setView({ start: 0, end: DAY })} size="sm" title="Show all 24 hours" variant="ghost">24h</Button>
+            {isToday ? <Button onClick={() => setView(clampWindow({ start: now - span / 2, end: now + span / 2 }))} size="sm" title="Centre on the current time" variant="ghost"><Crosshair />Now</Button> : null}
           </div>
         </div>
       </div>
@@ -1050,44 +1050,44 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
                   {[picked.subject, `${clock(picked.start)}–${clock(picked.end)}`, duration(picked.end - picked.start), blockLabel(picked)].filter(Boolean).join(" · ")}
                 </p>
               </div>
-              <Button aria-label="Close details" onClick={() => setSelected(null)} size="icon-xs" variant="ghost"><X /></Button>
+              <Button aria-label="Close details" onClick={() => setSelected(null)} size="icon-sm" variant="ghost"><X /></Button>
             </div>
             {siblings.length > 1 ? (
               <div aria-label="Intervals" className="flex flex-wrap items-center gap-1 pl-4.5" role="group">
                 {siblings.map((item, index) => (
-                  <Button aria-pressed={item.key === picked.key} className="tabular-nums" key={item.key} onClick={() => setSelected(item.key)} size="xs" variant={item.key === picked.key ? "secondary" : "ghost"}>
+                  <Button aria-pressed={item.key === picked.key} className="tabular-nums" key={item.key} onClick={() => setSelected(item.key)} size="sm" variant={item.key === picked.key ? "secondary" : "ghost"}>
                     {index + 1}. {clock(item.start)}–{clock(item.end)}
                   </Button>
                 ))}
               </div>
             ) : null}
             <div className="flex flex-wrap items-center gap-1 pl-4.5">
-              {picked.session ? <Button onClick={() => onStartFocus(picked.session?.subject_id ?? undefined, picked.title, picked.session?.completed ? undefined : picked.session?.id)} size="xs"><Timer />{isPaused(picked.session) ? "Resume" : isRunning(picked.session) ? "Open timer" : picked.tone === "todo" ? "Start" : "Study again"}</Button> : null}
-              {picked.session && continuableToday(picked.session, nowMs) ? <Button onClick={() => onStartFocus(picked.session?.subject_id ?? undefined, picked.title, picked.session?.id)} size="xs" title="Keep going in this session; its time so far is kept" variant="outline"><Play />Continue</Button> : null}
+              {picked.session ? <Button onClick={() => onStartFocus(picked.session?.subject_id ?? undefined, picked.title, picked.session?.completed ? undefined : picked.session?.id)} size="sm"><Timer />{isPaused(picked.session) ? "Resume" : isRunning(picked.session) ? "Open timer" : picked.tone === "todo" ? "Start" : "Study again"}</Button> : null}
+              {picked.session && continuableToday(picked.session, nowMs) ? <Button onClick={() => onStartFocus(picked.session?.subject_id ?? undefined, picked.title, picked.session?.id)} size="sm" title="Keep going in this session; its time so far is kept" variant="outline"><Play />Continue</Button> : null}
               {picked.session && !timing(picked.session) ? (
-                <Button disabled={!picked.session.completed && picked.end > now} onClick={() => toggleDone(picked.session!)} size="xs" title={!picked.session.completed && picked.end > now ? "It hasn't finished yet" : undefined} variant="outline">
+                <Button disabled={!picked.session.completed && picked.end > now} onClick={() => toggleDone(picked.session!)} size="sm" title={!picked.session.completed && picked.end > now ? "It hasn't finished yet" : undefined} variant="outline">
                   {picked.session.completed ? <><RotateCcw />Not done</> : <><Check />Mark done</>}
                 </Button>
               ) : null}
-              {picked.session && onOpenSession && !timing(picked.session) ? <Button onClick={() => onOpenSession(picked.session!)} size="xs" variant="outline">Edit</Button> : null}
-              {picked.event && onOpenEvent ? <Button onClick={() => onOpenEvent(picked.event!)} size="xs" variant="outline">Edit</Button> : null}
-              {picked.period && onOpenClass ? <Button onClick={onOpenClass} size="xs" variant="outline">Edit timetable</Button> : null}
-              {picked.session && missed(picked) && movable(picked) ? <Button disabled={adjust !== null} onClick={() => restart(picked)} size="xs" variant="outline"><RotateCcw />Move to now</Button> : null}
+              {picked.session && onOpenSession && !timing(picked.session) ? <Button onClick={() => onOpenSession(picked.session!)} size="sm" variant="outline">Edit</Button> : null}
+              {picked.event && onOpenEvent ? <Button onClick={() => onOpenEvent(picked.event!)} size="sm" variant="outline">Edit</Button> : null}
+              {picked.period && onOpenClass ? <Button onClick={onOpenClass} size="sm" variant="outline">Edit timetable</Button> : null}
+              {picked.session && missed(picked) && movable(picked) ? <Button disabled={adjust !== null} onClick={() => restart(picked)} size="sm" variant="outline"><RotateCcw />Move to now</Button> : null}
               {splittable(picked) && picked.end - picked.start >= 2 * SNAP && <form key={picked.key} className="flex flex-wrap items-center gap-1.5" onSubmit={(event) => {
                 event.preventDefault()
                 const cut = new FormData(event.currentTarget).get("cut")
                 if (typeof cut === "string") void split(picked, parseHhmm(cut))
               }}>
                 <Label htmlFor={`split-${picked.key}`} className="text-xs">Split at</Label>
-                <Input id={`split-${picked.key}`} className="h-8 w-auto" type="time" name="cut" min={hhmm(Math.ceil(picked.start + SNAP))} max={hhmm(Math.floor(picked.end - SNAP))} defaultValue={hhmm(splitPoint(picked))} required />
-                <Button type="submit" disabled={busy} size="xs" variant="outline"><Scissors />Split</Button>
+                <Input id={`split-${picked.key}`} className="w-auto" type="time" name="cut" min={hhmm(Math.ceil(picked.start + SNAP))} max={hhmm(Math.floor(picked.end - SNAP))} defaultValue={hhmm(splitPoint(picked))} required />
+                <Button type="submit" disabled={busy} size="sm" variant="outline"><Scissors />Split</Button>
               </form>}
-              {picked.session?.subject_id ? <Button onClick={() => repeatTomorrow(picked)} size="xs" variant="ghost"><CalendarPlus />Repeat tomorrow</Button> : null}
-              <Button onClick={() => zoomTo(picked)} size="xs" variant="ghost"><ZoomIn />Zoom</Button>
+              {picked.session?.subject_id ? <Button onClick={() => repeatTomorrow(picked)} size="sm" variant="ghost"><CalendarPlus />Repeat tomorrow</Button> : null}
+              <Button onClick={() => zoomTo(picked)} size="sm" variant="ghost"><ZoomIn />Zoom</Button>
               {picked.session && picked.tone !== "live" ? (
                 confirmRemove
-                  ? <><Button className="ml-auto" onClick={() => setConfirmRemove(false)} size="xs" variant="ghost">Keep</Button><Button onClick={() => remove(picked.session!)} size="xs" variant="destructive"><Trash2 />Remove for good?</Button></>
-                  : <Button aria-label="Remove" className="ml-auto text-muted-foreground hover:text-destructive" onClick={() => setConfirmRemove(true)} size="xs" variant="ghost"><Trash2 />Remove</Button>
+                  ? <><Button className="ml-auto" onClick={() => setConfirmRemove(false)} size="sm" variant="ghost">Keep</Button><Button onClick={() => remove(picked.session!)} size="sm" variant="destructive"><Trash2 />Remove for good?</Button></>
+                  : <Button aria-label="Remove" className="ml-auto text-muted-foreground hover:text-destructive" onClick={() => setConfirmRemove(true)} size="sm" variant="ghost"><Trash2 />Remove</Button>
               ) : null}
             </div>
             {picked.period ? <p className="pl-4.5 text-xs text-muted-foreground">Changes apply to this period throughout the timetable cycle.</p> : null}
@@ -1114,7 +1114,7 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
                 {options.map((option) => {
                   const color = subjectColor(option.id)
                   return (
-                    <Button aria-checked={subjectId === option.id} key={option.id} onClick={() => setSubjectId(option.id)} role="radio" size="xs" type="button" variant={subjectId === option.id ? "secondary" : "outline"} className={cn(subjectId === option.id && "ring-1 ring-foreground/20")}>
+                    <Button aria-checked={subjectId === option.id} key={option.id} onClick={() => setSubjectId(option.id)} role="radio" size="sm" type="button" variant={subjectId === option.id ? "secondary" : "outline"} className={cn(subjectId === option.id && "ring-1 ring-foreground/20")}>
                       <span aria-hidden className="size-1.5 rounded-full bg-primary" style={color ? { backgroundColor: color } : undefined} />{option.name}
                     </Button>
                   )
@@ -1124,7 +1124,7 @@ export function StudyTimeline({ date, nowMs, onDateChange, sessions, classes, ev
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div aria-label="Length" className="flex flex-wrap items-center gap-1" role="group">
                 {[15, 30, 45, 60, 90].map((minutes) => (
-                  <Button className="tabular-nums" key={minutes} onClick={() => setDraft({ ...draft, end: Math.min(LAST_MINUTE, draft.start + minutes) })} size="xs" type="button" variant={draft.end - draft.start === minutes ? "secondary" : "ghost"}>{duration(minutes)}</Button>
+                  <Button className="tabular-nums" key={minutes} onClick={() => setDraft({ ...draft, end: Math.min(LAST_MINUTE, draft.start + minutes) })} size="sm" type="button" variant={draft.end - draft.start === minutes ? "secondary" : "ghost"}>{duration(minutes)}</Button>
                 ))}
                 {clash.length ? <span className="ml-1 text-xs text-muted-foreground">Overlaps {clash.slice(0, 2).map((block) => block.title).join(", ")}{clash.length > 2 ? ` +${clash.length - 2}` : ""}</span> : null}
               </div>

@@ -204,13 +204,13 @@ export function StudySessionDialog({ session, subjects, onClose, onEdit, onDupli
             <div className="grid gap-3" role="group" aria-label="Time blocks">
               <p className="text-sm font-medium tabular-nums">Time blocks · {formatStudyMinutes(totalMinutes)} total</p>
               {duplicating || session.started_at === null ? <div className="flex flex-wrap gap-2">
-                <Button size="xs" variant="outline" onClick={() => movePlan(0)}>Move to today</Button>
-                <Button size="xs" variant="outline" onClick={() => movePlan(1)}>Move to tomorrow</Button>
-                <Button size="xs" variant="outline" onClick={() => movePlan(null)}>Move to now</Button>
+                <Button size="sm" variant="outline" onClick={() => movePlan(0)}>Move to today</Button>
+                <Button size="sm" variant="outline" onClick={() => movePlan(1)}>Move to tomorrow</Button>
+                <Button size="sm" variant="outline" onClick={() => movePlan(null)}>Move to now</Button>
               </div> : null}
               {blocks.map((block, index) => (
                 <div key={block.id} className="grid gap-2 rounded-lg border p-3" role="group" aria-labelledby={`session-block-${block.id}`}>
-                  <div className="flex min-h-6 items-center justify-between"><span id={`session-block-${block.id}`} className="text-xs font-medium tabular-nums">Block {index + 1}{Number.isFinite(Date.parse(block.end) - Date.parse(block.start)) && Date.parse(block.end) > Date.parse(block.start) ? <span className="font-normal text-muted-foreground"> · {formatStudyMinutes((Date.parse(block.end) - Date.parse(block.start)) / 60_000)}</span> : null}</span>{blocks.length > 1 ? <Button aria-label={`Remove block ${index + 1}`} size="icon-xs" variant="ghost" onClick={() => { setBlocks((current) => current.filter((item) => item.id !== block.id)); setError(null) }}><Trash2 /></Button> : null}</div>
+                  <div className="flex min-h-6 items-center justify-between"><span id={`session-block-${block.id}`} className="text-xs font-medium tabular-nums">Block {index + 1}{Number.isFinite(Date.parse(block.end) - Date.parse(block.start)) && Date.parse(block.end) > Date.parse(block.start) ? <span className="font-normal text-muted-foreground"> · {formatStudyMinutes((Date.parse(block.end) - Date.parse(block.start)) / 60_000)}</span> : null}</span>{blocks.length > 1 ? <Button aria-label={`Remove block ${index + 1}`} size="icon-sm" variant="ghost" onClick={() => { setBlocks((current) => current.filter((item) => item.id !== block.id)); setError(null) }}><Trash2 /></Button> : null}</div>
                   <div className="grid min-w-0 gap-3 sm:grid-cols-2">
                     <Field className="min-w-0"><FieldLabel htmlFor={`session-start-${block.id}`}>Start</FieldLabel><Input className="min-w-0 w-full" id={`session-start-${block.id}`} {...errorProps(`session-start-${block.id}`)} type="datetime-local" step={session.started_at === null ? 60 : "0.001"} value={block.start} onChange={(e) => updateBlock(block.id, { start: e.target.value })} /></Field>
                     <Field className="min-w-0"><FieldLabel htmlFor={`session-end-${block.id}`}>End</FieldLabel><Input className="min-w-0 w-full" id={`session-end-${block.id}`} {...errorProps(`session-end-${block.id}`)} type="datetime-local" step={session.started_at === null ? 60 : "0.001"} value={block.end} onChange={(e) => updateBlock(block.id, { end: e.target.value })} /></Field>
@@ -223,7 +223,7 @@ export function StudySessionDialog({ session, subjects, onClose, onEdit, onDupli
                     </Select>
                   </Field>
                   <div className="flex flex-wrap gap-1" role="group" aria-label={`Block ${index + 1} duration`}>
-                    {[15, 25, 30, 45, 60, 90, 120, 180].map((minutes) => <Button key={minutes} size="xs" aria-pressed={Date.parse(block.end) - Date.parse(block.start) === minutes * 60_000} variant={Date.parse(block.end) - Date.parse(block.start) === minutes * 60_000 ? "secondary" : "outline"} disabled={!Number.isFinite(Date.parse(block.start))} onClick={() => updateBlock(block.id, { end: localTime(new Date(Date.parse(block.start) + minutes * 60_000).toISOString()) })}>{minutes}m</Button>)}
+                    {[15, 25, 30, 45, 60, 90, 120, 180].map((minutes) => <Button key={minutes} size="sm" aria-pressed={Date.parse(block.end) - Date.parse(block.start) === minutes * 60_000} variant={Date.parse(block.end) - Date.parse(block.start) === minutes * 60_000 ? "secondary" : "outline"} disabled={!Number.isFinite(Date.parse(block.start))} onClick={() => updateBlock(block.id, { end: localTime(new Date(Date.parse(block.start) + minutes * 60_000).toISOString()) })}>{minutes}m</Button>)}
                   </div>
                 </div>
               ))}

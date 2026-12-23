@@ -336,7 +336,7 @@ export function ExamLibrary({
     .toSorted((first, second) => (second.year ?? 0) - (first.year ?? 0)).slice(0, 2) ?? []
 
   return (
-    <div ref={libraryRef} className="grid gap-5">
+    <div ref={libraryRef} className="grid gap-5 lg:gap-6">
       <PageHeader title="Paper library" description="Official VCAA exams and reports">
         {!selectedPaperId ? <CommandTermsDialog /> : null}
         {!selectedPaperId ? <Button ref={savedFilterRef} variant={savedOnly ? "secondary" : "outline"} aria-pressed={savedOnly} onClick={() => {
@@ -466,7 +466,7 @@ export function ExamLibrary({
               </div>
               {/* Supporting documents are secondary: quiet links, so the paper and the timer stay the obvious next step. */}
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t pt-1 text-xs">
-                <Button variant="ghost" size="xs" className="-ml-1.5" aria-label={`Mark done: ${exam.studyName} ${exam.year ?? ""} ${getVcaaExamPaper(exam)}`} onClick={() => onToggleCompleted(exam.url)}><Check />Mark done</Button>
+                <Button variant="ghost" size="sm" className="-ml-1.5" aria-label={`Mark done: ${exam.studyName} ${exam.year ?? ""} ${getVcaaExamPaper(exam)}`} onClick={() => onToggleCompleted(exam.url)}><Check />Mark done</Button>
                 {companion.reports.map((report) => <a key={report.url} className="inline-flex items-center gap-1 font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" href={report.url} target="_blank" rel="noreferrer"><FileCheck2 aria-hidden className="size-3.5" />{resourceLabel(report)}</a>)}
                 {companion.specification ? <a className="inline-flex items-center gap-1 font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" href={companion.specification.url} target="_blank" rel="noreferrer"><ExternalLink aria-hidden className="size-3.5" />Specifications</a> : null}
                 {reference ? <a className="inline-flex items-center gap-1 font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" href={reference.sourceUrl} target="_blank" rel="noreferrer"><BarChart3 aria-hidden className="size-3.5" />Grade distribution</a> : <span className="text-muted-foreground max-sm:sr-only">No official distribution</span>}

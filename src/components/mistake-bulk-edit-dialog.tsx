@@ -125,7 +125,7 @@ export function MistakeBulkEditDialog({ mistakes, current, selected, attempts, o
             <Field>
               <FieldLabel htmlFor="mistake-bulk-instruction">Instruction</FieldLabel>
               <Textarea id="mistake-bulk-instruction" rows={4} value={instruction} onChange={(event) => setInstruction(event.target.value)} placeholder="e.g. Improve the formatting of every question" />
-              <div className="flex flex-wrap gap-1.5">{PRESETS.map((preset) => <Button key={preset} type="button" size="xs" variant={instruction === preset ? "secondary" : "outline"} aria-pressed={instruction === preset} title={preset} onClick={() => setInstruction(preset)}>{preset.split(/[:.]/)[0]}</Button>)}</div>
+              <div className="flex flex-wrap gap-1.5">{PRESETS.map((preset) => <Button key={preset} type="button" size="sm" variant={instruction === preset ? "secondary" : "outline"} aria-pressed={instruction === preset} title={preset} onClick={() => setInstruction(preset)}>{preset.split(/[:.]/)[0]}</Button>)}</div>
             </Field>
             {blocked ? <FieldDescription id="mistake-bulk-blocked">{blocked}</FieldDescription> : null}
           </FieldGroup>

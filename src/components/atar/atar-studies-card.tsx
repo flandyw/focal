@@ -203,7 +203,7 @@ function MockScore({ subject, references, onApply }: {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogPrimitive.Trigger render={<Button size="xs" variant="outline" />} aria-label={`Mock score for ${subject}`}><Calculator />Mock score</DialogPrimitive.Trigger>
+      <DialogPrimitive.Trigger render={<Button size="sm" variant="outline" />} aria-label={`Mock score for ${subject}`}><Calculator />Mock score</DialogPrimitive.Trigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Mock study score</DialogTitle>

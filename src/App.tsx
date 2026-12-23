@@ -74,6 +74,7 @@ import { count } from "./lib/utils"
 import { materialiseTask, type CurriculumArea, type LearningWorkspaceUpdate, type StudyGoal } from "./lib/learning-workspace"
 import { localDate } from "./lib/local-date"
 import { capture } from "./lib/posthog"
+import { PageHeaderControl } from "./lib/page-header-control"
 import { AI_ENABLED, downloadExamFile, IS_PREVIEW } from "./lib/host"
 import { macDesktop, useDesktopWidgets } from "./lib/widgets"
 import { applyItemLinks, collectLinkRecords, demoteGreens, restoreItems, withStoplightProgress, type ItemLink } from "./lib/stoplight"
@@ -1300,7 +1301,6 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
           <span role="status" className="ml-auto self-center text-xs text-muted-foreground">{sync.status === "synced" ? "Synced" : sync.status === "syncing" ? "Syncing…" : sync.status === "error" ? "Sync failed" : "Saved locally"}</span>
         </nav>}
         <main id="main-content" data-view={view} aria-busy={navView !== view} tabIndex={-1} className="w-full min-w-0 outline-none px-4 pt-4 pb-[max(calc(1.5rem+var(--mobile-tabbar)),env(safe-area-inset-bottom))] sm:px-6 sm:pt-6 lg:px-8 lg:py-8">
-          {showSubjectMenu && <div className="mb-4 inline-flex max-w-full rounded-md border bg-card compact:hidden">{subjectMenu}</div>}
           {sync.status === "sign-in-required" && view !== "settings" ? <div role="status" className="mb-6 flex flex-wrap items-center gap-3 rounded-md border border-destructive/30 bg-destructive/5 p-4 text-sm">
             <p className="min-w-0 flex-1">Your Focal session expired. Don’t worry, your work stays safe on this device until you sign back in.</p>
             <Button size="sm" onClick={() => setView("settings", "account")}>Sign in again</Button>
@@ -1371,6 +1371,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
           {recordId && (view === "exams" && !editingAttempt || view === "mistakes" && !editingMistake) ? <Alert><AlertTitle>Record unavailable</AlertTitle><AlertDescription>This record is not on this device. Check your account and sync status.</AlertDescription><Button variant="outline" onClick={closeRecord}>Back to {view === "exams" ? "practice" : "mistakes"}</Button></Alert> : null}
           {/* Outside the keyed page, so a transition holds the current page until the next chunk is ready instead of flashing the loader. */}
           <Suspense fallback={PAGE_LOADING}>
+          <PageHeaderControl.Provider value={subjectMenu}>
           {/* Cards and the page header inherit these labels, so every page staggers in without per-page code. */}
           <motion.div key={`${view}:${new URLSearchParams(routeSearch).get("routine") ?? ""}:${pageVersion}:${subjectScoped && view !== "mistakes" && view !== "library" ? selectedSubject : "all"}`} variants={pageVariants} initial="initial" animate="animate">
           {view === "exams" ? (
@@ -1433,6 +1434,7 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
           {view === "friends" ? <FriendsPage key={`${sync.user?.id}:${sync.status === "sign-in-required"}`} signedIn={Boolean(sync.user) && sync.status !== "sign-in-required"} userId={sync.user?.id} sessions={studySessionSync.sessions} onSignIn={() => setView("settings", "account", "?returnTo=friends")} onJoin={openFriendsTimer} /> : null}
           {view === "settings" ? <SettingsPage onSaveReviewPreferences={saveReviewPreferences} onTryTool={(tool) => { if (tool === "focus") setTimerMode("focus"); setView(tool) }} controlRequest={controlRequest} search={routeSearch} onCommand={runCommand} section={recordId ?? null} onSection={(id, returnTo) => setView("settings", id ?? undefined, returnTo ? `?returnTo=${returnTo}` : "")} sync={sync} manager={subjectManager} onOpenSubject={(name) => startTransition(() => { chooseSubject(name); setView("subjects") })} providers={[...new Set(data.attempts.map((attempt) => attempt.provider))]} examDifficulty={data.examDifficulty} onSubjectsChange={saveSubjects} onExamDifficultyChange={saveExamDifficulty} onExport={() => { void Promise.resolve(downloadAppData(data)).then((saved) => { if (saved) toast.success("Backup exported") }, (error: unknown) => toast.error(error instanceof Error ? error.message : "Could not export your data.")) }} onImport={importData} onReplayOnboarding={() => setGuide("onboarding")} studySessions={studySessionSync.sessions.filter((session) => !isDeleted(session)).length} onStartTour={startTour} recovery={<RecoveryPanel key={recoveryOwner ?? "unavailable"} owner={recoveryOwner} data={data} sessions={studySessionSync.sessions} error={recovery.error} onBackup={() => recovery.backup()} onRestore={restoreRecovery} />} /> : null}
           </motion.div>
+          </PageHeaderControl.Provider>
           </Suspense>
         </main>
         {!embedded && !import.meta.env.VITE_DESKTOP && <MobileTabBar onReview={() => openMistakeQueue()} view={navView} dueMistakes={allDueMistakeCount} plannedTasks={dueStudyTaskCount} onViewChange={setView} />}

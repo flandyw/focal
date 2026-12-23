@@ -107,7 +107,7 @@ export function SettingsPage({ onSaveReviewPreferences, onTryTool, controlReques
   }, [open, control])
 
   return (
-    <div className="@container/settings grid min-w-0 gap-5">
+    <div className="@container/settings grid min-w-0 gap-5 lg:gap-6">
       <PageHeader title="Settings"  />
       <div className="grid gap-6 @min-[42rem]/settings:grid-cols-[14rem_minmax(0,1fr)] @min-[42rem]/settings:items-start @min-[60rem]/settings:gap-10">
         <nav aria-label="Settings sections" className={`grid min-w-0 gap-5 @min-[42rem]/settings:sticky @min-[42rem]/settings:top-4 ${showDetail ? "@max-[42rem]/settings:hidden" : ""}`}>
@@ -119,7 +119,7 @@ export function SettingsPage({ onSaveReviewPreferences, onTryTool, controlReques
             }
           }} />
           {actions.length > 0 && <ul className="grid gap-1">{actions.map(({ id, label, icon: Icon }) => (
-            <li key={id}><Button className="h-auto min-h-10 w-full justify-start whitespace-normal text-left" variant="ghost" onClick={() => onCommand(id)}><Icon />{label}</Button></li>
+            <li key={id}><Button className="h-auto min-h-9 w-full justify-start whitespace-normal text-left" variant="ghost" onClick={() => onCommand(id)}><Icon />{label}</Button></li>
           ))}</ul>}
           {!actions.length && !matches.length ? <p role="status" className="text-sm text-muted-foreground">No matching settings.</p> : null}
           {[...new Set(matches.map((item) => item.group))].map((group) => (
@@ -217,7 +217,7 @@ function Row({ title, description, children }: { title: ReactNode; description?:
 function Segmented<T extends string>({ label, value, options, onChange, disabled }: { label: string; value: T; options: [T, string][]; onChange: (value: T) => void; disabled?: boolean }) {
   return (
     <div role="group" aria-label={label} className="inline-flex flex-wrap rounded-md bg-muted p-0.5">
-      {options.map(([option, text]) => <Button key={option} type="button" size="sm" variant="ghost" disabled={disabled} aria-pressed={value === option} onClick={() => onChange(option)} className="h-7 aria-pressed:bg-background aria-pressed:shadow-xs">{text}</Button>)}
+      {options.map(([option, text]) => <Button key={option} type="button" size="sm" variant="ghost" disabled={disabled} aria-pressed={value === option} onClick={() => onChange(option)} className="h-8 aria-pressed:bg-background aria-pressed:shadow-xs">{text}</Button>)}
     </div>
   )
 }
@@ -377,7 +377,7 @@ function AccountSection({ sync, syncLabel, onExport, destination, studySessions 
             <FieldLabel htmlFor="account-password">{recovering ? "New password" : "Password"}</FieldLabel>
             <div className="relative">
               <Input id="account-password" name="password" type={showPassword ? "text" : "password"} autoComplete={recovering ? "new-password" : "current-password"} minLength={recovering ? 6 : undefined} className="pr-12" value={password} onChange={(event) => setPassword(event.target.value)} required />
-              <Button type="button" variant="ghost" size="icon-sm" className="absolute right-1 top-1/2 -translate-y-1/2" aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff /> : <Eye />}</Button>
+              <Button type="button" variant="ghost" size="icon-sm" className="absolute right-0 top-1/2 -translate-y-1/2" aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff /> : <Eye />}</Button>
             </div>
             {recovering ? <FieldDescription>Use at least 6 characters.</FieldDescription> : null}
           </Field> : null}

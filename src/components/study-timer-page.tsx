@@ -617,7 +617,7 @@ function FocusBlocks({ settingsOpen, setSettingsOpen, subjects, preferredSubject
                     </Button>
                   )}
                   {onBreak && <Button onClick={actions.skipBreak} size="lg" className="px-2" variant="outline"><SkipForward className="hidden @min-[20rem]/timer:block" />Skip break</Button>}
-                  <Button disabled={sessionBusy} onClick={requestReset} size="icon-lg" variant="outline"
+                  <Button disabled={sessionBusy} onClick={requestReset} size="icon" variant="outline"
                     aria-label={sharedSession ? "Discard session" : "Reset timer"} title={sharedSession ? "Discard session" : "Reset timer"}>
                     <RotateCcw />
                   </Button>
@@ -1031,7 +1031,7 @@ export function StudyTimerPage({
   const timelineOpen = showTimeline && (timelineOpened || !!classTimetable || !!sessions?.some((session) => !isDeleted(session)))
   return (
     <WorkspacePage>
-      <Tabs className="gap-4" onValueChange={(value) => onModeChange(value as StudyTimerMode)} value={embedded ? "exam" : mode}>
+      <Tabs className="gap-5 lg:gap-6" onValueChange={(value) => onModeChange(value as StudyTimerMode)} value={embedded ? "exam" : mode}>
         <PageHeader title={embedded ? "Timed paper" : "Study timer"}>
           {!embedded && <TabsList data-tour="timer" className="max-sm:grid max-sm:grid-cols-2">
             <TabsTrigger value="focus"><Timer />Study</TabsTrigger>

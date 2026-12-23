@@ -60,7 +60,7 @@ export function VcaaPercentileTrendChart({
           {subjects.length > 1 ? (
             <div className="flex items-center gap-2">
               <Label htmlFor={`percentile-subject-${filterId}`} className="text-sm text-muted-foreground">Subject</Label>
-              <SubjectCombobox subjects={subjects} preferredSubjects={preferredSubjects} value={activeSubjectFilter} onValueChange={setSubjectFilter} includeAll id={`percentile-subject-${filterId}`} className="h-8 w-44" />
+              <SubjectCombobox subjects={subjects} preferredSubjects={preferredSubjects} value={activeSubjectFilter} onValueChange={setSubjectFilter} includeAll id={`percentile-subject-${filterId}`} className="w-44" />
             </div>
           ) : null}
         </div>

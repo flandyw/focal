@@ -43,7 +43,7 @@ function StudyTargetPopover({ preferences, onChange }: { preferences: StudyPrefe
   const valid = Number.isInteger(minutes) && minutes >= 5 && minutes <= 1440
   return (
     <Popover open={open} onOpenChange={(next) => { if (next) { setMinutes(preferences.dailyMinutes); setDays(preferences.studyDays) } setOpen(next) }}>
-      <PopoverTrigger render={<Button variant="ghost" size="sm" className="-ml-2 text-primary hover:bg-primary/10" />} data-tour="goal" aria-label="Set daily study target" title="Set daily study target"><Target data-icon="inline-start" />Daily goal<Pencil className="size-3!" /></PopoverTrigger>
+      <PopoverTrigger render={<Button variant="ghost" size="sm" className="-ml-2.5 text-primary hover:bg-primary/10 max-sm:-my-1.5 max-sm:h-11" />} data-tour="goal" aria-label="Set daily study target" title="Set daily study target"><Target data-icon="inline-start" />Daily goal<Pencil className="size-3!" /></PopoverTrigger>
       <PopoverContent align="end" className="w-80 max-w-[calc(100vw-1rem)]">
         <PopoverTitle>Daily study target</PopoverTitle>
         <PopoverDescription className="text-xs">Auto-plan uses this target. Today counts study sessions, finished tasks and assessments. Timed assessments use the time you actually spent.</PopoverDescription>
@@ -293,19 +293,21 @@ export function TodayPage({ now, data, sessions, timetable, dueMistakes, onNavig
   const renderPanel = (id: keyof typeof panels) => <Fragment key={id}>{panels[id]}</Fragment>
   return (
     <div className="@container flex flex-col gap-5 sm:gap-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-x-4 gap-y-0.5 sm:flex-row sm:flex-wrap sm:items-baseline">
+      <header className="flex flex-wrap items-center justify-between gap-3 max-sm:grid max-sm:grid-cols-[1fr_auto] max-sm:gap-y-1.5">
+        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-4 gap-y-0.5 max-sm:contents">
           <h1 className="focal-page-title">Today</h1>
-          <time dateTime={today} className="text-sm text-muted-foreground sm:text-base">
+          <div className="flex min-w-0 items-center gap-2 max-sm:order-last max-sm:col-span-2 sm:contents">
+          <time dateTime={today} className="shrink-0 text-sm text-muted-foreground sm:text-base">
             <span className="hidden @sm:inline">{currentTime.toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long" })}</span>
             <span className="@sm:hidden">{currentTime.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" })}</span>
           </time>
           {holiday ? (
-            <Button variant="ghost" size="sm" className="max-w-full self-start bg-chart-4/10 sm:self-center" onClick={() => onNavigate("calendar")} title={holiday}>
+            <Button variant="ghost" size="sm" className="max-w-full min-w-0 bg-chart-4/10 max-sm:-my-2.5 max-sm:bg-transparent max-sm:px-1 sm:self-center" onClick={() => onNavigate("calendar")} title={holiday}>
               <Sun aria-hidden className="text-chart-4" />
               <span className="truncate">{holiday}</span>
             </Button>
           ) : null}
+          </div>
         </div>
         <div className="flex items-center gap-2">
         <ArrangePanels group="today" />

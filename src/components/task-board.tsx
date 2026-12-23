@@ -71,7 +71,7 @@ function TaskCard({ card, column, today, onMove, onHover, onStart, onArchive, on
         const target = event.type === "pointercancel" ? null : columnAt(event)
         if (target && target !== column) onMove(target)
       }}
-      className={cn("group relative flex cursor-grab items-start gap-2.5 rounded-lg border bg-card p-3 select-none hover:border-input", dragging && "z-50 cursor-grabbing border-primary shadow-lg hover:border-primary")}
+      className={cn("group relative flex cursor-grab items-start gap-2.5 rounded-lg border bg-card p-3 select-none hover:border-input max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0 max-sm:px-0 max-sm:py-2.5", dragging && "z-50 cursor-grabbing border-primary shadow-lg hover:border-primary")}
     >
       {/* Above the checkbox, whose enlarged touch area would otherwise cover it. */}
       <span data-grip aria-hidden className="relative z-10 -my-1 -ml-1.5 hidden touch-none self-stretch py-1 text-muted-foreground @2xl:pointer-coarse:flex"><GripVertical className="size-5" /></span>
@@ -84,10 +84,10 @@ function TaskCard({ card, column, today, onMove, onHover, onStart, onArchive, on
             : <>{formatStudyMinutes(card.minutes)}{card.date !== today ? <span className={cn(card.date < today && "text-warning")}> · {card.date < today ? "from " : ""}{shortDate(card.date)}</span> : null}</>}
         </p>
       </div>
-      <div className="-my-1 -mr-1.5 flex shrink-0 text-muted-foreground">
+      <div className="-my-1 -mr-1.5 flex shrink-0 text-muted-foreground max-sm:-my-2 max-sm:-mr-3">
         {column !== "done" ? <Button variant="ghost" size="icon-sm" title="Start timer" aria-label={`Start ${card.title}`} onClick={onStart}><Play className="size-3.5 fill-current" /></Button> : null}
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" title="More actions" aria-label={`More actions for ${card.title}`} />}><MoreHorizontal /></DropdownMenuTrigger>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" className="max-sm:size-11" title="More actions" aria-label={`More actions for ${card.title}`} />}><MoreHorizontal /></DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-44">
             {TASK_COLUMNS.filter((target) => target !== column).map((target) => <DropdownMenuItem key={target} onClick={() => onMove(target)}>Move to {LABELS[target]}</DropdownMenuItem>)}
             <DropdownMenuSeparator />
@@ -125,9 +125,9 @@ export function TaskBoard({ board, today, onChange, onEventsChange, onOpenEvent,
     <div className="@container px-4 pb-4 sm:px-6">
       {(board.todo.length > 0 || budget !== "all") && (
         <div className="flex flex-wrap items-center justify-between gap-2 py-2">
-          <span id="today-task-budget" className="text-xs font-medium text-muted-foreground">Find a task that fits</span>
-          <ToggleGroup size="sm" variant="outline" spacing={0} aria-labelledby="today-task-budget" value={[budget]} onValueChange={([value]) => setBudget(value ?? "all")}>
-            {["all", "15", "30", "60"].map((value) => <ToggleGroupItem key={value} value={value} className="aria-pressed:bg-primary aria-pressed:text-primary-foreground hover:aria-pressed:bg-primary/90"><span>{value === "all" ? "All" : `${value} min`}</span></ToggleGroupItem>)}
+          <span id="today-task-budget" className="text-xs font-medium text-muted-foreground"><span className="max-sm:hidden">Find a task that fits</span><span className="sm:hidden">Fits in</span></span>
+          <ToggleGroup size="sm" variant="outline" spacing={0} className="max-sm:flex-1" aria-labelledby="today-task-budget" value={[budget]} onValueChange={([value]) => setBudget(value ?? "all")}>
+            {["all", "15", "30", "60"].map((value) => <ToggleGroupItem key={value} value={value} className="max-sm:flex-1 aria-pressed:bg-primary aria-pressed:text-primary-foreground hover:aria-pressed:bg-primary/90"><span>{value === "all" ? "Any" : `${value} min`}</span></ToggleGroupItem>)}
           </ToggleGroup>
         </div>
       )}
@@ -137,26 +137,29 @@ export function TaskBoard({ board, today, onChange, onEventsChange, onOpenEvent,
             const filtered = column === "todo" && budget !== "all"
             const cards = filtered ? board.todo.filter((card) => card.kind === "task" && card.minutes <= Number(budget)) : board[column]
             return (
-              <section key={column} data-column={column} aria-labelledby={`today-column-${column}`} className={cn("min-w-0 rounded-xl bg-muted/50 p-2.5 transition-colors", over === column && "bg-primary/10")}>
-                <h3 id={`today-column-${column}`} className="flex justify-between px-1 pt-0.5 pb-2 text-sm font-semibold">{LABELS[column]}<span className="font-normal text-muted-foreground tabular-nums">{cards.length}</span></h3>
-                {cards.length ? <div className="grid gap-4">{groupBySubject(cards).map(([subject, items]) => {
+              <section key={column} data-column={column} aria-labelledby={`today-column-${column}`} className={cn("min-w-0 rounded-xl bg-muted/50 p-2.5 transition-colors max-sm:bg-transparent max-sm:p-0", over === column && "bg-primary/10",
+                // A phone moves cards from their menu, so an empty column is only a gap. Work in progress comes first there.
+                column !== "todo" && !cards.length && "max-sm:hidden", column === "doing" && "max-sm:-order-1")}>
+                <h3 id={`today-column-${column}`} className={cn("flex justify-between px-1 pt-0.5 pb-2 text-sm font-semibold max-sm:px-0 max-sm:pt-2 max-sm:pb-0", column === "todo" && !board.doing.length && "max-sm:sr-only")}>{LABELS[column]}<span className="font-normal text-muted-foreground tabular-nums">{cards.length}</span></h3>
+                {cards.length ? <div className="grid gap-4 max-sm:gap-2">{groupBySubject(cards).map(([subject, items]) => {
                   const key = `${column}:${subject}`
                   const expanded = open.includes(key)
                   // Folded, a subject still shows everything due, or else its next task. Only To do gets long enough to fold.
                   const shown = expanded || column !== "todo" ? items : items.filter((card, index) => index === 0 || card.date <= today)
                   const hidden = items.length - shown.length
+                  const foldable = hidden > 0 || expanded
                   return (
-                    <div key={key}>
-                      <motion.h4 layout="position" transition={GLIDE} className="flex items-center gap-2 px-1 pb-1.5 text-xs font-medium text-muted-foreground">
+                    <div key={key} className="relative">
+                      <motion.h4 layout="position" transition={GLIDE} className={cn("flex items-center gap-2 px-1 pb-1.5 text-xs font-medium text-muted-foreground max-sm:px-0 max-sm:pb-0", foldable ? "max-sm:min-h-11" : "max-sm:min-h-9")}>
                         {subject ? <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: subjectColor(subject) }} /> : null}
                         <span className="min-w-0 flex-1 wrap-anywhere">{subject || "No subject"}</span>
-                        {items.length > 1 ? <span className="shrink-0 font-normal tabular-nums">{items.length} tasks</span> : null}
+                        {items.length > 1 ? <span className={cn("shrink-0 font-normal tabular-nums", foldable && "max-sm:invisible")}>{items.length} tasks</span> : null}
                       </motion.h4>
-                      <ul className="grid gap-2">{shown.map((card) => (
+                      <ul className="grid gap-2 max-sm:gap-0">{shown.map((card) => (
                         <TaskCard key={card.id} card={card} column={column} today={today} onHover={setOver} onMove={(target) => move(card, target)}
                           onStart={() => { move(card, "doing"); onStart(card) }} onArchive={() => archive(card.id)} onOpenEvent={() => onOpenEvent(card.id)} />
                       ))}</ul>
-                      {hidden > 0 || expanded ? <motion.div layout="position" transition={GLIDE}><Button variant="ghost" size="sm" className="mt-1 text-muted-foreground" aria-expanded={expanded} aria-label={`${expanded ? "Show fewer" : `Show ${hidden} more`} ${subject || "other"} tasks`}
+                      {foldable ? <motion.div layout="position" transition={GLIDE} className="max-sm:absolute max-sm:top-0 max-sm:-right-2.5"><Button variant="ghost" size="sm" className="mt-1 text-muted-foreground max-sm:mt-0 max-sm:h-11 max-sm:flex-row-reverse" aria-expanded={expanded} aria-label={`${expanded ? "Show fewer" : `Show ${hidden} more`} ${subject || "other"} tasks`}
                         onClick={() => setOpen((current) => expanded ? current.filter((item) => item !== key) : [...current, key])}><ChevronDown className={cn(expanded && "rotate-180")} />{expanded ? "Show fewer" : `${hidden} more`}</Button></motion.div> : null}
                     </div>
                   )

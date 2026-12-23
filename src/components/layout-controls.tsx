@@ -19,7 +19,7 @@ export function ArrangePanels({ group }: { group: keyof typeof PANELS }) {
     changeLayout({ panelOrder: [...rest, ...next] })
   }
   return <Popover>
-    <PopoverTrigger render={<Button size="sm" variant="outline" aria-label="Arrange layout" title="Arrange layout" />}>
+    <PopoverTrigger render={<Button size="sm" variant="outline" className="max-sm:size-11" aria-label="Arrange layout" title="Arrange layout" />}>
       <LayoutGrid /><span className="max-sm:sr-only">Arrange</span>
     </PopoverTrigger>
     <PopoverContent align="end" className="max-h-[min(80dvh,var(--available-height))] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto p-4">

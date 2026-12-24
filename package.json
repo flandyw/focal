@@ -1,7 +1,7 @@
 {
   "name": "focal",
   "private": true,
-  "version": "1.7.3",
+  "version": "10.5.0",
   "packageManager": "bun@1.4.2",
   "engines": {
     "node": "^22.18.0 || ^24.11.0 || >=26.0.0"

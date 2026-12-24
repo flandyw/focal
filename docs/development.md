@@ -57,7 +57,7 @@ bun run build
 bun run build:desktop
 ```
 
-Keep the seven existing test files green and do not add new test files (per `AGENTS.md`). Note that `bun run build` and `bun run build:desktop` both write to `dist/`; run `bun run build` right before `bun run start` if serving the web app locally.
+Keep the seven existing test files green and do not add new test files. Note that `bun run build` and `bun run build:desktop` both write to `dist/`; run `bun run build` right before `bun run start` if serving the web app locally.
 
 ## Repository Layout
 

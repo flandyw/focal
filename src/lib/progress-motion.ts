@@ -5,7 +5,7 @@
  * cohesive across the app. Honors `prefers-reduced-motion` via framer-motion's
  * `useReducedMotion` + a `MOTION_REDUCED_*` constant for plain CSS consumers.
  *
- * Design constraints (from .impeccable.md):
+ * Design constraints:
  *  - "precision tool" aesthetic — restrained, purposeful motion
  *  - one well-orchestrated experience beats scattered animations
  *  - ease out with exponential curves; no bounce / elastic

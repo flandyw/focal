@@ -85,4 +85,4 @@ Apply all migrations in `supabase/migrations/` in numeric order. RLS blocks dire
 
 ## Verification
 
-Run `bun run check`, `bun run test`, `bun run typecheck`, `bun run build`, and `bun run build:desktop`. Keep the seven existing test files green and do not add new tests (see `AGENTS.md`).
+Run `bun run check`, `bun run test`, `bun run typecheck`, `bun run build`, and `bun run build:desktop`. Keep the seven existing test files green and do not add new tests.

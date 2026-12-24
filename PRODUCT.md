@@ -1,7 +1,5 @@
 # Product
 
-<!-- impeccable:product-schema 1 -->
-
 ## Platform
 
 Web and Tauri desktop (shared React frontend in `src/`).

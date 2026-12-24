@@ -40,3 +40,6 @@ nul
 
 # Vite+ task cache
 .vite-plus/
+
+# Branding working files (the icon sources already committed stay tracked)
+branding/

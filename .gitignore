@@ -40,3 +40,6 @@ nul
 
 # Vite+ task cache
 .vite-plus/
+
+# Marketing videos and their sources (local only)
+/branding/video/

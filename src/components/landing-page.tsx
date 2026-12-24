@@ -195,6 +195,7 @@ export default function LandingPage({ entry }: { entry: string }) {
         <a className="site-link" href="https://github.com/flandyw/focal/tree/main/docs">Docs <ArrowUpRight /></a>
         <a className="site-link" href="https://github.com/flandyw/focal">GitHub <ArrowUpRight /></a>
       </div>
+      <p className="w-full text-sm text-muted-foreground">VCE® is a registered trademark of the VCAA. Focal is independent and is not affiliated with or endorsed by the VCAA.</p>
     </footer>
   </div>
 }
